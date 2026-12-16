@@ -177,6 +177,11 @@ describe('restoreQueryContext', () => {
 })
 
 describe('queryHistoryKey', () => {
+  test('keeps daily and cycle questions separate', () => {
+    expect(queryHistoryKey({ kind: 'safe_to_spend', dailySpending: true })).not.toBe(
+      queryHistoryKey({ kind: 'safe_to_spend' }),
+    )
+  })
   test('collapses specs that only differ in key order or label', () => {
     const a: QuerySpec = { kind: 'movements', category: 'Comida', scope: 'paid' }
     const b: QuerySpec = { scope: 'paid', category: 'Comida', kind: 'movements' }

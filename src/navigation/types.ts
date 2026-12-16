@@ -117,6 +117,7 @@ export type AssistantStackParamList = { Asistente: AssistantQueryLink | undefine
 
 export type HoyStackParamList = {
   HoyHome: undefined
+  Historial: undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
   PagoParcialSheet: { occurrenceKey: string }
@@ -171,6 +172,9 @@ export type PlanStackParamList = {
 
 export type PlataStackParamList = {
   MovimientosHome: undefined
+  MovimientoDetalle: { occurrenceKey: string }
+  ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
+  PagoParcialSheet: { occurrenceKey: string }
   ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
   ControlSheet: undefined
@@ -223,9 +227,4 @@ export type DebtsStackParamList = {
   SimularAbonoSheet: { debtId: string }
 }
 
-export type MovementsStackParamList = {
-  MovimientosHome: undefined
-  ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
-  ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
-  ControlSheet: undefined
-}
+export type MovementsStackParamList = PlataStackParamList

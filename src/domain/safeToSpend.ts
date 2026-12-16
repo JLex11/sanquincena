@@ -16,7 +16,7 @@ export interface SafeToSpendResult {
   committed: number
   /** totalBalance - goalReserved - floor - committed. Can be negative. */
   available: number
-  /** available divided by the days until the next payday. */
+  /** Spendable whole pesos per day, or the signed daily deficit. */
   perDay: number
   daysUntilNextPayday: number
   nextPaydayISO: string
@@ -73,7 +73,7 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
   })
   const committed = outflows.reduce((sum, item) => sum + item.amount, 0)
   const available = totalBalance - goalReserved - floor - committed
-  const perDay = cycle.daysUntilNextPayday > 0 ? available / cycle.daysUntilNextPayday : available
+  const perDay = dailyAllowance(available, cycle.daysUntilNextPayday)
   const status = statusForAvailable(available)
 
   return {
@@ -89,4 +89,9 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
     status,
     topCommitments: [...outflows].sort((a, b) => b.amount - a.amount).slice(0, 3),
   }
+}
+
+export function dailyAllowance(available: number, days: number) {
+  const daily = available / Math.max(1, days)
+  return daily > 0 ? Math.floor(daily) : daily
 }

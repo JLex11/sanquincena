@@ -299,10 +299,15 @@ const MetaFormSheet = deferredScreen(
   () => require('../screens/goals/MetaFormSheet').MetaFormSheet as DeferredScreenComponent,
 )
 
+const HistorialScreen = deferredScreen(
+  () => require('../screens/hoy/HistorialScreen').HistorialScreen as DeferredScreenComponent,
+)
+
 function HoyStack() {
   return (
     <Hoy.Navigator screenOptions={stackOptions}>
       <Hoy.Screen name="HoyHome" component={HoyScreen} />
+      <Hoy.Screen name="Historial" component={HistorialScreen} />
       {/* Same detail as Plan's: Hoy's upcoming card pushes it here so back
           returns to Hoy; its exception/partial sheets come along. */}
       <Hoy.Screen
@@ -448,6 +453,17 @@ function PlataStack() {
     <Plata.Navigator screenOptions={stackOptions}>
       <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
       <Plata.Screen name="ReglaDetalle" component={ReglaDetalleScreen} />
+      <Plata.Screen name="MovimientoDetalle" component={MovimientoDetalleScreen} />
+      <Plata.Screen
+        name="ExcepcionPuntualSheet"
+        component={ExcepcionPuntualSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
+      <Plata.Screen
+        name="PagoParcialSheet"
+        component={PagoParcialSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
       <Plata.Screen
         name="ConfigurarBolsilloSheet"
         component={ConfigurarBolsilloSheet}

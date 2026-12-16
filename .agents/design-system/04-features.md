@@ -272,6 +272,8 @@ Filas locales de la pantalla principal:
 
 ## 8. Bolsillos
 
+En Plata, el límite se elige por categoría con el gasto del mes en el mismo selector. «Comida» y «Alimentación» comparten el límite de Alimentación. Los gastos sin clasificar aparecen como «Sin categoría». La fila Categoría del detalle permite corregir un gasto pagado sin modificar el saldo ni las demás fechas de una serie.
+
 > `src/screens/movements/PocketCarousel.tsx` + `PocketQrSection.tsx`.
 
 ### Anatomía
@@ -361,7 +363,7 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 | Viz | Dónde | Técnica | Qué hay / qué falta |
 |---|---|---|---|
 | `ProjectionChart` | Plan, Resumen, WhatIf | `Canvas` (TGFX): línea real `primary` 2.5 round, línea simulada `outline` punteada [5,4], área con **`LinearGradient` vertical** `primary29 → primary00`, grid 25/50/75 % `outlineVariant` 0.7, línea cero `error` punteada [2,4] rotulada «$0» (10 px), línea de piso `warning` 1.5 punteada [4,4] rotulada «Colchón $X» compacto. Altura default 196 | **Ejes:** etiquetas X de fechas (4 si la ventana <180 días, 5 si no) y anotaciones $0/Colchón; **sin etiquetas Y numéricas**. **Leyenda:** ninguna formal (real vs simulada se distingue por trazo discontinuo y color). **Scrub:** sí existe y es completo — pan para arrastrar + 16 tiras táctiles, guía vertical y puntos (vistas overlay, no Canvas), readout por callback `onScrubChange` que pinta el caller (fecha/total/simulated). **Zoom de horizonte:** interpola ventana de días y rango Y con rAF (duración `motion.surfaceEnter`, frame 0 aplicado en layout antes del paint, etiquetas X en bloques de 10 días durante el zoom) |
-| `HeroChartBackground` | Hoy | Franja bajo el monto diario. El trazo usa el tono del estado y relleno degradado. El último punto incluye el día del próximo cobro. |
+| Saldo proyectado | Plan | La curva representa cierres previstos. El monto diario de Hoy se presenta sin una curva de saldo futuro. |
 | Barras Mi moto | §4 | Doce meses, altura proporcional hasta 128 | Selección por barra o por campo de mes y resumen en texto |
 | Split bar de deuda | Detalle/lista de deudas (`RepaymentSplitBar.tsx`) | Fila `View` h6 full: capital `primary`, interés `tertiary` (`error` si la cuota no cubre interés), track `surfaceContainerHigh` `radii.full` | **Estática a propósito**: el comentario registra que antes cada barra corría su propio bucle rAF+setState y se quitó. Precedente anti-rAF a seguir |
 | `ChatBarChart` (asistente) | Tendencia en chat | Barras `View` (sin Canvas dentro del `List`, §1), alto default 132, mín 3 / cero 2, gap 2, `radii.sm`, etiqueta de mes abajo y label accesible por mes | Sin ejes |
@@ -413,3 +415,7 @@ Una `StepPage` por vista. La pantalla conserva los campos al volver, reinicia el
 En Hoy, `SpendingHero` presenta saldo si falta la fecha, disponible si el ciclo es conocido o faltante si hay déficit. Solo las deducciones con importe se muestran en el desglose. El saldo y la fecha llevan a sus editores.
 
 El ingreso previsto hoy se confirma desde la agenda. La actividad sigue la fecha efectiva y la agenda la fecha prevista. Las metas aparecen cuando están activas.
+
+Historial se abre desde Hoy en el último mes con movimientos. El período y la búsqueda filtran filas y totales juntos. En pagos únicos, Editar conserva la fecha y Repetir abre un borrador de hoy. La barra ofrece Deshacer por ocho segundos tras el alta o la corrección, mientras el estado financiero siga intacto.
+
+«Saldo actual» suma los bolsillos activos. El disponible descuenta metas, reserva y pagos pendientes del ciclo. El importe por día se redondea hacia abajo. En la línea temporal y el detalle, los pagos registrados muestran el saldo al registrarlos solo cuando existe un asiento fiable. Los pendientes muestran la proyección.

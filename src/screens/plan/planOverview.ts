@@ -1,5 +1,26 @@
+import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { TimelineEvent } from '../../domain/types'
 import { nextTimelineEvents } from './timelinePreview'
+
+export function projectionCaption(
+  dateISO: string | undefined,
+  todayISO: string,
+  hasCashFlow: boolean,
+  currentBalance: number | undefined,
+) {
+  const label = !dateISO
+    ? 'Saldo proyectado'
+    : dateISO === todayISO
+      ? 'Saldo proyectado al cierre de hoy'
+      : `Saldo proyectado al ${formatSpanishDate(dateISO)}`
+  const detail =
+    currentBalance !== undefined
+      ? `Saldo actual · ${formatCOP(currentBalance)}`
+      : hasCashFlow
+        ? 'Según los movimientos registrados'
+        : 'Sin cambios previstos en el saldo'
+  return { label, detail }
+}
 
 export function planOverview(events: readonly TimelineEvent[], todayISO: string) {
   const pending = events.filter(

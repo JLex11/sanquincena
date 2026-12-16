@@ -1,13 +1,20 @@
 import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, EmptyStateCard } from '../../components/ui'
+import { Button, EmptyStateCard, SelectField } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
+import {
+  expenseCategory,
+  expenseCategoryChoices,
+  UNCATEGORIZED,
+} from '../../domain/expenseCategory'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { frequencyLabel } from '../../domain/frequency'
+import { movementBalance, recordedBalances } from '../../domain/movementBalance'
 import { OPERATING_POCKET_ID, pocketDisplayLabelById, pocketName } from '../../domain/pockets'
+import { editableRecording, historicalPayment } from '../../domain/recordedEdit'
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
 import { hapticImpact } from '../../native/haptics'
 import type {
@@ -17,9 +24,11 @@ import type {
   TimelineStackParamList,
 } from '../../navigation/types'
 import {
+  useBudgets,
   useFinancialActions,
   useFinancialState,
   useProjection,
+  useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import {
@@ -114,11 +123,15 @@ function MovementDetail({
 }) {
   const { colors, spacing, typography } = useTheme()
   const [operationError, setOperationError] = useState<string | undefined>()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const todayISO = useTodayISO()
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const fullYearProjection = useProjection('year')
   const projection = useProjection()
   const {
+    setPaidExpenseCategory,
+    removeRecording,
     toggleOccurrencePaid,
     setOccurrenceException,
     removeOccurrenceException,
@@ -128,9 +141,15 @@ function MovementDetail({
 
   const event =
     fullYearProjection.timelineEvents.find((e) => e.key === occurrenceKey) ??
-    projection.timelineEvents.find((e) => e.key === occurrenceKey)
+    projection.timelineEvents.find((e) => e.key === occurrenceKey) ??
+    historicalPayment(state, occurrenceKey)
 
   const rule = event?.ruleId ? state.rules.find((r) => r.id === event.ruleId) : undefined
+  const budgets = useBudgets()
+  const balances = useMemo(
+    () => (event?.paid ? recordedBalances(state) : undefined),
+    [event?.paid, state],
+  )
   const exceptionKey = event?.ruleId ? `${event.ruleId}:${event.originalDateISO}` : undefined
   const existingException = exceptionKey ? state.exceptions[exceptionKey] : undefined
   const receivable = event?.receivableId
@@ -308,7 +327,7 @@ function MovementDetail({
       ? `${transferFromPocketLabel} → ${transferToPocketLabel}`
       : fromPocketName
 
-  const isDeferred = event.scheduledDateISO !== event.dateISO
+  const isDeferred = !event.paid && event.scheduledDateISO !== event.dateISO
   const hasOverriddenDate = event.scheduledDateISO !== event.originalDateISO
   const baseRuleSignedAmount = rule
     ? rule.kind === 'income'
@@ -322,16 +341,19 @@ function MovementDetail({
     !eventHasPartials &&
     (event.skipped || Math.round(event.amount) !== Math.round(baseRuleSignedAmount))
 
-  const detailRows: DetailRowProps[] = [
-    {
-      label: event.historicalDetailsUnknown ? 'Categoría actual' : 'Categoría',
-      value: event.category,
-      icon: 'bookmark',
-    },
-    { label: 'Bolsillo', value: pocketValue, icon: 'wallet' },
-  ]
+  const paidKey = exceptionKey ?? occurrenceKey
+  const recording = event.paid ? editableRecording(state, paidKey) : undefined
+  const noun = event.kind === 'expense' ? 'gasto' : 'ingreso'
+  const paidSnapshot = event.paid ? state.paidOccurrenceSnapshots?.[paidKey] : undefined
+  const paidDate =
+    paidSnapshot && !paidSnapshot.paidDateEstimated ? paidSnapshot.paidAtISO : undefined
+  const canClassify =
+    event.kind === 'expense' &&
+    event.paid &&
+    state.paidOccurrenceSnapshots?.[paidKey]?.kind === 'expense'
+  const detailRows: DetailRowProps[] = [{ label: 'Bolsillo', value: pocketValue, icon: 'wallet' }]
 
-  if (rule) {
+  if (rule && !recording) {
     detailRows.push({
       label: event.paid ? 'Frecuencia actual' : 'Frecuencia',
       value: frequencyLabel(rule.frequency),
@@ -414,19 +436,23 @@ function MovementDetail({
     })
   }
 
-  detailRows.push({
-    label: 'Saldo previsto',
-    value: formatCOP(event.balanceAfter),
-    icon: 'trendUp',
-    tabular: true,
-  })
+  const after = movementBalance(event, balances)
+  if (after !== undefined)
+    detailRows.push({
+      label: event.paid ? 'Saldo al registrarlo' : 'Saldo proyectado',
+      value: formatCOP(after),
+      icon: 'trendUp',
+      tabular: true,
+    })
   const isRule = event.source === 'rule' && Boolean(event.ruleId)
   const status = event.skipped
     ? event.paid
       ? 'Omitido · Pagado'
       : 'Omitido'
     : event.paid
-      ? 'Pagado'
+      ? event.kind === 'income'
+        ? 'Recibido'
+        : 'Pagado'
       : hasIncompletePartials
         ? 'Pago parcial'
         : isRule
@@ -434,7 +460,7 @@ function MovementDetail({
           : undefined
   const description = [
     isDeferred ? 'Fecha prevista' : undefined,
-    formatSpanishDate(event.scheduledDateISO),
+    formatSpanishDate(paidDate ?? event.scheduledDateISO),
     isRule ? undefined : getSourceBadgeLabel(event),
     status,
     event.isException ? 'Excepción' : undefined,
@@ -458,7 +484,7 @@ function MovementDetail({
     else if (event.paid)
       explanation = eventHasPartials
         ? 'Marcar como pendiente deshace todos los pagos de este movimiento.'
-        : 'Para editar u omitir el movimiento, márcalo como pendiente.'
+        : undefined
     else if (!event.skipped)
       explanation =
         'Marcar como pagado aplica el movimiento al bolsillo hoy. Si ya está reflejado en el saldo conciliado, elige «Ya incluido en mi saldo».'
@@ -487,7 +513,15 @@ function MovementDetail({
               description={description}
             />
           </SharedElement>
-          {isRule || canCollect ? (
+          {recording ? (
+            <Button
+              title={`Editar ${noun}`}
+              fullWidth
+              onPress={() =>
+                rootNavigation.navigate('MovimientoFormSheet', { ruleId: recording.id })
+              }
+            />
+          ) : isRule || canCollect ? (
             <Button
               title={
                 canCollect
@@ -528,6 +562,27 @@ function MovementDetail({
       }
     >
       <MovementHeading title="Desglose" />
+      {canClassify ? (
+        <SelectField
+          label="Categoría"
+          options={expenseCategoryChoices(budgets, event.category).map((label) => ({
+            label,
+            value: label,
+          }))}
+          value={expenseCategory(event.category)}
+          onChange={(value) => setPaidExpenseCategory(paidKey, value)}
+        />
+      ) : (
+        <DetailRow
+          label={event.historicalDetailsUnknown ? 'Categoría actual' : 'Categoría'}
+          value={
+            event.kind === 'expense'
+              ? expenseCategory(event.category)
+              : event.category || UNCATEGORIZED
+          }
+          icon="bookmark"
+        />
+      )}
       {detailRows.map((row) => (
         <DetailRow key={row.label} {...row} />
       ))}
@@ -535,6 +590,64 @@ function MovementDetail({
         layout={{ height: 1, marginBottom: spacing.xl }}
         style={{ background: colors.outlineVariant }}
       />
+      {recording ? (
+        <View layout={{ marginTop: spacing.md }}>
+          <MovementRow
+            title={`Repetir ${noun}`}
+            icon="repeat"
+            onPress={() =>
+              rootNavigation.navigate('MovimientoFormSheet', {
+                recordedKind: recording.kind,
+                draft: {
+                  title: recording.title,
+                  kind: recording.kind,
+                  amount: recording.amount,
+                  pocketId: recording.pocketId,
+                  category: recording.category,
+                  startDateISO: todayISO,
+                  frequency: 'once',
+                  provenance: {},
+                  ambiguousAmount: false,
+                },
+              })
+            }
+          />
+          <MovementRow title="Marcar como pendiente" icon="clock" onPress={handleTogglePaid} />
+          {confirmDelete ? (
+            <View layout={{ gap: spacing.sm }}>
+              <Text {...typography.bodyMd} color={colors.onSurface}>
+                {state.paidOccurrenceAdjustments?.[paidKey]?.amount
+                  ? `¿Eliminar este ${noun}? Se revertirá el cambio en tu saldo.`
+                  : `¿Eliminar este ${noun}? Tu saldo no cambiará.`}
+              </Text>
+              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                <Button
+                  variant="secondary"
+                  title="Cancelar"
+                  layout={{ flex: 1 }}
+                  onPress={() => setConfirmDelete(false)}
+                />
+                <Button
+                  variant="destructive"
+                  title="Eliminar"
+                  layout={{ flex: 1 }}
+                  onPress={() => {
+                    const result = removeRecording(paidKey)
+                    if (result.ok) navigation.goBack()
+                    else setOperationError(result.error)
+                  }}
+                />
+              </View>
+            </View>
+          ) : (
+            <Button
+              title={`Eliminar ${noun}`}
+              variant="destructiveGhost"
+              onPress={() => setConfirmDelete(true)}
+            />
+          )}
+        </View>
+      ) : null}
       {event.historicalDetailsUnknown ? (
         <Text
           {...typography.bodySm}
@@ -573,26 +686,26 @@ function MovementDetail({
           onPress={handleReverseLastPartial}
         />
       ) : null}
-      {isRule ? (
+      {isRule && !event.paid ? (
         <View layout={{ marginTop: spacing.lg }}>
           <MovementHeading title="Solo para esta fecha" />
           <MovementRow
             title="Editar solo esta vez"
             icon="edit"
-            disabled={event.paid || hasIncompletePartials}
+            disabled={hasIncompletePartials}
             onPress={handleEditOccurrence}
           />
           <MovementRow
             title={event.skipped ? 'Incluir esta vez' : 'Omitir esta vez'}
             icon={event.skipped ? 'plus' : 'arrowRight'}
-            disabled={event.paid || hasIncompletePartials}
+            disabled={hasIncompletePartials}
             onPress={handleToggleSkipped}
           />
           {event.isException ? (
             <MovementRow
               title="Restaurar original"
               icon="repeat"
-              disabled={event.paid || hasIncompletePartials}
+              disabled={hasIncompletePartials}
               onPress={handleRestoreRule}
             />
           ) : null}

@@ -1,6 +1,7 @@
 import { buildCommitments, type Commitment } from './commitments'
+import { expenseCategory } from './expenseCategory'
 import { addDaysISO, formatCOP } from './format'
-import { ledgerEntriesOverlappingRange } from './ledger'
+import { ledgerEntriesOverlappingRange, reversedLedgerIds } from './ledger'
 import { payCycleCopy, type ResolvedPayCycle } from './payCycle'
 import type { FinancialState, LedgerEntryKind, TimelineEvent } from './types'
 
@@ -61,8 +62,10 @@ export function buildClosingSummary(
   let expenses = 0
   let movementCount = 0
   const byCategory = new Map<string, number>()
+  const reversed = reversedLedgerIds(state)
 
   for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
+    if (reversed.has(entry.id) || entry.reversesId) continue
     if (!entry.cashAffected) continue
     if (entry.effectiveDateISO < startISO || entry.effectiveDateISO > endISO) continue
     if (IGNORED_KINDS.has(entry.kind)) continue
@@ -73,7 +76,8 @@ export function buildClosingSummary(
     } else {
       const amount = -entry.amount
       expenses += amount
-      byCategory.set(entry.category, (byCategory.get(entry.category) ?? 0) + amount)
+      const category = expenseCategory(entry.category)
+      byCategory.set(category, (byCategory.get(category) ?? 0) + amount)
     }
   }
 

@@ -13,6 +13,7 @@ import { previousPeriodFor } from './comparison'
 import { parseQueryPeriod } from './period'
 import { detectHorizonDays, isFutureProjection } from './projectionText'
 import { isSavingsRequest, parseSavingsQuery } from './savingsQueries'
+import { asksForDailySpending } from './spendingPeriod'
 import { parseToolQuery } from './toolQuery'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
 
@@ -27,6 +28,12 @@ const SAFE_TO_SPEND_MARKERS = [
   'puedo gastar hoy',
   'puedo gastar',
   'plata libre',
+  'saldo disponible',
+  'tengo disponible',
+  'me queda disponible',
+  'disponible al dia',
+  'disponible por dia',
+  'disponible diario',
   'disponible hoy',
   'disponible para gastar',
   'disponible esta quincena',
@@ -153,6 +160,9 @@ const PROJECTION_MARKERS = [
   'me alcanza',
   'proyeccion',
   'proyectado',
+  'saldo previsto',
+  'saldo estimado',
+  'saldo futuro',
   'a fin de mes',
   'fin de mes',
   'como termino',
@@ -958,6 +968,9 @@ export function parseQuerySpec(
 
   return {
     kind,
+    ...(kind === 'safe_to_spend' && asksForDailySpending(normalized)
+      ? { dailySpending: true }
+      : {}),
     ...(period !== undefined ? { period } : {}),
     ...(movementKind !== undefined && movementKindApplies ? { movementKind } : {}),
     ...(category !== undefined ? { category } : {}),

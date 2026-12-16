@@ -1,7 +1,25 @@
 import { expect, test } from 'bun:test'
-import { mergeBudgetSuggestions } from '../budgetSuggestions'
+import { availableBudgetCategories, mergeBudgetSuggestions } from '../budgetSuggestions'
 
 const row = (category: string, monthlyLimit = 0) => ({ category, monthlyLimit })
+
+test('sugiere primero el gasto más alto y evita categorías vacías, alias y límites ya añadidos', () => {
+  const choices = availableBudgetCategories(
+    [row('Comida')],
+    { Transporte: 2000, 'Sin categoría': 18000, Alimentación: 15000 },
+    [row('comida'), row('')],
+    [
+      { active: true, kind: 'expense', category: ' Mascota de Juli ' },
+      { active: true, kind: 'income', category: 'Salario' },
+    ],
+  )
+  expect(choices.slice(0, 2)).toEqual(['Sin categoría', 'Transporte'])
+  expect(choices).not.toContain('Alimentación')
+  expect(choices).not.toContain('')
+  expect(choices).not.toContain('Salario')
+  expect(choices).toContain('Mascota de Juli')
+  expect(new Set(choices).size).toEqual(choices.length)
+})
 
 test('sugerir límites completa los vacíos sin reemplazar ediciones ni deshacer bajas', () => {
   const rows = [row('Salud', 10000), row('Ocio'), row('Hogar')]

@@ -376,6 +376,7 @@ export function setOccurrencePaid(
   event?: TimelineEvent,
   affectBalance = true,
   todayISO: string = event?.scheduledDateISO ?? state.anchorDateISO,
+  recordedDateISO: string = todayISO,
 ): FinancialState {
   const wasPaid = state.paidOccurrenceKeys[key] === true
   if (paid === wasPaid) return state
@@ -383,7 +384,7 @@ export function setOccurrencePaid(
   const partials = occurrencePartialPayments(state, key)
   if (partials.length > 0) {
     if (paid) {
-      if (!event || event.source !== 'rule' || event.skipped) return state
+      if (event?.source !== 'rule' || event.skipped) return state
       const summary = summarizeOccurrencePayments(state, key)
       if (summary.remainingAmount === undefined) return state
       const remainingAbs = Math.abs(Math.round(summary.remainingAmount))
@@ -457,12 +458,13 @@ export function setOccurrencePaid(
       return appendLedgerEntry(next, {
         kind: 'rule_payment_reversal',
         effectiveDateISO: todayISO,
-        recordedDateISO: todayISO,
+        recordedDateISO,
         amount: snapshot ? -snapshot.amount : -adjustment,
         pocketDeltas: deltas,
         cashAffected: adjustment !== 0,
         title: snapshot?.title ?? 'Pago revertido',
-        category: snapshot?.category ?? 'Movimientos',
+        // The original ledger category resurfaces once the editable snapshot is gone.
+        category: reversal?.category ?? snapshot?.category ?? 'Movimientos',
         ...vehicleFieldsFor(state, key, snapshot),
         ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
         occurrenceKey: key,
@@ -492,7 +494,7 @@ export function setOccurrencePaid(
   return appendLedgerEntry(next, {
     kind: 'rule_payment',
     effectiveDateISO: todayISO,
-    recordedDateISO: todayISO,
+    recordedDateISO,
     amount: event.amount,
     pocketDeltas: deltas,
     cashAffected: affectBalance && adjustment !== 0,

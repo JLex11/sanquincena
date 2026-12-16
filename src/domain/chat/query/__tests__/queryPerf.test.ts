@@ -88,6 +88,9 @@ describe('safe_to_spend', () => {
     'cuanto puedo gastar hoy',
     'cuanta plata libre tengo',
     'cuanto tengo disponible hoy',
+    'saldo disponible',
+    'cuanto tengo disponible',
+    'cuanto me queda disponible',
   ]
   for (const phrase of phrases) {
     test('reads as safe_to_spend: ' + phrase, () => {
@@ -105,10 +108,41 @@ describe('safe_to_spend', () => {
     if (answer.kind !== 'metric') return
     expect(answer.title).toBe('Disponible para gastar')
     expect(answer.amount).toBe(900_000)
-    expect(answer.secondary?.label).toBe('Por día')
-    expect(answer.secondary?.amount).toBeGreaterThan(0)
-    expect(answer.caption).toContain('menos metas')
-    expect(answer.caption).toContain('colchón')
+    expect(answer.secondary).toBeUndefined()
+    expect(answer.caption).toContain('Estimación')
+    expect(answer.detail).toEqual({
+      kind: 'available',
+      rows: [
+        { label: 'Saldo actual', amount: 1_000_000 },
+        { label: 'Reserva', amount: -100_000 },
+      ],
+    })
+  })
+
+  test('saldo, disponible, gasto diario y saldo previsto responden a preguntas distintas', () => {
+    const state = emptyState()
+    setBalance(state, 'operating', 332_000)
+    state.liquidityFloor = 80_000
+    const projection = projectionFor(state)
+    const ask = (text: string, day: number) =>
+      buildAnswer(specFor(text), state, TODAY, projection, { payCycleDays: [day] })
+    expect(ask('saldo actual', 15)).toMatchObject({ kind: 'metric', amount: 332_000 })
+    expect(ask('saldo disponible', 15)).toMatchObject({
+      kind: 'metric',
+      amount: 252_000,
+      secondary: { amount: 22_909 },
+    })
+    expect(ask('cuanto puedo gastar hoy', 15)).toMatchObject({
+      kind: 'metric',
+      amount: 22_909,
+      secondary: { amount: 252_000 },
+    })
+    expect(ask('saldo previsto', 15).kind).toBe('projection')
+    expect(ask('¿Cuánto puedo gastar ahora?', 15)).toEqual(ask('cuanto puedo gastar hoy', 15))
+    const tomorrow = ask('saldo disponible', 5)
+    if (tomorrow.kind !== 'metric') throw new Error('Expected metric')
+    expect(tomorrow.secondary).toBeUndefined()
+    expect(tomorrow.caption).toBe('Para hoy')
   })
 })
 
@@ -125,7 +159,7 @@ describe('balance por bolsillo', () => {
     )
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
-    expect(answer.title).toBe('Saldo real')
+    expect(answer.title).toBe('Saldo actual')
     expect(answer.amount).toBe(250_000)
     expect(answer.filter.pocketId).toBe('remunerated')
   })

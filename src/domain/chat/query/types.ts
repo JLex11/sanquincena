@@ -86,6 +86,7 @@ export type ToolTopic = (typeof toolTopics)[number]
 
 export interface QuerySpec {
   kind: QueryKind
+  dailySpending?: boolean
   topic?: ToolTopic
   toolText?: string
   selectionId?: string
@@ -182,7 +183,7 @@ export type MetricDetail =
   | { kind: 'vehicle' | 'goals'; rows: MetricRow[] }
   | { kind: 'balance'; rows: MetricRow[] }
   | { kind: 'movements'; periodLabel: string; rows: MetricRow[] }
-  | { kind: 'available'; untilISO: string; rows: MetricRow[] }
+  | { kind: 'available'; untilISO?: string; rows: MetricRow[] }
   | {
       kind: 'briefing'
       spent: number

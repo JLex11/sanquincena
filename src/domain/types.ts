@@ -673,6 +673,7 @@ export interface TimelineEvent {
   principalAmount?: number
   /** Extra principal contributed by the active scenario inside a debt payment. */
   scenarioExtraAmount?: number
+  /** Running projection including pending events, even for a paid row. */
   balanceAfter: number
 }
 

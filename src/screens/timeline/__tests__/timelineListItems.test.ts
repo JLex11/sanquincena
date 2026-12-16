@@ -144,6 +144,28 @@ describe('buildTimelineItems · structure', () => {
 })
 
 describe('buildTimelineItems · row copy', () => {
+  test('paid rows use registration balances and invalidate cached amounts independently of projection', () => {
+    const event = makeEvent({ paid: true })
+    const cache = createTimelineBuildCache()
+    const render = (balance: number) =>
+      timelineRowText(
+        rows(
+          buildTimelineItems([event], {
+            criteria: allCriteria,
+            selectedFilterLabel: 'Todos',
+            activeFilterSummary: '',
+            scheme,
+            cache,
+            recordedBalances: new Map([[event.key, balance]]),
+          }),
+        )[0]!,
+      )
+    expect(render(332000).formattedBalanceAfter).toBe('Saldo $332.000')
+    expect(render(330000).detailA11yLabel).toContain('Saldo $330.000')
+    expect(
+      timelineRowText(rows(build([makeEvent({ skipped: true })]))[0]!).formattedBalanceAfter,
+    ).toBe('')
+  })
   test('builds exact subtitle, amount and accessibility labels', () => {
     const [row] = rows(build([makeEvent()]))
     expect(row).toMatchObject({
@@ -157,9 +179,9 @@ describe('buildTimelineItems · row copy', () => {
       subtitle: 'Comida',
       dateAndSubtitle: '05 Nov · Comida',
       formattedAmount: '-$50.000',
-      formattedBalanceAfter: 'Saldo $1.000.000',
+      formattedBalanceAfter: 'Proyección $1.000.000',
       toggleA11yLabel: 'Marcar como pagado: Mercado, 05 Nov',
-      detailA11yLabel: 'Ver detalle: Mercado, 05 Nov, -$50.000, Saldo $1.000.000',
+      detailA11yLabel: 'Ver detalle: Mercado, 05 Nov, -$50.000, Proyección $1.000.000',
     })
     expect(text.badgeText).toBeUndefined()
   })
@@ -177,7 +199,8 @@ describe('buildTimelineItems · row copy', () => {
     const text = timelineRowText(row!)
     expect(text.subtitle).toBe('Previsto · Comida')
     expect(text.dateAndSubtitle).toBe('20 Nov · Previsto · Comida')
-    expect(text.formattedBalanceAfter).toBe('Saldo $1.000.000')
+    expect(text.formattedBalanceAfter).toBe('')
+    expect(text.detailA11yLabel).not.toContain('$1.000.000')
     expect(text.badgeText).toBe('Pagado · Datos parciales')
     expect(text.badgeTone).toBe('warning')
   })
@@ -409,7 +432,7 @@ describe('buildTimelineItems · fast COP formatting parity', () => {
       const text = timelineRowText(row!)
       const header = items[0]
       expect(text.formattedAmount).toBe(formatCOP(amount, { signed: true }))
-      expect(text.formattedBalanceAfter).toBe(`Saldo ${formatCOP(-amount)}`)
+      expect(text.formattedBalanceAfter).toBe(`Proyección ${formatCOP(-amount)}`)
       if (header?.type === 'monthHeader') {
         expect(header.data.formattedNet).toBe(formatCOP(amount, { signed: amount !== 0 }))
       }

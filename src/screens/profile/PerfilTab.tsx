@@ -39,8 +39,8 @@ export function PerfilTab({ recoveryRawJson, onOpenSaldoInicial, onOpenRespaldo 
       <View>
         <SettingsRow
           tonal
-          title="Saldo inicial"
-          subtitle="Ajusta tu saldo real hoy, sin registrarlo como ingreso"
+          title="Saldo actual"
+          subtitle="Ajústalo sin registrar un ingreso"
           icon="wallet"
           onPress={onOpenSaldoInicial}
         />

@@ -73,13 +73,20 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<HorizonOption>> = [
   { value: '365', label: '12 meses' },
 ]
 
-// The scrub readout rewrites its date imperatively on every gesture frame, so
-// the label keeps a constant width: two-digit day, tabular figures and a
-// reserved box. Only the glyphs change in place, never their advances.
-const HERO_DATE_MAX_CHARS = 11
-// The widest date ("28 May 2026") measures ~0.54em per character; the margin
-// keeps the reserved box from ever clipping the label after rounding.
-const HERO_DATE_CHAR_WIDTH_EM = 0.56
+// The chart header shows the date. The hero identifies the amount even when
+// the selected point is today's projected close.
+function heroBalance(
+  todayISO: string,
+  totalToday: number,
+  scrub: ChartScrubReadout | null,
+  simulationEnabled: boolean,
+) {
+  if (!scrub)
+    return { label: `Saldo actual · ${formatSpanishDate(todayISO, 'medium')}`, total: totalToday }
+  if (simulationEnabled && scrub.simulatedTotal !== undefined)
+    return { label: 'Simulado', total: scrub.simulatedTotal }
+  return { label: 'Proyectado', total: scrub.total }
+}
 // The panel is informational and the hero already updates every frame. Debounce
 // the scrub index so the day list only settles after the gesture pauses: the
 // first touch is immediate and each move restarts this short window.
@@ -144,27 +151,19 @@ function HeroBalanceCard({
   })
   useAccessibility(
     heroPressRef,
-    isScrubbing ? 'Volver al saldo real de hoy' : 'Ajustar saldo real hoy',
+    isScrubbing ? 'Volver al saldo actual' : 'Ajustar saldo actual',
     'button',
     true,
     false,
     handleHeroPress,
   )
 
-  const displayedTotal = scrub
-    ? simulationEnabled && scrub.simulatedTotal !== undefined
-      ? scrub.simulatedTotal
-      : scrub.total
-    : totalToday
-
-  const dateMinWidth = Math.ceil(
-    typography.labelMd.fontSize * HERO_DATE_MAX_CHARS * HERO_DATE_CHAR_WIDTH_EM,
+  const { label: dateLabel, total: displayedTotal } = heroBalance(
+    todayISO,
+    totalToday,
+    scrub,
+    simulationEnabled,
   )
-  // The scenario state already reads "Con escenario (90 días)" in this card, so
-  // the scrubbed date stays a plain date and never outgrows the reserved width.
-  const dateLabel = scrub
-    ? formatScrubDate(scrub.dateISO)
-    : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
 
   return (
     <View layout={{ paddingVertical: spacing.xs, gap: spacing.md }}>
@@ -192,9 +191,7 @@ function HeroBalanceCard({
           >
             <Text
               ref={dateRef}
-              layout={{ minWidth: dateMinWidth, flexShrink: 1 }}
-              // Proportional text with tabular figures: tight spacing, stable digits.
-              font={isScrubbing ? fonts.textTabular : undefined}
+              layout={{ flexShrink: 1 }}
               color={colors.onSurfaceVariant}
               fontSize={typography.labelMd.fontSize}
               lineHeight={typography.labelMd.lineHeight}
@@ -221,7 +218,7 @@ function HeroBalanceCard({
                   fontWeight="semibold"
                   numberOfLines={1}
                 >
-                  Volver a hoy
+                  Volver
                 </Text>
               </View>
             ) : (
@@ -357,15 +354,9 @@ export function ResumenScreen() {
     (readout: ChartScrubReadout | null) => {
       const showSimulation =
         simulation.enabled && Boolean(simulatedProjection && !simulatedProjection.error)
-      const total = readout
-        ? showSimulation && readout.simulatedTotal !== undefined
-          ? readout.simulatedTotal
-          : readout.total
-        : totalToday
+      const { label, total } = heroBalance(todayISO, totalToday, readout, showSimulation)
       if (dateRef.current) {
-        dateRef.current.text = readout
-          ? formatScrubDate(readout.dateISO)
-          : `Saldo real hoy · ${formatSpanishDate(todayISO, 'medium')}`
+        dateRef.current.text = label
       }
       if (totalRef.current && !totalTweenActiveRef.current) {
         totalRef.current.text = formatCOP(total)
@@ -622,7 +613,7 @@ export function ResumenScreen() {
                 onPress: () => rootNavigation.navigate('EjemploSheet'),
               }}
               secondaryAction={{
-                label: 'Ajustar saldo real hoy',
+                label: 'Ajustar saldo actual',
                 onPress: () => navigation.navigate('AjustarSaldoSheet'),
               }}
             />
@@ -675,7 +666,7 @@ export function ResumenScreen() {
                 fontWeight={typography.titleMd.fontWeight}
                 numberOfLines={1}
               >
-                Curva de liquidez
+                Saldo proyectado
               </Text>
               <Text
                 ref={chartDateRef}

@@ -1,4 +1,5 @@
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { movementBalance } from '../../domain/movementBalance'
 import type { PocketId, TimelineEvent } from '../../domain/types'
 import type { ResolvedColorScheme } from '../../theme/tokens'
 import { matchesTimelineFilter, type TimelineFilterCriteria } from './timelineFilter'
@@ -33,7 +34,7 @@ export interface EventRowItemData {
   /** Resolved destination pocket name for transfers; absent when there is no resolver. */
   toPocketName?: string
   amount: number
-  balanceAfter: number
+  balanceAfter: number | undefined
   paid: boolean
   /** True while the occurrence still owes a balance after partial payments. */
   partialPending?: boolean
@@ -109,6 +110,7 @@ export function createTimelineBuildCache(): TimelineBuildCache {
 }
 
 export interface BuildTimelineItemsOptions {
+  recordedBalances?: ReadonlyMap<string, number>
   criteria: TimelineFilterCriteria
   /** Label of the selected filter option, used by the empty state. */
   selectedFilterLabel: string
@@ -207,7 +209,10 @@ export function timelineRowText(
   ]
     .filter((part) => part !== '')
     .join(' · ')
-  const formattedBalanceAfter = `Saldo ${formatCOP(data.balanceAfter)}`
+  const formattedBalanceAfter =
+    data.balanceAfter === undefined
+      ? ''
+      : `${data.paid ? 'Saldo' : 'Proyección'} ${formatCOP(data.balanceAfter)}`
 
   const result: TimelineRowText = {
     dateShort,
@@ -221,7 +226,15 @@ export function timelineRowText(
           toggleA11yLabel: `${data.paid ? 'Marcar como pendiente' : 'Marcar como pagado'}: ${data.title}, ${dateShort}`,
         }
       : {}),
-    detailA11yLabel: `Ver detalle: ${data.title}, ${dateShort}, ${formattedAmount}, ${formattedBalanceAfter}${badgeText ? `, ${badgeText}` : ''}`,
+    detailA11yLabel: [
+      `Ver detalle: ${data.title}`,
+      dateShort,
+      formattedAmount,
+      formattedBalanceAfter,
+      badgeText,
+    ]
+      .filter(Boolean)
+      .join(', '),
     ...(badgeText !== undefined ? { badgeText } : {}),
     ...(badgeTone !== undefined ? { badgeTone } : {}),
   }
@@ -259,6 +272,7 @@ function isSameRowEvent(previous: TimelineEvent, next: TimelineEvent): boolean {
 
 function buildRowData(
   event: TimelineEvent,
+  balanceAfter: number | undefined,
   canTogglePaid: boolean,
   scheme: ResolvedColorScheme,
   resolvePocketName?: PocketNameResolver,
@@ -282,7 +296,7 @@ function buildRowData(
     toPocketId: event.toPocketId,
     ...(toPocketName !== undefined ? { toPocketName } : {}),
     amount: event.amount,
-    balanceAfter: event.balanceAfter,
+    balanceAfter,
     paid: event.paid,
     ...(event.remainingAmount !== undefined && !event.paid ? { partialPending: true } : {}),
     skipped: event.skipped,
@@ -418,6 +432,7 @@ export function buildTimelineItems(
           firstDebtDates.get(event.debtId) === event.originalDateISO)
 
       const cached = cache.rows.get(event.key)
+      const balanceAfter = movementBalance(event, options.recordedBalances)
       const cachedPocketName =
         event.source === 'transfer' && event.toPocketId
           ? resolvePocketName?.(event.toPocketId)
@@ -426,13 +441,14 @@ export function buildTimelineItems(
       if (
         cached &&
         cached.data.scheme === scheme &&
+        cached.data.balanceAfter === balanceAfter &&
         cached.data.canTogglePaid === canTogglePaid &&
         cached.data.toPocketName === cachedPocketName &&
         isSameRowEvent(cached.event, event)
       ) {
         rowData = cached.data
       } else {
-        rowData = buildRowData(event, canTogglePaid, scheme, resolvePocketName)
+        rowData = buildRowData(event, balanceAfter, canTogglePaid, scheme, resolvePocketName)
         cache.rows.set(event.key, { event, data: rowData })
       }
       items.push({ key: `event:${event.key}`, type: 'eventRow', data: rowData })

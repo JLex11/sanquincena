@@ -18,6 +18,7 @@ import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/Ta
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { totalPocketBalance } from '../../domain/pockets'
 import { receivableRemainingAmount } from '../../domain/receivable'
 import type { TimelineEvent } from '../../domain/types'
 import type { VehicleSummary } from '../../domain/vehicles'
@@ -66,7 +67,7 @@ import {
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { planDebtSummary } from './debtSummary'
-import { planOverview } from './planOverview'
+import { planOverview, projectionCaption } from './planOverview'
 
 type HorizonOption = '90' | '365'
 
@@ -244,7 +245,9 @@ function ProjectionHeader({
   const simulation = useFinancialSimulation()
   const horizon = useHorizonDays()
   const { setHorizonDays } = useFinancialActions()
-  const { liquidityFloor } = useFinancialState()
+  const state = useFinancialState()
+  const { liquidityFloor } = state
+  const todayISO = useTodayISO()
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
   const showChart = hasCashFlow || simulation.enabled
@@ -254,6 +257,12 @@ function ProjectionHeader({
   const minimum = projection.lowestPoint
   const scenarioTotal = selected ? selected.simulatedTotal : simulated?.projectedEndTotal
   const date = selected?.dateISO ?? projection.points[projection.points.length - 1]?.dateISO
+  const caption = projectionCaption(
+    date,
+    todayISO,
+    hasCashFlow,
+    selected ? totalPocketBalance(state) : undefined,
+  )
   return (
     <View>
       {projection.error ? (
@@ -263,7 +272,7 @@ function ProjectionHeader({
       ) : (
         <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
           <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
-            {date ? `Saldo estimado al ${formatSpanishDate(date)}` : 'Saldo estimado'}
+            {caption.label}
           </Text>
           <Text
             {...(scaledLength > 13
@@ -285,9 +294,7 @@ function ProjectionHeader({
             {value}
           </Text>
           <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-            {hasCashFlow
-              ? 'Según los movimientos registrados'
-              : 'Sin cambios previstos en el saldo'}
+            {caption.detail}
           </Text>
           {simulation.enabled ? (
             <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
@@ -337,7 +344,7 @@ function ProjectionHeader({
             style={{ tintColor: minimum.total < liquidityFloor ? colors.error : colors.primary }}
           />
           <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
-            {`Punto más bajo · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
+            {`Mínimo proyectado · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
           </Text>
           <Text
             {...typography.titleMd}

@@ -344,7 +344,7 @@ describe('buildAnswer · comparison', () => {
 
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
-    expect(answer.title).toBe('Saldo real')
+    expect(answer.title).toBe('Saldo actual')
   })
 
   test('uses the same period one year earlier when asked', () => {

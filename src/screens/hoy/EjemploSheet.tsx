@@ -6,6 +6,7 @@ import { formatCOP } from '../../domain/format'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useTheme } from '../../theme/tokens'
 import { exampleWeek } from './example'
+import { spendingSummary } from './spendingSummary'
 
 export function EjemploSheet({
   navigation,
@@ -15,6 +16,7 @@ export function EjemploSheet({
   const { colors, spacing, typography, fonts } = useTheme()
   const [expense, setExpense] = useState(18_000)
   const safe = useMemo(() => exampleWeek(expense), [expense])
+  const summary = spendingSummary(safe)
   const short = safe.available < 0
   const close = () => navigation.goBack()
   const rows = [
@@ -38,7 +40,7 @@ export function EjemploSheet({
           layout={{ padding: spacing.lg, gap: spacing.xs }}
         >
           <Text {...typography.labelLg} textAlign="center" color={colors.onSurface}>
-            {short ? 'Te falta para servicios' : 'Puedes gastar por día'}
+            {summary.label}
           </Text>
           <Text
             {...typography.headlineLg}
@@ -46,7 +48,7 @@ export function EjemploSheet({
             font={fonts.tabularBold}
             color={colors.onSurface}
           >
-            {formatCOP(short ? -safe.available : safe.perDay)}
+            {formatCOP(summary.amount)}
           </Text>
         </View>
         <MoneyInput

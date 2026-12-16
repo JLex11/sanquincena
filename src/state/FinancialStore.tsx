@@ -24,6 +24,7 @@ import {
   reverseDebtInstallment,
   setDebtStatementOverrideInState,
 } from '../domain/debtPayment'
+import { categorizePaidExpense, expenseCategory } from '../domain/expenseCategory'
 import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { paymentScheduleForDays } from '../domain/frequency'
 import {
@@ -71,6 +72,12 @@ import {
   upsertReceivableInState,
 } from '../domain/receivable'
 import { reconcileRealBalanceToday } from '../domain/reconciliation'
+import {
+  editRecording as correctRecording,
+  editableRecording,
+  removeRecording as eraseRecording,
+  type RecordingEdit,
+} from '../domain/recordedEdit'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
 import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
 import type {
@@ -760,6 +767,103 @@ export function FinancialStoreProvider({
     [commitState],
   )
 
+  const [notice, setNotice] = useState<{
+    base: FinancialState
+    message: string
+    undo?: () => void
+  }>()
+  useEffect(() => {
+    if (!notice) return
+    if (notice.base !== state) {
+      setNotice(undefined)
+      return
+    }
+    const timeout = setTimeout(() => setNotice(undefined), notice.undo ? 8000 : 3500)
+    return () => clearTimeout(timeout)
+  }, [notice, state])
+
+  const offerRecordingUndo = useCallback(
+    (key: string, previous?: RecordingEdit) => {
+      const base = stateRef.current
+      const rule = editableRecording(base, key)
+      if (!rule) return
+      const message = previous
+        ? 'Cambios guardados'
+        : rule.kind === 'expense'
+          ? 'Gasto registrado'
+          : 'Ingreso registrado'
+      setNotice({
+        base,
+        message,
+        undo: () => {
+          if (stateRef.current !== base) return
+          try {
+            const next = commitState((prev) =>
+              previous
+                ? correctRecording(prev, key, previous, todayISO)
+                : eraseRecording(prev, key, todayISO),
+            )
+            setNotice(next === base ? { base, message: 'No se pudo deshacer' } : undefined)
+          } catch {
+            setNotice({ base, message: 'No se pudo deshacer' })
+          }
+        },
+      })
+    },
+    [commitState, todayISO],
+  )
+
+  const editRecording = useCallback(
+    (key: string, edit: RecordingEdit): PocketActionResult => {
+      const before = editableRecording(stateRef.current, key)
+      if (!before) return { ok: false, error: 'Este movimiento ya no se puede editar.' }
+      if (
+        before.amount === edit.amount &&
+        before.title === edit.title &&
+        before.category === edit.category &&
+        before.pocketId === edit.pocketId
+      )
+        return { ok: true }
+      try {
+        let changed = false
+        commitState((prev) => {
+          const next = correctRecording(prev, key, edit, todayISO)
+          changed = prev !== next
+          return next
+        })
+        if (!changed) return { ok: false, error: 'Revisa el monto y el bolsillo seleccionado.' }
+        offerRecordingUndo(key, before)
+        return { ok: true }
+      } catch {
+        return { ok: false, error: 'No se pudieron guardar los cambios.' }
+      }
+    },
+    [commitState, offerRecordingUndo, todayISO],
+  )
+
+  const removeRecording = useCallback(
+    (key: string): PocketActionResult => {
+      try {
+        let changed = false
+        commitState((prev) => {
+          const next = eraseRecording(prev, key, todayISO)
+          changed = prev !== next
+          return next
+        })
+        if (changed) return { ok: true }
+      } catch {}
+      return { ok: false, error: 'No se pudo eliminar el movimiento.' }
+    },
+    [commitState, todayISO],
+  )
+
+  const setPaidExpenseCategory = useCallback(
+    (key: string, category: string) => {
+      commitState((prev) => categorizePaidExpense(prev, key, category))
+    },
+    [commitState],
+  )
+
   const toggleOccurrencePaid = useCallback(
     (
       occurrenceKey: string,
@@ -767,6 +871,7 @@ export function FinancialStoreProvider({
       affectBalance = true,
       effectiveDateISO?: string,
       choice?: VehiclePaymentChoice,
+      category?: string,
     ): PocketActionResult => {
       let failure: string | undefined
       commitState((prev) => {
@@ -811,7 +916,7 @@ export function FinancialStoreProvider({
           failure = 'No se pudo actualizar este pago.'
           return prev
         }
-        return next
+        return nextPaid && category ? categorizePaidExpense(next, occurrenceKey, category) : next
       })
       return failure ? { ok: false, error: failure } : { ok: true }
     },
@@ -1294,7 +1399,7 @@ export function FinancialStoreProvider({
           frequency: input.frequency,
           startDateISO: ruleHasPartials ? existingRule.startDateISO : input.startDateISO,
           pocketId,
-          category: input.category,
+          category: input.kind === 'expense' ? expenseCategory(input.category) : input.category,
           active: true,
         }
         if (input.endDateISO !== undefined) {
@@ -1347,11 +1452,24 @@ export function FinancialStoreProvider({
             ? prev.rules.map((r, i) => (i === existsIdx ? savedRule : r))
             : [...prev.rules, savedRule]
 
-        return {
+        const updated = {
           ...prev,
           initialized: true,
           rules: nextRules,
         }
+        if (
+          existingRule?.frequency === 'once' &&
+          savedRule.frequency === 'once' &&
+          savedRule.kind === 'expense' &&
+          existingRule.startDateISO === savedRule.startDateISO &&
+          existingRule.category !== savedRule.category
+        )
+          return categorizePaidExpense(
+            updated,
+            `${id}:${savedRule.startDateISO}`,
+            savedRule.category,
+          )
+        return updated
       })
       return savedRule
     },
@@ -2495,6 +2613,10 @@ export function FinancialStoreProvider({
       reconcileBalanceToday,
       setLiquidityFloor,
 
+      editRecording,
+      removeRecording,
+      offerRecordingUndo,
+      setPaidExpenseCategory,
       toggleOccurrencePaid,
       payRuleOccurrence,
       registerOccurrencePartialPayment,
@@ -2568,6 +2690,10 @@ export function FinancialStoreProvider({
       reloadFromStorage,
       reconcileBalanceToday,
       setLiquidityFloor,
+      editRecording,
+      removeRecording,
+      offerRecordingUndo,
+      setPaidExpenseCategory,
       toggleOccurrencePaid,
       payRuleOccurrence,
       registerOccurrencePartialPayment,
@@ -2631,6 +2757,7 @@ export function FinancialStoreProvider({
   }, [horizonDays, projection, state, todayISO, yearHorizonDays])
   const flags = useMemo<FinancialStoreFlags>(
     () => ({
+      recordingNotice: notice,
       numericError,
       projectionError,
       hasRecoveryDocument,
@@ -2639,7 +2766,14 @@ export function FinancialStoreProvider({
       },
       futureStateDateISO,
     }),
-    [numericError, projectionError, hasRecoveryDocument, futureStateDateISO, readRecoveryRawJson],
+    [
+      notice,
+      numericError,
+      projectionError,
+      hasRecoveryDocument,
+      futureStateDateISO,
+      readRecoveryRawJson,
+    ],
   )
   const anchorDateISO = state.anchorDateISO
   const stateLedger = state.ledger

@@ -6,6 +6,7 @@ Línea base en MobileDev API 35 a 720 × 1600, densidad 280. Hoy en ambos temas,
 | --- | --- |
 | MainTabs, HoyTab, PlanTab, PlataTab, AsistenteTab | Cambiar pestaña, contraer el lateral y girar sin duplicar destino |
 | HoyHome, PlanHome, MiMotoHome, MetasHome | Columnas con importes largos, urgencias y vacíos, comprobar acciones y scroll |
+| Historial | Buscar por nombre y cambiar de mes con teclado abierto, revisar los totales y volver desde el detalle sin perder la búsqueda |
 | LineaTemporalHome, MovimientoDetalle, DeudasHome, DeudaDetalle, PorCobrarDeudor, MovimientosHome, ReglaDetalle | Seleccionar, filtrar, girar y volver conservando origen y selección, también desde Hoy y enlaces |
 | Asistente, HistorialAsistenteSheet | Historial y conversación, girar al escribir y durante generación |
 | PerfilConfig, Prestaciones, HistorialSalarialSheet, PrestacionDetalleSheet | Secciones, detalle y configuración, verificar regreso y selección |

@@ -382,13 +382,11 @@ export function buildFinanceAnswer(
     return metric(
       `Disponible para abonar · ${debt.name}`,
       Math.min(Math.max(0, available), debtScheduleTotal(debt)),
-      `Límite según el saldo de la deuda y el disponible hasta el ${formatSpanishDate(cycle.nextPaydayISO)}. Incluye los bolsillos libres y descuenta el colchón, las metas y los pagos pendientes.`,
+      `Límite según el saldo de la deuda y el disponible ${cycle.source === 'estimated' ? 'estimado' : `hasta el ${formatSpanishDate(cycle.nextPaydayISO)}`}. Descuenta la reserva, las metas y los pagos pendientes.`,
     )
   const result = simulateExtraDebtPayment(debt, amount, start)
   const warning =
-    result.cappedExtraAmount > available
-      ? ' El abono supera el disponible hasta el próximo cobro.'
-      : ''
+    result.cappedExtraAmount > available ? ' El abono supera el disponible para gastar.' : ''
   const savings = result.interestSaved
   return metric(
     savings === null ? `Abono único · ${debt.name}` : `Ahorro de intereses · ${debt.name}`,

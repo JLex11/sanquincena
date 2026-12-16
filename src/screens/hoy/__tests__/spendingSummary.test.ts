@@ -56,6 +56,7 @@ test('solo se presentan las partidas que explican el disponible y los días usad
   expect(summary.payday).toContain('10 días')
   expect(summary.rows.map((row) => row.amount)).toEqual([350_000, -50_000, -100_000, 200_000])
   expect(summary.rows[2]?.label).toBe('Pagos hasta el 15 Dic')
+  expect(summary.rows[3]?.label).toBe('Disponible para 10 días')
 })
 
 test('el faltante se expresa en pesos, no como un tope diario de cero', () => {
@@ -70,4 +71,22 @@ test('el faltante se expresa en pesos, no como un tope diario de cero', () => {
   })
   expect(summary).toMatchObject({ label: 'Te faltan', amount: 70_000 })
   expect(summary.rows.map((row) => row.amount)).toEqual([350_000, -80_000, -340_000, -70_000])
+  expect(summary.rows[3]?.label).toBe('Disponible para 7 días')
+})
+
+test('en día de cobro se separa el saldo actual de los compromisos de hoy', () => {
+  const summary = spendingSummary({
+    ...tomorrow,
+    daysUntilNextPayday: 0,
+    totalBalance: 332_000,
+    committed: 25_000,
+    available: 307_000,
+    perDay: 307_000,
+  })
+  expect(summary.amount).toBe(307_000)
+  expect(summary.rows).toEqual([
+    { label: 'Saldo actual', amount: 332_000 },
+    { label: 'Pagos de hoy', amount: -25_000 },
+    { label: 'Disponible para hoy', amount: 307_000 },
+  ])
 })

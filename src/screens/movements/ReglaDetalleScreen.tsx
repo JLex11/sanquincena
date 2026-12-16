@@ -5,9 +5,11 @@ import { Icon } from '../../assets/icons'
 import { Button, EmptyStateCard } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
+import { expenseCategory, UNCATEGORIZED } from '../../domain/expenseCategory'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import { pocketName } from '../../domain/pockets'
+import { editableRecording } from '../../domain/recordedEdit'
 import type {
   PlataStackParamList,
   RootStackParamList,
@@ -120,6 +122,11 @@ export function ReglaDetalleScreen({
       </MovementPage>,
     )
   const income = rule.kind === 'income'
+  const key = `${rule.id}:${rule.startDateISO}`
+  const recorded =
+    rule.frequency === 'once' &&
+    Boolean(state.paidOccurrenceKeys[key] || state.paidOccurrencePartials?.[key]?.length)
+  const canEdit = !recorded || !!editableRecording(state, key)
   const next = rule.active
     ? fullYearProjection.timelineEvents
         .filter(
@@ -129,7 +136,11 @@ export function ReglaDetalleScreen({
         .slice(0, 3)
     : []
   const rows: DetailRowProps[] = [
-    { label: 'Categoría', icon: 'bookmark', value: rule.category },
+    {
+      label: 'Categoría',
+      icon: 'bookmark',
+      value: income ? rule.category || UNCATEGORIZED : expenseCategory(rule.category),
+    },
     { label: 'Bolsillo', icon: 'wallet', value: pocketName(state, rule.pocketId) },
     {
       label: rule.frequency === 'once' ? 'Fecha' : 'Inicio',
@@ -156,29 +167,31 @@ export function ReglaDetalleScreen({
             color={colors.onSurface}
             description={`${income ? 'Ingreso' : 'Gasto'} · ${describeRuleSchedule(rule)}${rule.active ? '' : ' · Inactivo'}`}
           />
-          <Button
-            title={
-              income
-                ? /^(salario|sueldo)$/i.test(rule.title)
-                  ? 'Editar salario'
-                  : 'Editar ingreso'
-                : 'Editar gasto'
-            }
-            leftIcon={
-              <Icon
-                name="edit"
-                layout={{ width: 18, height: 18 }}
-                resizeMode="contain"
-                style={{ tintColor: colors.onPrimary }}
-              />
-            }
-            fullWidth
-            onPress={handleEdit}
-          />
+          {canEdit ? (
+            <Button
+              title={
+                income
+                  ? !recorded && /^(salario|sueldo)$/i.test(rule.title)
+                    ? 'Editar salario'
+                    : 'Editar ingreso'
+                  : 'Editar gasto'
+              }
+              leftIcon={
+                <Icon
+                  name="edit"
+                  layout={{ width: 18, height: 18 }}
+                  resizeMode="contain"
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              }
+              fullWidth
+              onPress={handleEdit}
+            />
+          ) : null}
         </>
       }
     >
-      <MovementHeading title="Configuración" />
+      <MovementHeading title={recorded ? 'Desglose' : 'Configuración'} />
       {rows.map((row) => (
         <DetailRow key={row.label} {...row} />
       ))}

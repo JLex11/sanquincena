@@ -30,6 +30,7 @@ import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adapt
 import { movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatSpanishDate } from '../../domain/format'
+import { recordedBalances } from '../../domain/movementBalance'
 import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
 import { hapticImpact, hapticNotification } from '../../native/haptics'
@@ -585,15 +586,17 @@ const TimelineEventRow = memo(function TimelineEventRow({
             >
               {text.formattedAmount}
             </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              font={fonts.tabularRegular}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              numberOfLines={1}
-            >
-              {text.formattedBalanceAfter}
-            </Text>
+            {text.formattedBalanceAfter ? (
+              <Text
+                color={colors.onSurfaceVariant}
+                font={fonts.tabularRegular}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+                numberOfLines={1}
+              >
+                {text.formattedBalanceAfter}
+              </Text>
+            ) : null}
           </View>
         </View>
       </View>
@@ -874,9 +877,11 @@ export function LineaTemporalScreen({
   )
 
   const [buildCache] = useState(() => createTimelineBuildCache())
+  const balances = useMemo(() => recordedBalances(state), [state])
 
   const listItems = useMemo(() => {
     return buildTimelineItems(allEvents, {
+      recordedBalances: balances,
       criteria: filterCriteria,
       selectedFilterLabel,
       activeFilterSummary,
@@ -886,6 +891,7 @@ export function LineaTemporalScreen({
     })
   }, [
     allEvents,
+    balances,
     activeFilterSummary,
     buildCache,
     filterCriteria,

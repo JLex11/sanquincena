@@ -332,7 +332,7 @@ function FocusedFinancialFreeze({ children }: { children: ReactNode }) {
 }
 // Extracted (like PocketCard) so the press/accessibility hooks remount with
 // the recycled list cell instead of applying to a stale native view. Tapping
-// the amount (pencil affordance included) opens the initial-balance sheet.
+// the amount (pencil affordance included) opens the balance adjustment sheet.
 function LiquidityHero({
   totalLiquidity,
   onPress,
@@ -344,14 +344,7 @@ function LiquidityHero({
   const amount = formatCOP(totalLiquidity)
   const length = amount.length * fontScale
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  useAccessibility(
-    viewRef,
-    `Dinero en tus cuentas ${amount}. Ajustar saldo inicial`,
-    'button',
-    true,
-    false,
-    onPress,
-  )
+  useAccessibility(viewRef, `Saldo actual ${amount}. Ajustar saldo`, 'button', true, false, onPress)
   return (
     <View
       ref={viewRef}
@@ -361,7 +354,7 @@ function LiquidityHero({
     >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
         <Text {...typography.labelLg} color={colors.onSurfaceVariant}>
-          Dinero en tus cuentas
+          Saldo actual
         </Text>
         <Icon
           name="edit"
@@ -556,8 +549,18 @@ function MovimientosYBolsillosScreenContent({
   }, [dataSource])
 
   const openRuleDetail = useCallback(
-    (ruleId: string) => navigation.navigate('ReglaDetalle', { ruleId, filter: ruleFilter }),
-    [navigation, ruleFilter],
+    (ruleId: string) => {
+      const rule = state.rules.find((item) => item.id === ruleId)
+      if (rule?.frequency === 'once') {
+        const occurrenceKey = `${ruleId}:${rule.startDateISO}`
+        if (state.paidOccurrenceKeys[occurrenceKey]) {
+          navigation.navigate('MovimientoDetalle', { occurrenceKey })
+          return
+        }
+      }
+      navigation.navigate('ReglaDetalle', { ruleId, filter: ruleFilter })
+    },
+    [navigation, ruleFilter, state.rules, state.paidOccurrenceKeys],
   )
   const createPocket = useCallback(
     () => navigation.navigate('ConfigurarBolsilloSheet', undefined),

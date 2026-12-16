@@ -79,16 +79,31 @@ describe('buildHomeWidgetSnapshot', () => {
     expect(buildHomeWidgetSnapshot(input({ totalBalance: 2500000 })).totalText).toBe('$2,5M')
   })
 
-  test('rounds decimals before formatting', () => {
+  test('floors the daily allowance and rounds the balance for display', () => {
     const snapshot = buildHomeWidgetSnapshot(input({ perDay: 1234.5, totalBalance: 999.5 }))
-    expect(snapshot.perDayText).toBe('$1.235')
+    expect(snapshot.perDayText).toBe('$1.234')
     expect(snapshot.totalText).toBe('$1K')
   })
 
-  test('clamps negative amounts to zero', () => {
-    const snapshot = buildHomeWidgetSnapshot(input({ perDay: -85000, totalBalance: -1200000 }))
-    expect(snapshot.perDayText).toBe('$0')
-    expect(snapshot.totalText).toBe('$0')
+  test('preserves negative balances and shows the full shortfall', () => {
+    const snapshot = buildHomeWidgetSnapshot(
+      input({ status: 'short', available: -1200000, perDay: -240000, totalBalance: -1200000 }),
+    )
+    expect(snapshot.perDayText).toBe('$1.200.000')
+    expect(snapshot.perDayCaption).toBe('Faltante')
+    expect(snapshot.totalText).toBe('-$1,2M')
+  })
+
+  test('no invented payday or daily allowance without a cycle', () => {
+    const snapshot = buildHomeWidgetSnapshot(input({ estimatedCycle: true }))
+    expect(snapshot.perDayCaption).toBe('Saldo actual')
+    expect(snapshot.perDayText).toBe('$4.800.000')
+    expect(snapshot.daysText).toBe('Sin fecha')
+    expect(snapshot.future).toEqual([])
+    expect(snapshot.chart).toEqual([])
+    expect(buildHomeWidgetSnapshot(input({ daysUntilNextPayday: 1 })).perDayCaption).toBe(
+      'para hoy',
+    )
   })
 
   test('normalizes invalid amounts to zero', () => {
@@ -296,8 +311,8 @@ describe('buildHomeWidgetSnapshot', () => {
     expect(snapshot.cycleProgressPct).toBe(24)
     expect(snapshot.breakdownLines).toEqual([
       'Metas apartadas −$1,2M',
-      'Tu colchón −$200K',
-      'Pagos antes del pago −$900K',
+      'Reserva −$200K',
+      'Pagos pendientes −$900K',
     ])
   })
 
@@ -335,6 +350,7 @@ describe('buildHomeWidgetSnapshot', () => {
     expect(afterPayday?.paydayText).toBe('Próximo pago: 30 Dic')
     expect(afterPayday?.daysText).toBe('14 días')
     expect(afterPayday?.perDayText).toBe('$110.714')
+    expect(afterPayday?.statusLabel).toBe('Proyección')
     expect(afterPayday?.statusTone).toBe('ok')
   })
 

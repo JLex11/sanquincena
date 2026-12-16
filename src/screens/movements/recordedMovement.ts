@@ -1,4 +1,9 @@
 import { findNearestOccurrence } from '../../domain/chat/resolve'
+import {
+  ledgerEntriesOverlappingRange,
+  ledgerPrimaryPocketId,
+  reversedLedgerIds,
+} from '../../domain/ledger'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import { isRuleOccurrence } from '../../domain/ruleSchedule'
 import type { FinancialState, MovementKind, MovementRule } from '../../domain/types'
@@ -69,6 +74,31 @@ export function scheduledMatch(
   if (matches.length <= 1) return matches[0]
   const exact = matches.filter((match) => match.exactName && match.dateISO === dateISO)
   return exact.length === 1 ? exact[0] : undefined
+}
+
+export function alreadyRecorded(
+  state: FinancialState,
+  input: Pick<MovementRule, 'title' | 'amount' | 'kind' | 'pocketId'>,
+  dateISO: string,
+) {
+  if (!Number.isFinite(input.amount) || input.amount <= 0) return
+  const amount = input.kind === 'expense' ? -input.amount : input.amount
+  const name = input.title.trim().toLowerCase()
+  const reversed = reversedLedgerIds(state)
+  return ledgerEntriesOverlappingRange(state, dateISO, dateISO).find((entry) => {
+    const key = entry.occurrenceKey
+    if (
+      !key ||
+      entry.kind !== 'rule_payment' ||
+      entry.amount !== amount ||
+      reversed.has(entry.id) ||
+      !state.paidOccurrenceKeys[key] ||
+      state.paidOccurrencePartials?.[key]?.length
+    )
+      return false
+    const pocket = ledgerPrimaryPocketId(entry) ?? state.paidOccurrenceSnapshots?.[key]?.pocketId
+    return pocket === input.pocketId && (!name || entry.title.trim().toLowerCase() === name)
+  })
 }
 
 /** Recorded entries can become scheduled when a future date is selected. */

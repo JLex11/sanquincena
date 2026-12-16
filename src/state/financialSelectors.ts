@@ -7,6 +7,7 @@ import { buildGoalProgress, type GoalProgress } from '../domain/goals'
 import type { IncomeAllocationApplied, IncomeAllocationInput } from '../domain/incomeAllocation'
 import type { OccurrencePartialPaymentInput } from '../domain/occurrencePayment'
 import { type ResolvedPayCycle, resolvePayCycle } from '../domain/payCycle'
+import type { RecordingEdit } from '../domain/recordedEdit'
 import { buildReminderPlan, type Reminder } from '../domain/reminders'
 import { computeSafeToSpend, type SafeToSpendResult } from '../domain/safeToSpend'
 import type {
@@ -150,6 +151,10 @@ export interface FinancialStoreActions {
 
   reconcileBalanceToday: (input: ReconcileBalanceInput) => void
   setLiquidityFloor: (floor: number) => void
+  setPaidExpenseCategory: (occurrenceKey: string, category: string) => void
+  editRecording: (key: string, edit: RecordingEdit) => PocketActionResult
+  removeRecording: (key: string) => PocketActionResult
+  offerRecordingUndo: (key: string) => void
 
   toggleOccurrencePaid: (
     occurrenceKey: string,
@@ -157,6 +162,7 @@ export interface FinancialStoreActions {
     affectBalance?: boolean,
     effectiveDateISO?: string,
     choice?: VehiclePaymentChoice,
+    category?: string,
   ) => PocketActionResult
   /** Pays a rule occurrence by id and date without relying on the forward projection. */
   payRuleOccurrence: (
@@ -289,6 +295,7 @@ export interface FinancialStoreActions {
 }
 
 export interface FinancialStoreFlags {
+  recordingNotice?: { message: string; undo?: () => void }
   numericError?: string
   projectionError?: string
   /** Compat: reading it resolves the stored document on demand (provider getter). */

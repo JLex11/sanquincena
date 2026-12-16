@@ -12,6 +12,7 @@ export const MAX_QUERY_HISTORY = 5
 export function queryHistoryKey(query: QuerySpec): string {
   return JSON.stringify([
     query.kind,
+    query.dailySpending ?? false,
     query.topic ?? null,
     query.toolText ?? null,
     query.selectionId ?? null,

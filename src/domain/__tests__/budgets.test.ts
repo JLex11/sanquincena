@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
-import { buildBudgetOverview, monthlyExpensesByCategory, suggestBudgets } from '../budgets'
+import {
+  buildBudgetOverview,
+  monthlyExpensesByCategory,
+  sanitizeBudgets,
+  suggestBudgets,
+} from '../budgets'
 import type { FinancialState, LedgerEntry } from '../types'
 
 function state(): FinancialState {
@@ -35,6 +40,71 @@ function entry(overrides: Partial<LedgerEntry>): LedgerEntry {
 }
 
 describe('budgets', () => {
+  test('conserva el monto de límites históricos distintos sin duplicar su gasto', () => {
+    const s = state()
+    s.ledger = [
+      entry({ category: ' Comida ', amount: -18000 }),
+      entry({ id: 'e2', category: 'alimentacion', amount: -2000 }),
+    ]
+    const legacy = [
+      { category: 'Comida', monthlyLimit: 50000 },
+      { category: 'Comida', monthlyLimit: 60000 },
+      { category: 'Alimentación', monthlyLimit: 120000 },
+    ]
+    const normalized = sanitizeBudgets(legacy)
+    expect(normalized).toEqual([{ category: 'Alimentación', monthlyLimit: 180000 }])
+    expect(sanitizeBudgets(normalized)).toEqual(normalized)
+    const overview = buildBudgetOverview(s, legacy, '2026-04-15')
+    expect(overview.totalSpent).toBe(20000)
+    expect(overview.totalRemaining).toBe(160000)
+    expect(overview.unbudgeted).toEqual([])
+  })
+
+  test('los gastos sin categoría se pueden limitar y los nombres personalizados son seguros', () => {
+    const s = state()
+    s.ledger = [
+      entry({ category: '  ', amount: -18000 }),
+      entry({ id: 'e2', category: '__proto__', amount: -1200 }),
+    ]
+    const overview = buildBudgetOverview(
+      s,
+      [{ category: 'Sin categoría', monthlyLimit: 20000 }],
+      '2026-04-15',
+    )
+    expect(overview.totalSpent).toBe(18000)
+    expect(overview.unbudgeted).toEqual([{ category: '__proto__', amount: 1200 }])
+    expect(
+      sanitizeBudgets([
+        null,
+        {},
+        { category: ' ', monthlyLimit: 1 },
+        { category: 'Casa', monthlyLimit: Infinity },
+        { category: 'Casa', monthlyLimit: -1 },
+      ]),
+    ).toEqual([])
+  })
+
+  test('deshacer un pago corrige el mes original y las sugerencias, sin contar ingresos revertidos', () => {
+    const s = state()
+    s.ledger = [
+      entry({ id: 'old', effectiveDateISO: '2026-03-31', category: 'Comida', amount: -900000 }),
+      entry({ id: 'undo', kind: 'rule_payment_reversal', reversesId: 'old', amount: 900000 }),
+      entry({
+        id: 'undoSalary',
+        kind: 'rule_payment_reversal',
+        amount: -1500000,
+        category: 'Ingresos',
+      }),
+      entry({ id: 'paid', category: 'Comida', amount: -42000 }),
+      entry({ id: 'unlinked', kind: 'rule_payment_reversal', amount: 2000 }),
+      entry({ id: 'other', category: ' ', effectiveDateISO: '2026-03-10', amount: -120000 }),
+    ]
+    expect(monthlyExpensesByCategory(s, '2026-04-15')).toEqual({ Alimentación: 40000 })
+    expect(monthlyExpensesByCategory(s, '2026-03-31')).toEqual({ 'Sin categoría': 120000 })
+    expect(suggestBudgets(s, '2026-04-15')).toEqual([
+      { category: 'Sin categoría', monthlyLimit: 40000 },
+    ])
+  })
   test('sums current-month expenses by category and ignores non-cash entries', () => {
     const s = state()
     s.ledger = [

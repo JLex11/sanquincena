@@ -17,8 +17,54 @@ import {
 } from '../components/ui/AppSidebar'
 import { Button } from '../components/ui/Button'
 import { FLOATING_HEADER_TOP_GAP } from '../components/ui/FloatingHeader'
+import { useFinancialFlags } from '../state/financialSelectors'
 import { useTheme } from '../theme/tokens'
 import type { RootTabParamList } from './types'
+
+function RecordingNotice() {
+  const { recordingNotice } = useFinancialFlags()
+  const { colors, spacing, radii, typography } = useTheme()
+  const layout = useAdaptiveLayout()
+  const { bottom } = useSafeAreaInsets()
+  if (!recordingNotice) return null
+  return (
+    <View
+      layout={{
+        position: 'absolute',
+        bottom: bottom + (layout.adaptive ? 0 : TAB_BAR_HEIGHT) + spacing.sm,
+        left: (layout.adaptive ? layout.navigationWidth : 0) + spacing.md,
+        right: spacing.md,
+        alignItems: 'center',
+      }}
+    >
+      <View
+        layout={{
+          width: '100%',
+          maxWidth: 440,
+          minHeight: 48,
+          flexDirection: 'row',
+          alignItems: 'center',
+          paddingLeft: spacing.md,
+          paddingRight: spacing.sm,
+        }}
+        style={{ background: colors.primaryContainer, cornerRadius: radii.lg }}
+      >
+        <Text {...typography.bodyMd} color={colors.onPrimaryContainer} layout={{ flex: 1 }}>
+          {recordingNotice.message}
+        </Text>
+        {recordingNotice.undo ? (
+          <Button
+            title="Deshacer"
+            variant="ghost"
+            size="sm"
+            layout={{ minHeight: 44 }}
+            onPress={recordingNotice.undo}
+          />
+        ) : null}
+      </View>
+    </View>
+  )
+}
 
 type TabName = keyof RootTabParamList
 const tabIcons: Record<TabName, IconName> = {
@@ -67,104 +113,107 @@ export function MainTabBar({
       />
     )
     return (
-      <QuickAddFab
-        renderRail={(trigger) => (
-          <View
-            layout={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: left + layout.navigationWidth,
-              paddingLeft: left + (pinned ? spacing.sm : 0),
-              paddingRight: pinned ? spacing.sm : 0,
-              paddingTop: top + (pinned ? edge : 0),
-              paddingBottom: pinned ? edge + layout.safeArea.bottom : 0,
-              gap: pinned ? spacing.xs : 0,
-            }}
-            style={{ background: colors.surfaceContainerLow }}
-          >
-            {pinned ? menu : null}
-            {pinned ? trigger : null}
-            <ScrollView
-              layout={{ flex: 1 }}
-              showsVerticalScrollIndicator={false}
-              contentInsetAdjustmentBehavior="never"
+      <>
+        <QuickAddFab
+          renderRail={(trigger) => (
+            <View
+              layout={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: left + layout.navigationWidth,
+                paddingLeft: left + (pinned ? spacing.sm : 0),
+                paddingRight: pinned ? spacing.sm : 0,
+                paddingTop: top + (pinned ? edge : 0),
+                paddingBottom: pinned ? edge + layout.safeArea.bottom : 0,
+                gap: pinned ? spacing.xs : 0,
+              }}
+              style={{ background: colors.surfaceContainerLow }}
             >
-              <ScrollViewContent
-                layout={
-                  pinned
-                    ? { gap: spacing.xs }
-                    : {
-                        minHeight: layout.usableHeight + layout.safeArea.bottom,
-                        justifyContent: expanded ? 'flex-start' : 'space-between',
-                        paddingHorizontal: expanded ? spacing.sm : spacing.xs,
-                        paddingTop: edge,
-                        paddingBottom: edge + layout.safeArea.bottom,
-                        gap: expanded ? spacing.xs : 0,
-                      }
-                }
+              {pinned ? menu : null}
+              {pinned ? trigger : null}
+              <ScrollView
+                layout={{ flex: 1 }}
+                showsVerticalScrollIndicator={false}
+                contentInsetAdjustmentBehavior="never"
               >
-                {pinned ? null : menu}
-                {expanded && !pinned ? trigger : null}
-                {tabs.map(({ name, label, selected, onPress }) => {
-                  const color = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant
-                  return (
-                    <Fragment key={name}>
-                      {!expanded && name === 'PlataTab' ? trigger : null}
-                      <FloatingPill
-                        surface={false}
-                        shadow={false}
-                        onPress={onPress}
-                        accessibilityIdentifier={name}
-                        accessibilityLabel={selected ? `${label}, seleccionada` : label}
-                        layout={{ height: !expanded && labels ? 64 : 44 }}
-                      >
-                        <View
-                          layout={{
-                            flex: 1,
-                            alignSelf: 'stretch',
-                            flexDirection: expanded ? 'row' : 'column',
-                            alignItems: 'center',
-                            justifyContent: expanded ? 'flex-start' : 'center',
-                            gap: expanded ? spacing.lg : spacing.xs,
-                            paddingHorizontal: expanded ? spacing.lg : 0,
-                          }}
-                          style={{
-                            cornerRadius: radii.lg,
-                            background: selected
-                              ? colors.primaryContainer
-                              : colors.surfaceContainerLow,
-                          }}
+                <ScrollViewContent
+                  layout={
+                    pinned
+                      ? { gap: spacing.xs }
+                      : {
+                          minHeight: layout.usableHeight + layout.safeArea.bottom,
+                          justifyContent: expanded ? 'flex-start' : 'space-between',
+                          paddingHorizontal: expanded ? spacing.sm : spacing.xs,
+                          paddingTop: edge,
+                          paddingBottom: edge + layout.safeArea.bottom,
+                          gap: expanded ? spacing.xs : 0,
+                        }
+                  }
+                >
+                  {pinned ? null : menu}
+                  {expanded && !pinned ? trigger : null}
+                  {tabs.map(({ name, label, selected, onPress }) => {
+                    const color = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant
+                    return (
+                      <Fragment key={name}>
+                        {!expanded && name === 'PlataTab' ? trigger : null}
+                        <FloatingPill
+                          surface={false}
+                          shadow={false}
+                          onPress={onPress}
+                          accessibilityIdentifier={name}
+                          accessibilityLabel={selected ? `${label}, seleccionada` : label}
+                          layout={{ height: !expanded && labels ? 64 : 44 }}
                         >
-                          <Icon
-                            name={tabIcons[name]}
-                            layout={{ width: 22, height: 22 }}
-                            resizeMode="contain"
-                            style={{ tintColor: color }}
-                          />
-                          {expanded || labels ? (
-                            <Text
-                              {...(expanded ? typography.titleMd : typography.labelSm)}
-                              numberOfLines={1}
-                              color={color}
-                            >
-                              {label}
-                            </Text>
-                          ) : null}
-                        </View>
-                      </FloatingPill>
-                    </Fragment>
-                  )
-                })}
-                {expanded ? <PermanentSidebarLinks /> : null}
-                {expanded && !pinned ? <PermanentSidebarProfile /> : null}
-              </ScrollViewContent>
-            </ScrollView>
-            {pinned ? <PermanentSidebarProfile /> : null}
-          </View>
-        )}
-      />
+                          <View
+                            layout={{
+                              flex: 1,
+                              alignSelf: 'stretch',
+                              flexDirection: expanded ? 'row' : 'column',
+                              alignItems: 'center',
+                              justifyContent: expanded ? 'flex-start' : 'center',
+                              gap: expanded ? spacing.lg : spacing.xs,
+                              paddingHorizontal: expanded ? spacing.lg : 0,
+                            }}
+                            style={{
+                              cornerRadius: radii.lg,
+                              background: selected
+                                ? colors.primaryContainer
+                                : colors.surfaceContainerLow,
+                            }}
+                          >
+                            <Icon
+                              name={tabIcons[name]}
+                              layout={{ width: 22, height: 22 }}
+                              resizeMode="contain"
+                              style={{ tintColor: color }}
+                            />
+                            {expanded || labels ? (
+                              <Text
+                                {...(expanded ? typography.titleMd : typography.labelSm)}
+                                numberOfLines={1}
+                                color={color}
+                              >
+                                {label}
+                              </Text>
+                            ) : null}
+                          </View>
+                        </FloatingPill>
+                      </Fragment>
+                    )
+                  })}
+                  {expanded ? <PermanentSidebarLinks /> : null}
+                  {expanded && !pinned ? <PermanentSidebarProfile /> : null}
+                </ScrollViewContent>
+              </ScrollView>
+              {pinned ? <PermanentSidebarProfile /> : null}
+            </View>
+          )}
+        />
+        <RecordingNotice />
+      </>
     )
   }
   if (keyboardInset > 0 && tabs.some((tab) => tab.name === 'AsistenteTab' && tab.selected))
@@ -225,6 +274,7 @@ export function MainTabBar({
         })}
       </View>
       <QuickAddFab docked />
+      <RecordingNotice />
     </>
   )
 }

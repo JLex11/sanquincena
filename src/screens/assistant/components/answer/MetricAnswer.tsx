@@ -4,7 +4,7 @@ import { Icon } from '../../../../assets/icons'
 import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
-import { formatCOP, formatSpanishDate } from '../../../../domain/format'
+import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { scopeLabel, shareBarWidth } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
@@ -90,23 +90,6 @@ function MetricRows({ answer }: MetricAnswerProps) {
           </Text>
         </View>
       ))}
-      {detail.kind === 'available' ? (
-        <>
-          <AnswerDivider />
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Text {...typography.titleMd} layout={{ flex: 1 }} color={colors.onSurface}>
-              Disponible
-            </Text>
-            <Text
-              font={fonts.tabularBold}
-              fontSize={typography.titleMd.fontSize}
-              color={answer.amount < 0 ? colors.error : colors.primary}
-            >
-              {formatCOP(answer.amount)}
-            </Text>
-          </View>
-        </>
-      ) : null}
     </View>
   )
 }
@@ -174,15 +157,15 @@ function metricSummary(answer: MetricAnswerData) {
   switch (detail?.kind) {
     case 'balance':
       return {
-        heading: answer.filter.pocketId ? 'Saldo del bolsillo' : 'Saldo total',
+        heading: answer.filter.pocketId ? 'Saldo del bolsillo' : 'Saldo actual',
         amount,
         caption: detail.rows.length ? undefined : caption,
       }
     case 'available':
       return {
-        heading: 'Puedes gastar',
+        heading: amount < 0 ? 'Faltante' : answer.title,
         amount,
-        caption: `Hasta el ${formatSpanishDate(detail.untilISO, 'short')}`,
+        caption,
       }
     case 'briefing':
       return {
@@ -221,7 +204,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
 
   const { detail } = answer
   const { heading, amount, caption } = metricSummary(answer)
-  const amountLabel = formatCOP(amount)
+  const amountLabel = formatCOP(detail?.kind === 'available' ? Math.abs(amount) : amount)
   const secondaryAmountLabel = answer.secondary ? formatCOP(answer.secondary.amount) : ''
   const scope = scopeLabel(answer.scope)
   const chip = answer.scope ? getPendingChip(answer) : undefined

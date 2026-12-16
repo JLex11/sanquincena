@@ -3,7 +3,11 @@ import { buildCommitments, type Commitment, committedOutflows } from '../../comm
 import { buildDebtPlan } from '../../debtPlan'
 import { daysBetweenISO, formatCOP, formatSpanishDate } from '../../format'
 import { type ResolvedPayCycle, resolvePayCycle } from '../../payCycle'
-import { computeSafeToSpend, type SafeToSpendResult } from '../../safeToSpend'
+import {
+  computeSafeToSpend,
+  dailyAllowance as dailyAmount,
+  type SafeToSpendResult,
+} from '../../safeToSpend'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { buildQueryLedger } from './ledger'
 import type { ChatAnswer, QuerySpec, WhatIfMode } from './types'
@@ -51,12 +55,24 @@ function cycleContext(
   return { cycle, commitments, safe, events }
 }
 
-function daysCaption(days: number): string {
-  return days === 1 ? 'Falta 1 día al próximo pago' : `Faltan ${days} días al próximo pago`
+export function dailyAllowance(safe: SafeToSpendResult, simulated?: number) {
+  const days = safe.daysUntilNextPayday
+  if (safe.source === 'estimated' || days <= 1 || (simulated ?? safe.available) <= 0)
+    return undefined
+  return {
+    label: 'Por día',
+    amount: simulated === undefined ? safe.perDay : dailyAmount(simulated, days),
+    caption: `Faltan ${days} días al próximo pago`,
+  }
 }
 
-function perDayOf(amount: number, days: number): number {
-  return roundCop(days > 0 ? amount / days : amount)
+export function availabilityPeriod(safe: SafeToSpendResult) {
+  if (safe.source === 'estimated')
+    return safe.daysUntilNextPayday <= 1
+      ? 'Estimación para hoy'
+      : `Estimación para ${safe.daysUntilNextPayday} días`
+  if (safe.daysUntilNextPayday <= 1) return 'Para hoy'
+  return `Hasta el ${formatSpanishDate(safe.nextPaydayISO, 'short')}`
 }
 
 /** Pending outflows that land on or before the next payday (the cutoff). */
@@ -135,11 +151,7 @@ export function buildBriefingAnswer(
       ...(closingNote ? { closingNote } : {}),
     },
     caption: captionParts.join(' '),
-    secondary: {
-      label: 'Por día',
-      amount: roundCop(ctx.safe.perDay),
-      caption: daysCaption(ctx.safe.daysUntilNextPayday),
-    },
+    secondary: dailyAllowance(ctx.safe),
     filter: {},
   }
 }
@@ -270,14 +282,10 @@ export function buildWhatIfAnswer(
       explanation:
         remaining < 0
           ? `Te faltarían ${formatCOP(-remaining)} para cubrir tus compromisos.`
-          : `Disponible hasta el ${formatSpanishDate(ctx.safe.nextPaydayISO, 'short')}.`,
+          : `${availabilityPeriod(ctx.safe)}.`,
     },
     caption,
-    secondary: {
-      label: 'Por día',
-      amount: perDayOf(remaining, ctx.safe.daysUntilNextPayday),
-      caption: daysCaption(ctx.safe.daysUntilNextPayday),
-    },
+    secondary: dailyAllowance(ctx.safe, remaining),
     filter: {},
   }
 }

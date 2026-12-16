@@ -209,7 +209,11 @@ export function reversedLedgerIds(state: FinancialState): ReadonlySet<string> {
 }
 
 // A category correction belongs to the paid occurrence, not to the immutable cash entry.
-function categorizedEntry(state: FinancialState, entry: LedgerEntry, reversed: ReadonlySet<string>): LedgerEntry {
+function categorizedEntry(
+  state: FinancialState,
+  entry: LedgerEntry,
+  reversed: ReadonlySet<string>,
+): LedgerEntry {
   if (entry.kind !== 'rule_payment' || !entry.occurrenceKey || reversed.has(entry.id)) return entry
   const snapshot = state.paidOccurrenceSnapshots?.[entry.occurrenceKey]
   return snapshot?.kind === 'expense' && snapshot.category !== entry.category
@@ -241,7 +245,7 @@ export function ledgerEntriesOverlappingRange(
     if (bucket === undefined) return []
     const result: LedgerEntry[] = []
     for (const { entry } of bucket) {
-      if (inRange(entry)) result.push(categorizedEntry(state,entry,reversed))
+      if (inRange(entry)) result.push(categorizedEntry(state, entry, reversed))
     }
     return result
   }
@@ -254,7 +258,7 @@ export function ledgerEntriesOverlappingRange(
   collected.sort((left, right) => left.index - right.index)
   const result: LedgerEntry[] = []
   for (const { entry } of collected) {
-    if (inRange(entry)) result.push(categorizedEntry(state,entry,reversed))
+    if (inRange(entry)) result.push(categorizedEntry(state, entry, reversed))
   }
   return result
 }

@@ -42,7 +42,7 @@ export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
       return {
         title: answer.detail?.kind === 'simulation' ? answer.detail.scenario : answer.title,
         overline: answer.overline,
-        amount: answer.amount,
+        amount: answer.detail?.kind === 'available' ? Math.abs(answer.amount) : answer.amount,
         caption: answer.caption,
         ...(answer.secondary ? { secondary: secondaryLine(answer.secondary) } : {}),
         ...(answer.scope ? { scope: answer.scope } : {}),

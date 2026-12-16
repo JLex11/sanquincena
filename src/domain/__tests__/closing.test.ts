@@ -73,6 +73,27 @@ function event(overrides: Partial<TimelineEvent>): TimelineEvent {
 }
 
 describe('closing', () => {
+  test('a correction counts once and its reversal is not income', () => {
+    const s = state()
+    s.rules = [salary()]
+    s.ledger = [
+      entry({ id: 'old' }),
+      entry({
+        id: 'cancel',
+        kind: 'rule_payment_reversal',
+        reversesId: 'old',
+        amount: 100000,
+        pocketDeltas: { operating: 100000 },
+      }),
+      entry({ id: 'new', amount: -18000, pocketDeltas: { operating: -18000 } }),
+    ]
+    const cycle = resolvePayCycle(s, undefined, '2026-04-02')
+    expect(buildClosingSummary(s, cycle, [], '2026-04-02')).toMatchObject({
+      income: 0,
+      expenses: 18000,
+      movementCount: 1,
+    })
+  })
   test('summarizes the period that ended at the previous payday', () => {
     const s = state()
     s.rules = [salary()]
@@ -110,8 +131,8 @@ describe('closing', () => {
     expect(summary?.income).toBe(2_000_000)
     expect(summary?.expenses).toBe(1_000_000)
     expect(summary?.net).toBe(1_000_000)
-    expect(summary?.topCategories[0]).toEqual({ category: 'Comida', amount: 800_000 })
-    expect(summary?.notes.some((note) => note.includes('Comida'))).toBe(true)
+    expect(summary?.topCategories[0]).toEqual({ category: 'Alimentación', amount: 800_000 })
+    expect(summary?.notes.some((note) => note.includes('Alimentación'))).toBe(true)
   })
 
   test('closes the period that ends today when today is payday', () => {

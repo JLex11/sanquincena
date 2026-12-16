@@ -329,7 +329,7 @@ export function presentScenario(
         kind: 'expense',
         left: 'Gasto nuevo',
         leftAmount: patch.extraMonthlyExpense,
-        right: 'Disponible',
+        right: 'Margen mensual',
         rightAmount: available,
       }
   } else if (intent === 'financing' && patch.newDebt) {

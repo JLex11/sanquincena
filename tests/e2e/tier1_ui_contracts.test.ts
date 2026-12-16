@@ -326,11 +326,11 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('TapGestureRecognizer')
   })
 
-  test('F13-T1-03: ResumenScreen.tsx connects balances, "Ajustar saldo real hoy", horizon switch & What-if sheets', () => {
+  test('F13-T1-03: ResumenScreen.tsx connects balances, "Ajustar saldo actual", horizon switch & What-if sheets', () => {
     const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
     expect(code).toContain('useFinancialStore')
     expect(code).toContain('ProjectionChart')
-    expect(code).toContain('Ajustar saldo real hoy')
+    expect(code).toContain('Ajustar saldo actual')
     expect(code).toContain('AjustarSaldoSheet')
     expect(code).toContain('WhatIfSheet')
     expect(code).toMatch(/Corto plazo|90/)
@@ -358,14 +358,13 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     // add or remove a hero row, which is what made the dashboard jump.
     expect(code).not.toMatch(/title="Hoy"/)
     expect(code).toContain('isScrubbing ? onPressResetScrub : onPressReconcile')
-    expect(code).toContain('Volver a hoy')
-    expect(code).toContain('Volver al saldo real de hoy')
-    // The date label reserves its width and pads the day so imperative scrub
-    // updates never ellipsize or reflow between gesture frames.
-    expect(code).toContain('HERO_DATE_MAX_CHARS')
+    expect(code).toMatch(/>\s*Volver\s*<\/Text>/)
+    expect(code).toContain('Volver al saldo actual')
+    // Date and baseline now share the flexible single line in the chart header.
+    expect(code).toMatch(/ref=\{chartDateRef\}\s+layout=\{\{ flex: 1 \}\}[^>]*numberOfLines=\{1\}/)
     expect(code).toContain('formatScrubDate')
     // Tabular figures keep every digit the same width while dragging.
-    expect(code).toContain('font={isScrubbing ? fonts.textTabular : undefined}')
+    expect(code).toContain('font={scrub ? fonts.textTabular : undefined}')
     // The baseline comparison shares the fixed chart header line.
     expect(code).toContain(' · Base ')
   })
@@ -394,7 +393,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('SCRUB_INDEX_DEBOUNCE_MS')
 
     const panel = readProjectFile('src/screens/resumen/DayMovementsPanel.tsx')
-    expect(panel).toContain('Cambio del día')
+    expect(panel).toContain('Cambio previsto')
     expect(panel).toContain('font={fonts.tabularBold}')
     expect(panel).toContain('{ signed: true }')
     expect(panel).toContain('EnteringView')
@@ -586,7 +585,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toContain(
       '<LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />',
     )
-    expect(screen).toContain('Ajustar saldo inicial')
+    expect(screen).toMatch(/Saldo actual \$\{amount\}\. Ajustar saldo/)
     expect(screen).toContain("rootNavigation.navigate('AjustarSaldoSheet')")
     const ajustarSaldo = readProjectFile('src/screens/resumen/AjustarSaldoSheet.tsx')
     expect(ajustarSaldo).toContain('sin registrarlo como ingreso')

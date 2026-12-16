@@ -1579,7 +1579,7 @@ export function WhatIfSheet() {
                       onChangeValue={(value) =>
                         update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
                       }
-                      hint="Reduce el saldo hoy; el resto de la proyección se ajusta."
+                      hint="Simula cómo quedaría tu saldo si compras hoy."
                     />
                   ) : (
                     <Button

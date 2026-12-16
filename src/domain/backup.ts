@@ -1,3 +1,4 @@
+import { sanitizeBudgets } from './budgets'
 import { isDebtCardPreset } from './debtCardPresets'
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
 import { normalizePayrollProfile } from './payroll/normalize'
@@ -2222,7 +2223,7 @@ function validatePreferences(
       }
       byCategory.set(category.trim(), { category: category.trim(), monthlyLimit })
     }
-    budgets = [...byCategory.values()]
+    budgets = sanitizeBudgets([...byCategory.values()])
   }
   let closingsSeen: string[] | undefined
   if (closingsSeenRaw !== undefined) {

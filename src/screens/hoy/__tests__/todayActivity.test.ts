@@ -56,7 +56,7 @@ test('el día de pago se confirma una vez y se respeta el saldo ya incluido', ()
       events: projected,
     })
     expect(safe.available).toBe(affectBalance ? 1_850_000 : 350_000)
-    expect(safe.perDay).toBe(safe.available / 15)
+    expect(safe.perDay).toBe(Math.floor(safe.available / 15))
   }
 })
 
@@ -123,9 +123,7 @@ test('Recibí sin nombre permite confirmar el salario de hoy una vez y avanza el
   const cycle = resolvePayCycle(paid, undefined, payday)
   expect(todayAgenda(buildCommitments(events, payday), cycle, payday).salary).toBeUndefined()
   expect(
-    Math.floor(
-      computeSafeToSpend({ state: paid, cycle, goals: [], todayISO: payday, events }).perDay,
-    ),
+    computeSafeToSpend({ state: paid, cycle, goals: [], todayISO: payday, events }).perDay,
   ).toBe(122_133)
 })
 

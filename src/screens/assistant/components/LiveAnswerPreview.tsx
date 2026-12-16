@@ -34,9 +34,14 @@ export function LiveAnswerPreview({ answer, onRespond }: LiveAnswerPreviewProps)
     : undefined
   // Caption/secondary stay in the accessibility summary above; visually they
   // collapse into one truncated meta line under the title.
-  const metaLabel = model
-    ? [model.caption, model.secondary].filter((part): part is string => Boolean(part)).join(' · ')
-    : ''
+  const metaLabel =
+    answer.kind === 'metric' && answer.detail?.kind === 'available'
+      ? (model?.caption ?? '')
+      : model
+        ? [model.caption, model.secondary]
+            .filter((part): part is string => Boolean(part))
+            .join(' · ')
+        : ''
 
   useAccessibility(summaryRef, summaryLabel, 'text', true, false, () => {})
 

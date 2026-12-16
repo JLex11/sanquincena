@@ -7,13 +7,16 @@ export function availableBudgetCategories(
   suggested: readonly Budget[],
   rules: readonly Pick<MovementRule, 'active' | 'kind' | 'category'>[],
 ) {
-  const choices = new Set([
-    ...Object.keys(spent).sort((a,b)=>spent[b]! - spent[a]!),
-    ...suggested.map(item => item.category),
-    ...EXPENSE_CATEGORIES,
-    ...rules.filter(rule => rule.active && rule.kind === 'expense' && rule.category?.trim())
-      .map(rule => rule.category),
-  ].map(expenseCategory))
+  const choices = new Set(
+    [
+      ...Object.keys(spent).sort((a, b) => spent[b]! - spent[a]!),
+      ...suggested.map((item) => item.category),
+      ...EXPENSE_CATEGORIES,
+      ...rules
+        .filter((rule) => rule.active && rule.kind === 'expense' && rule.category?.trim())
+        .map((rule) => rule.category),
+    ].map(expenseCategory),
+  )
   for (const row of rows) choices.delete(expenseCategory(row.category))
   return [...choices]
 }

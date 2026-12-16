@@ -16,7 +16,12 @@ import { projectCashFlow } from '../../projection'
 import { receivableRemainingAmount } from '../../receivable'
 import { computeSafeToSpend } from '../../safeToSpend'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
-import { buildBriefingAnswer, buildWhatIfAnswer } from './briefing'
+import {
+  availabilityPeriod,
+  buildBriefingAnswer,
+  buildWhatIfAnswer,
+  dailyAllowance,
+} from './briefing'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
 import { buildGoalAnswer } from './goalAnswer'
 import { buildQueryLedger, timelineEventsInRange } from './ledger'
@@ -1062,7 +1067,7 @@ function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
     if (pocket === undefined) {
       return {
         kind: 'clarify',
-        title: 'Saldo real',
+        title: 'Saldo actual',
         body: 'No encontré ese bolsillo.',
         suggestions: [],
       }
@@ -1070,7 +1075,7 @@ function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
     const balance = finiteOrZero(pocket.balance)
     return {
       kind: 'metric',
-      title: 'Saldo real',
+      title: 'Saldo actual',
       overline: 'Hoy',
       amount: balance,
       detail: { kind: 'balance', rows: [{ label: pocket.name, amount: balance }] },
@@ -1088,7 +1093,7 @@ function buildBalance(spec: QuerySpec, state: FinancialState): ChatAnswer {
           .join(' · ')
   return {
     kind: 'metric',
-    title: 'Saldo real',
+    title: 'Saldo actual',
     overline: 'Hoy',
     amount: total,
     detail: {
@@ -1110,6 +1115,7 @@ function buildSafeToSpend(
   todayISO: string,
   projection: ProjectionResult,
   payCycleDays?: readonly number[],
+  dailySpending?: boolean,
 ): ChatAnswer {
   const cycle = resolvePayCycle(state, payCycleDays, todayISO)
   const safe = computeSafeToSpend({
@@ -1119,42 +1125,38 @@ function buildSafeToSpend(
     cycle,
     todayISO,
   })
-  const perDay = Math.round(finiteOrZero(safe.perDay))
-  const daysLabel =
-    safe.daysUntilNextPayday === 1
-      ? '1 día hasta el próximo pago'
-      : safe.daysUntilNextPayday + ' días hasta el próximo pago'
+  const deductions = [
+    { label: 'Metas', amount: -finiteOrZero(safe.goalReserved) },
+    { label: 'Reserva', amount: -finiteOrZero(safe.floor) },
+    { label: 'Pagos pendientes', amount: -finiteOrZero(safe.committed) },
+  ].filter((row) => row.amount !== 0)
+  const daily = dailyAllowance(safe)
+  const showDaily = dailySpending && daily !== undefined
   return {
     kind: 'metric',
-    title: 'Disponible para gastar',
+    title:
+      safe.available < 0
+        ? 'Faltante'
+        : showDaily
+          ? 'Puedes gastar al día'
+          : 'Disponible para gastar',
     overline: 'Hoy',
-    amount: finiteOrZero(safe.available),
+    amount: showDaily ? daily.amount : finiteOrZero(safe.available),
     detail: {
       kind: 'available',
-      untilISO: safe.nextPaydayISO,
-      rows: [
-        { label: 'Saldo total', amount: finiteOrZero(safe.totalBalance) },
-        { label: 'Pagos pendientes', amount: -finiteOrZero(safe.committed) },
-        { label: 'Metas de ahorro', amount: -finiteOrZero(safe.goalReserved) },
-        { label: 'Colchón', amount: -finiteOrZero(safe.floor) },
-      ],
+      ...(safe.source === 'estimated' ? {} : { untilISO: safe.nextPaydayISO }),
+      rows: deductions.length
+        ? [{ label: 'Saldo actual', amount: finiteOrZero(safe.totalBalance) }, ...deductions]
+        : [],
     },
-    caption:
-      'Saldo ' +
-      formatCOP(safe.totalBalance) +
-      ' menos metas ' +
-      formatCOP(safe.goalReserved) +
-      ', colchón ' +
-      formatCOP(safe.floor) +
-      ' y compromisos ' +
-      formatCOP(safe.committed) +
-      ' hasta el ' +
-      formatSpanishDate(safe.nextPaydayISO, 'short'),
-    secondary: {
-      label: 'Por día',
-      amount: perDay,
-      caption: daysLabel + ' (' + formatSpanishDate(safe.nextPaydayISO, 'short') + ')',
-    },
+    caption: showDaily ? daily.caption : availabilityPeriod(safe),
+    secondary: showDaily
+      ? {
+          label: 'Disponible para gastar',
+          amount: safe.available,
+          caption: availabilityPeriod(safe),
+        }
+      : daily,
     filter: {},
   }
 }
@@ -1803,7 +1805,7 @@ function buildBaseAnswer(
   if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
   if (spec.kind === 'balance') return buildBalance(spec, state)
   if (spec.kind === 'safe_to_spend')
-    return buildSafeToSpend(state, todayISO, projection, payCycleDays)
+    return buildSafeToSpend(state, todayISO, projection, payCycleDays, spec.dailySpending)
   if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
   if (spec.kind === 'receivables') return buildReceivables(state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)

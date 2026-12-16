@@ -39,7 +39,12 @@ export function sanitizeBudgets(raw: unknown): Budget[] | undefined {
     const candidate = item as Record<string, unknown>
     const category = typeof candidate.category === 'string' ? candidate.category.trim() : ''
     const limit = candidate.monthlyLimit
-    if (category === '' || typeof limit !== 'number' || !Number.isSafeInteger(Math.round(limit)) || limit < 0) {
+    if (
+      category === '' ||
+      typeof limit !== 'number' ||
+      !Number.isSafeInteger(Math.round(limit)) ||
+      limit < 0
+    ) {
       continue
     }
     byLabel.set(category, Math.round(limit))
@@ -50,7 +55,7 @@ export function sanitizeBudgets(raw: unknown): Budget[] | undefined {
   for (const [label, amount] of byLabel) {
     const category = expenseCategory(label)
     const monthlyLimit = (byCategory.get(category)?.monthlyLimit ?? 0) + amount
-    if (Number.isSafeInteger(monthlyLimit)) byCategory.set(category, {category, monthlyLimit})
+    if (Number.isSafeInteger(monthlyLimit)) byCategory.set(category, { category, monthlyLimit })
   }
   return [...byCategory.values()].slice(0, 20)
 }
@@ -159,7 +164,7 @@ export function buildBudgetOverview(
  */
 export function suggestBudgets(state: FinancialState, todayISO: string): Budget[] {
   const startISO = monthStartISO(todayISO, -3)
-  const totals = expenseTotals(state, startISO, monthEndISO(monthStartISO(todayISO,-1)))
+  const totals = expenseTotals(state, startISO, monthEndISO(monthStartISO(todayISO, -1)))
 
   const suggestions: Budget[] = []
   for (const [category, total] of totals) {

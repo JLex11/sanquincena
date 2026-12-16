@@ -125,7 +125,7 @@ export const DayMovementsPanel = memo(function DayMovementsPanel({
                 fontWeight={typography.titleMd.fontWeight}
                 numberOfLines={1}
               >
-                Movimientos del día
+                Proyección del día
               </Text>
               <Text
                 color={colors.onSurfaceVariant}
@@ -146,7 +146,7 @@ export const DayMovementsPanel = memo(function DayMovementsPanel({
                 fontWeight={typography.labelSm.fontWeight}
                 numberOfLines={1}
               >
-                Cambio del día
+                Cambio previsto
               </Text>
               <Text
                 color={netColor}

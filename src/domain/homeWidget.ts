@@ -1,6 +1,6 @@
 import { type Commitment, committedOutflows } from './commitments'
 import { addDaysISO, daysBetweenISO, formatCOP, formatSpanishDate } from './format'
-import { type SafeToSpendStatus, statusForAvailable } from './safeToSpend'
+import { dailyAllowance, type SafeToSpendStatus, statusForAvailable } from './safeToSpend'
 import type { DailyProjectionPoint } from './types'
 
 export const HOME_WIDGET_SCHEMA_VERSION = 2 as const
@@ -49,6 +49,8 @@ export interface HomeWidgetSnapshotV2 extends HomeWidgetDaySnapshot {
 export type HomeWidgetSnapshotV1 = HomeWidgetSnapshotV2
 
 export interface HomeWidgetSnapshotInput {
+  available?: number
+  estimatedCycle?: boolean
   perDay: number
   totalBalance: number
   daysUntilNextPayday: number
@@ -201,12 +203,15 @@ function breakdownFor(
   }
   return [
     line('Metas apartadas', goalReserved),
-    line('Tu colchón', floor),
-    line('Pagos antes del pago', committed),
+    line('Reserva', floor),
+    line('Pagos pendientes', committed),
   ]
 }
 
 interface DayContentInput {
+  available?: number
+  estimatedCycle?: boolean
+  projected?: boolean
   perDay: number
   totalBalance: number
   daysUntilNextPayday: number
@@ -221,15 +226,39 @@ interface DayContentInput {
 
 function buildDayContent(input: DayContentInput): HomeWidgetDaySnapshot {
   const days = nonNegativeInteger(input.daysUntilNextPayday)
+  const total = Number.isFinite(input.totalBalance) ? Math.round(input.totalBalance) : 0
+  const deficit = input.available !== undefined && input.available < 0
+  const amount = input.estimatedCycle
+    ? total
+    : deficit
+      ? Math.abs(input.available!)
+      : nonNegativeInteger(Math.floor(input.perDay))
+  const caption = input.estimatedCycle
+    ? 'Saldo actual'
+    : deficit
+      ? 'Faltante'
+      : days <= 1
+        ? 'para hoy'
+        : 'por día'
   return {
-    perDayText: input.hideAmounts ? HIDDEN_AMOUNT : formatCOP(nonNegativeInteger(input.perDay)),
-    perDayCaption: input.hideAmounts ? 'Montos ocultos' : 'por día',
-    totalText: input.hideAmounts
-      ? HIDDEN_AMOUNT
-      : formatCOP(nonNegativeInteger(input.totalBalance), { compact: true }),
-    paydayText: `Próximo pago: ${formatSpanishDate(input.nextPaydayISO, 'short')}`,
-    daysText: days === 0 ? 'hoy' : days === 1 ? '1 día' : `${days} días`,
-    statusLabel: STATUS_LABEL[input.status],
+    perDayText: input.hideAmounts ? HIDDEN_AMOUNT : formatCOP(amount),
+    perDayCaption: input.hideAmounts ? 'Montos ocultos' : caption,
+    totalText: input.hideAmounts ? HIDDEN_AMOUNT : formatCOP(total, { compact: true }),
+    paydayText: input.estimatedCycle
+      ? 'Próximo pago'
+      : `Próximo pago: ${formatSpanishDate(input.nextPaydayISO, 'short')}`,
+    daysText: input.estimatedCycle
+      ? 'Sin fecha'
+      : days === 0
+        ? 'hoy'
+        : days === 1
+          ? '1 día'
+          : `${days} días`,
+    statusLabel: input.projected
+      ? 'Proyección'
+      : input.estimatedCycle
+        ? 'Hoy'
+        : STATUS_LABEL[input.status],
     statusTone: input.status,
     chart: input.chart,
     cycleProgressPct: input.cycleProgressPct,
@@ -315,20 +344,34 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
   ).sort()
 
   const main = buildDayContent({
+    available: input.available,
+    estimatedCycle: input.estimatedCycle,
     perDay: input.perDay,
     totalBalance: input.totalBalance,
     daysUntilNextPayday: input.daysUntilNextPayday,
     nextPaydayISO: input.nextPaydayISO,
     status: input.status,
     hideAmounts,
-    chart: hideAmounts ? [] : chartSeriesFor(pointsByDate, todayISO, input.nextPaydayISO),
-    cycleProgressPct: cycleProgressPct(todayISO, input.previousPaydayISO, input.nextPaydayISO),
+    chart:
+      hideAmounts || input.estimatedCycle
+        ? []
+        : chartSeriesFor(pointsByDate, todayISO, input.nextPaydayISO),
+    cycleProgressPct: input.estimatedCycle
+      ? 0
+      : cycleProgressPct(todayISO, input.previousPaydayISO, input.nextPaydayISO),
     nextPayments: nextPaymentsFor(input.commitments, todayISO, hideAmounts, goalPocketIds),
-    breakdownLines: breakdownFor(input.goalReserved, input.floor, input.committed, hideAmounts),
+    breakdownLines: input.estimatedCycle
+      ? []
+      : breakdownFor(input.goalReserved, input.floor, input.committed, hideAmounts),
   })
 
   const future: HomeWidgetSnapshotV2['future'] = []
-  if (input.points !== undefined && input.commitments !== undefined && input.floor !== undefined) {
+  if (
+    !input.estimatedCycle &&
+    input.points !== undefined &&
+    input.commitments !== undefined &&
+    input.floor !== undefined
+  ) {
     const floor = input.floor
     for (let offset = 1; offset <= FUTURE_DAYS; offset += 1) {
       const dateISO = addDaysISO(todayISO, offset)
@@ -346,10 +389,12 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
       const totalBalance = point.total
       const available = totalBalance - goalReserved - floor - committed
       const daysUntil = daysBetweenISO(dateISO, nextPaydayISO)
-      const perDay = daysUntil > 0 ? available / daysUntil : available
+      const perDay = dailyAllowance(available, daysUntil)
       future.push({
         dateISO,
         ...buildDayContent({
+          projected: true,
+          available,
           perDay,
           totalBalance,
           daysUntilNextPayday: daysUntil,

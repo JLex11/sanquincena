@@ -25,7 +25,7 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
 
   useAccessibility(
     summaryRef,
-    `${answer.title}. Saldo al ${endDateLabel}: ${endBalanceLabel}. Punto más bajo: ${lowestLabel} el ${lowestDateLabel}.`,
+    `${answer.title}. Saldo proyectado al ${endDateLabel}: ${endBalanceLabel}. Punto más bajo: ${lowestLabel} el ${lowestDateLabel}.`,
     'text',
     true,
     false,
@@ -51,18 +51,9 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
           fontWeight={typography.labelMd.fontWeight}
           numberOfLines={1}
         >
-          {`Saldo al ${endDateLabel}`}
+          {`Saldo proyectado al ${endDateLabel}`}
         </Text>
         <AnswerAmount label={endBalanceLabel} negative={answer.endBalance < 0} />
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={2}
-        >
-          {answer.caption}
-        </Text>
       </View>
 
       <ProjectionSparkline points={answer.points} />

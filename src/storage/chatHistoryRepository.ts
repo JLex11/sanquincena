@@ -1,3 +1,5 @@
+import { normalizeText } from '../domain/chat/normalize'
+import { asksForDailySpending } from '../domain/chat/query/spendingPeriod'
 import { type QueryPeriodId, type QuerySpec, toolTopics } from '../domain/chat/query/types'
 import type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 import {
@@ -117,10 +119,16 @@ function normalizePeriod(value: unknown): QuerySpec['period'] | undefined {
   }
 }
 
-function normalizeQuery(value: unknown): QuerySpec | undefined {
+function normalizeQuery(value: unknown, text: string): QuerySpec | undefined {
   if (!isRecord(value)) return undefined
   if (typeof value.kind !== 'string' || !QUERY_KINDS.has(value.kind)) return undefined
   const query: QuerySpec = { kind: value.kind as QuerySpec['kind'] }
+  if (
+    query.kind === 'safe_to_spend' &&
+    (value.dailySpending === true ||
+      (value.dailySpending == null && asksForDailySpending(normalizeText(text).text)))
+  )
+    query.dailySpending = true
   if (query.kind === 'what_if') {
     const amount = value.whatIfAmount ?? value.hypotheticalAmount
     const mode = value.whatIfMode ?? value.hypotheticalMode
@@ -295,8 +303,9 @@ function normalizeTurn(value: unknown): ChatStoredTurn | undefined {
         ? { id: value.id, kind: 'user', text: value.text }
         : undefined
     case 'answer': {
-      const query = normalizeQuery(value.query)
-      if (query === undefined || typeof value.queryText !== 'string') return undefined
+      if (typeof value.queryText !== 'string') return undefined
+      const query = normalizeQuery(value.query, value.queryText)
+      if (query === undefined) return undefined
       const turn: Extract<ChatStoredTurn, { kind: 'answer' }> = {
         id: value.id,
         kind: 'answer',

@@ -521,7 +521,7 @@ describe('buildAnswer · balance, debts and receivables', () => {
 
     expect(answer.kind).toBe('metric')
     if (answer.kind !== 'metric') return
-    expect(answer.title).toBe('Saldo real')
+    expect(answer.title).toBe('Saldo actual')
     expect(answer.overline).toBe('Hoy')
     expect(answer.amount).toBe(6_050_000)
     expect(answer.detail).toMatchObject({

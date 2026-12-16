@@ -1,3 +1,4 @@
+import { expenseCategory } from '../../domain/expenseCategory'
 import type { TimelineEvent } from '../../domain/types'
 import type { TimelineFilterParams } from '../../navigation/types'
 
@@ -82,7 +83,12 @@ export function matchesTimelineFilter(
   }
 
   const category = criteria.category?.trim()
-  if (category && normalizeCategory(event.category) !== normalizeCategory(category)) {
+  if (
+    category &&
+    normalizeCategory(
+      event.kind === 'expense' ? expenseCategory(event.category) : event.category,
+    ) !== normalizeCategory(event.kind === 'expense' ? expenseCategory(category) : category)
+  ) {
     return false
   }
 

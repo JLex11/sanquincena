@@ -5,7 +5,6 @@ import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
   Card,
-  FormChapter,
   SegmentedControl,
   type SegmentedOption,
   SheetFormLayout,
@@ -155,7 +154,7 @@ export function AjustarSaldoSheet() {
 
   return (
     <SheetFormLayout
-      title="Ajustar saldo real hoy"
+      title="Ajustar saldo actual"
       subtitle={`Actualiza tu saldo al ${formatSpanishDate(todayISO, 'medium')} sin registrarlo como ingreso ni borrar movimientos futuros.`}
       bottomInset={insets.bottom}
       keyboardInset={keyboardInset}
@@ -173,7 +172,6 @@ export function AjustarSaldoSheet() {
         </View>
       }
     >
-      <FormChapter title="Cómo ajustar" />
       <SegmentedControl<ReconcileMode>
         options={MODE_OPTIONS}
         value={mode}
@@ -181,12 +179,11 @@ export function AjustarSaldoSheet() {
         fullWidth
       />
 
-      <FormChapter title={mode === 'total' ? 'Saldo real' : 'Saldos por bolsillo'} />
       {mode === 'total' ? (
         <MoneyInput
           onEmptyChange={setEmptyTotal}
           error={submitted && emptyTotal ? emptyError : undefined}
-          label="Saldo real total *"
+          label="Saldo actual *"
           value={totalAmount}
           onChangeValue={setTotalAmount}
           initialEmptyIfZero={emptyTotal}

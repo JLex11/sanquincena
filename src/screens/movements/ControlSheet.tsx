@@ -58,11 +58,15 @@ export function ControlSheet() {
     'budgets',
     { rows, removed, newCategory },
     (saved) => {
-      const active = sanitizeBudgets(saved.rows.filter(row=>!saved.removed.includes(row.category))) ?? []
-      const discarded = sanitizeBudgets(saved.rows.filter(row=>saved.removed.includes(row.category))) ?? []
-      const archived = discarded.filter(row=>!active.some(item=>item.category===row.category))
-      setRows([...active,...archived])
-      setRemoved(archived.map(item=>item.category))
+      const active =
+        sanitizeBudgets(saved.rows.filter((row) => !saved.removed.includes(row.category))) ?? []
+      const discarded =
+        sanitizeBudgets(saved.rows.filter((row) => saved.removed.includes(row.category))) ?? []
+      const archived = discarded.filter(
+        (row) => !active.some((item) => item.category === row.category),
+      )
+      setRows([...active, ...archived])
+      setRemoved(archived.map((item) => item.category))
       setNewCategory(saved.newCategory ? expenseCategory(saved.newCategory) : '')
       setSubmitted(false)
     },
@@ -93,14 +97,20 @@ export function ControlSheet() {
   )
 
   const availableCategories = useMemo(
-    () => availableBudgetCategories(rows,spentByCategory,suggested,state.rules),
-    [rows, spentByCategory, suggested,state.rules],
+    () => availableBudgetCategories(rows, spentByCategory, suggested, state.rules),
+    [rows, spentByCategory, suggested, state.rules],
   )
   const selectedNewCategory = availableCategories.includes(newCategory)
     ? newCategory
     : (availableCategories[0] ?? '')
   const categoryOptions: ReadonlyArray<SelectOption<string>> = availableCategories.map(
-    (category) => ({ value: category, label: category, detail: spentByCategory[category] ? `Gastado este mes · ${formatCOP(spentByCategory[category]!)}` : undefined }),
+    (category) => ({
+      value: category,
+      label: category,
+      detail: spentByCategory[category]
+        ? `Gastado este mes · ${formatCOP(spentByCategory[category]!)}`
+        : undefined,
+    }),
   )
 
   const updateLimit = (category: string, monthlyLimit: number) => {
@@ -235,10 +245,12 @@ export function ControlSheet() {
                     onPress={() => setRemoved((prev) => [...prev, budget.category])}
                   />
                 </View>
-                {limit > 0 ? <ProgressBar
-                  value={Math.min(1, spent / limit)}
-                  tone={over ? 'error' : 'primary'}
-                /> : null}
+                {limit > 0 ? (
+                  <ProgressBar
+                    value={Math.min(1, spent / limit)}
+                    tone={over ? 'error' : 'primary'}
+                  />
+                ) : null}
                 <Text
                   color={over ? colors.error : colors.onSurfaceVariant}
                   fontSize={typography.bodySm.fontSize}
@@ -282,7 +294,9 @@ export function ControlSheet() {
                 label={drafts.length ? 'Agregar otra categoría' : 'Categoría'}
                 options={categoryOptions}
                 value={selectedNewCategory}
-                hint={categoryOptions.find(option=>option.value===selectedNewCategory)?.detail}
+                hint={
+                  categoryOptions.find((option) => option.value === selectedNewCategory)?.detail
+                }
                 onChange={setNewCategory}
               />
               <Button
@@ -351,7 +365,6 @@ export function ControlSheet() {
             </Card>
           </View>
         ) : null}
-
       </View>
     </SheetFormLayout>
   )

@@ -14,6 +14,32 @@ import { createMemoryStore } from '../kv'
 
 const STARTED = '2026-12-01T10:00:00.000Z'
 
+test('restores daily questions across restarts and recovers legacy phrasing', () => {
+  const store = createMemoryStore()
+  const active = conversation('daily', STARTED, [
+    {
+      id: 'a',
+      kind: 'answer',
+      queryText: '¿Cuánto puedo gastar ahora?',
+      query: { kind: 'safe_to_spend' },
+    },
+    {
+      id: 'b',
+      kind: 'answer',
+      queryText: 'Disponible',
+      query: { kind: 'safe_to_spend', dailySpending: true },
+    },
+    { id: 'c', kind: 'answer', queryText: 'Saldo disponible', query: { kind: 'safe_to_spend' } },
+  ])
+  saveChatHistoryDocument(store, { ...emptyChatHistoryDocument(), active })
+  const loaded = loadChatHistoryDocument(store)
+  expect(loaded.active?.turns).toEqual(
+    active.turns.map((turn, index) =>
+      index === 0 ? { ...turn, query: { kind: 'safe_to_spend', dailySpending: true } } : turn,
+    ),
+  )
+})
+
 function userTurn(id: string, text: string): ChatStoredTurn {
   return { id, kind: 'user', text }
 }

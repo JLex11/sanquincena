@@ -5,7 +5,7 @@ import { resolvePayCycle } from '../../../domain/payCycle'
 import { projectCashFlow } from '../../../domain/projection'
 import { buildRuleOccurrenceEvent } from '../../../domain/ruleOccurrence'
 import { computeSafeToSpend } from '../../../domain/safeToSpend'
-import { recordedMovement } from '../recordedMovement'
+import { alreadyRecorded, recordedMovement } from '../recordedMovement'
 
 describe('Registro cotidiano', () => {
   test('el almuerzo baja el saldo y no queda pendiente para mañana', () => {
@@ -46,6 +46,17 @@ describe('Registro cotidiano', () => {
     expect(safe.totalBalance).toBe(332_000)
     expect(safe.committed).toBe(0)
     expect(safe.available).toBe(332_000)
+    expect(alreadyRecorded(state, { ...rule, title: '' }, todayISO)?.title).toBe('Almuerzo')
+    expect(alreadyRecorded(state, { ...rule, title: 'Taxi' }, todayISO)).toBeUndefined()
+    expect(alreadyRecorded(state, { ...rule, pocketId: 'other' }, todayISO)).toBeUndefined()
+    expect(alreadyRecorded(state, rule, '2026-12-15')).toBeUndefined()
+    expect(
+      alreadyRecorded(
+        setOccurrencePaid(state, event.key, false, event, true, todayISO),
+        rule,
+        todayISO,
+      ),
+    ).toBeUndefined()
     expect(events.find((item) => item.key === event.key)?.paid).toBe(true)
   })
 

@@ -72,6 +72,7 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
+import { hasMovementHistory } from './movementHistory'
 import { SpendingHero } from './SpendingHero'
 import { todayActivity, todayAgenda } from './todayActivity'
 
@@ -186,9 +187,11 @@ function ActivityRow({
 }
 
 function Agenda({
+  onOpenHistory,
   onOpenPlan,
   onOpenCommitment,
 }: {
+  onOpenHistory: () => void
   onOpenPlan: () => void
   onOpenCommitment: (occurrenceKey: string) => void
 }) {
@@ -203,6 +206,7 @@ function Agenda({
   )
   const { colors, spacing, typography } = useTheme()
   const { salary, upcoming, later } = todayAgenda(commitments, cycle, todayISO)
+  const hasHistory = useMemo(() => hasMovementHistory(state, todayISO), [state, todayISO])
 
   return (
     <View layout={{ paddingBottom: spacing.md }}>
@@ -223,9 +227,20 @@ function Agenda({
       ) : null}
       {recent.length > 0 ? (
         <View layout={{ paddingBottom: spacing.md }}>
-          <Text {...typography.headlineMd} color={colors.onSurface}>
-            Actividad de hoy
-          </Text>
+          <View
+            layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          >
+            <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
+              Actividad de hoy
+            </Text>
+            <Button
+              title="Historial"
+              variant="ghost"
+              size="sm"
+              layout={{ minHeight: 44, paddingHorizontal: 0 }}
+              onPress={onOpenHistory}
+            />
+          </View>
           {recent.map(({ commitment, account }) => (
             <ActivityRow
               key={commitment.key}
@@ -236,6 +251,8 @@ function Agenda({
             />
           ))}
         </View>
+      ) : hasHistory ? (
+        <ActionRow title="Historial" icon="clock" onPress={onOpenHistory} />
       ) : null}
       {upcoming.length > 0 ? (
         <>
@@ -791,7 +808,11 @@ function HoyScreenContent() {
                 onOpenTimeline={openTimeline}
               />
               <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
-              <Agenda onOpenPlan={openPlan} onOpenCommitment={openCommitment} />
+              <Agenda
+                onOpenHistory={() => navigation.navigate('Historial')}
+                onOpenPlan={openPlan}
+                onOpenCommitment={openCommitment}
+              />
               {cycle.source !== 'estimated' && closing.pending && closing.summary !== null ? (
                 <ActionRow
                   icon="calendarCheck"

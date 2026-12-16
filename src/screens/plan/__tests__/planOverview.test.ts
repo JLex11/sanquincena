@@ -1,8 +1,22 @@
 import { expect, test } from 'bun:test'
 import type { TimelineEvent } from '../../../domain/types'
-import { planOverview } from '../planOverview'
+import { planOverview, projectionCaption } from '../planOverview'
 
 const today = '2026-12-15'
+
+test('el cierre previsto de hoy se distingue de la caja antes de recibir el salario', () => {
+  expect(projectionCaption(today, today, true, 332000)).toEqual({
+    label: 'Saldo proyectado al cierre de hoy',
+    detail: 'Saldo actual · $332.000',
+  })
+  expect(projectionCaption('2026-12-30', today, true, 0)).toEqual({
+    label: 'Saldo proyectado al 30 Dic 2026',
+    detail: 'Saldo actual · $0',
+  })
+  expect(projectionCaption(undefined, today, false, undefined).detail).toBe(
+    'Sin cambios previstos en el saldo',
+  )
+})
 const payment = {
   dateISO: today,
   scheduledDateISO: today,

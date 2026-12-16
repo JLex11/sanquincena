@@ -9,9 +9,9 @@ NavigationContainer
 └─ RootStack
    ├─ Onboarding          ← solo si !initialized && !onboardingDismissed
    ├─ MainTabs
-   │  ├─ HoyTab    → HoyStack:    HoyHome + ajustes
+   │  ├─ HoyTab    → HoyStack:    HoyHome + Historial + MovimientoDetalle + ajustes
    │  ├─ PlanTab   → PlanStack:   PlanHome + línea temporal + deudas + PorCobrarDeudor + metas + escenarios + MiMotoHome (+ MotoFormSheet/MotoGastoSheet) + DeudaPlanSheet/CreditSimulatorSheet
-   │  ├─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, ConfigurarBolsilloSheet, ControlSheet
+   │  ├─ PlataTab  → PlataStack:  MovimientosHome (cuentas, reglas y captura) + ReglaDetalle, MovimientoDetalle y sus hojas, ConfigurarBolsilloSheet, ControlSheet
    │  └─ AsistenteTab → AssistantStack: Asistente
    ├─ PerfilConfig
    ├─ RecordatoriosSheet

@@ -1,8 +1,7 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
-import { HeroChartBackground } from '../../components/HeroChartBackground'
 import {
   AnimatedHeight,
   Button,
@@ -12,8 +11,7 @@ import {
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
-import { projectedChartSeries } from '../../domain/homeWidget'
-import { useProjection, type useSafeToSpend, useTodayISO } from '../../state/financialSelectors'
+import type { useSafeToSpend } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { spendingSummary } from './spendingSummary'
 
@@ -146,8 +144,6 @@ export function SpendingHero({
   onEditBalance: () => void
   onEditPayday: () => void
 }) {
-  const projection = useProjection()
-  const todayISO = useTodayISO()
   const { colors, fonts, spacing, typography } = useTheme()
   const { supportsColumns, contentWidth, adaptive, usableHeight } = useAdaptiveLayout()
   const compact = adaptive && usableHeight < 320
@@ -167,13 +163,6 @@ export function SpendingHero({
       typography.headlineLg,
       typography.titleLg,
     ].find((style) => style.fontSize * amount.length * 0.65 <= width) ?? typography.bodyMd
-  const chartValues = useMemo(
-    () =>
-      balanceOnly || compact || warning
-        ? []
-        : projectedChartSeries(projection.points, todayISO, safe.nextPaydayISO),
-    [balanceOnly, compact, warning, projection.points, todayISO, safe.nextPaydayISO],
-  )
   const headline = (
     <>
       <View
@@ -241,18 +230,6 @@ export function SpendingHero({
         </Text>
         <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
       </FloatingPill>
-      {chartValues.length >= 3 ? (
-        <View layout={{ height: 68 }}>
-          <HeroChartBackground
-            key={adaptive ? 'panel' : 'portrait'}
-            width={adaptive && width > 0 ? width : undefined}
-            values={chartValues}
-            tone={safe.status === 'tight' ? colors.warning : tone}
-            plotTop={spacing.sm}
-            plotHeight={48}
-          />
-        </View>
-      ) : null}
       {!balanceOnly ? (
         <Breakdown rows={summary.rows} width={width} onEditBalance={onEditBalance} />
       ) : null}
