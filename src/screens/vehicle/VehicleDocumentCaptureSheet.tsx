@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, SheetFormLayout } from '../../components/ui'
 import { VEHICLE_DOCUMENT_META } from '../../domain/vehicleDocuments'
+import { hapticNotification } from '../../native/haptics'
 import type {
   PlanStackParamList,
   ScreenRouteProp,
@@ -70,6 +71,7 @@ export function VehicleDocumentCaptureSheet() {
       if (prevFileName !== undefined && prevFileName !== '' && prevFileName !== fileName) {
         void deleteVehicleDocumentFile(prevFileName)
       }
+      hapticNotification('success')
       navigation.goBack()
     } catch {
       setError('No se pudo obtener el documento. Inténtalo de nuevo.')

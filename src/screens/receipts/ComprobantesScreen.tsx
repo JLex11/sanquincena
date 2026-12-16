@@ -12,7 +12,7 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, SheetBackButton, TextField } from '../../components/ui'
+import { Button, InlineNotice, SheetBackButton, TextField } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import type {
   RootStackParamList,
@@ -43,19 +43,21 @@ export function ComprobantesScreen() {
   const [busy, setBusy] = useState(false)
   const notice = route.params?.notice
   const noticeKind = route.params?.noticeKind ?? 'info'
-  const [message, setMessage] = useState(() => (noticeKind === 'info' ? (notice ?? '') : ''))
-  const [error, setError] = useState(() => (noticeKind === 'error' ? (notice ?? '') : ''))
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (notice === undefined || notice === '') return
     if (noticeKind === 'error') {
       setMessage('')
       setError(notice)
-      return
+    } else {
+      setError('')
+      setMessage(notice)
     }
-    setError('')
-    setMessage(notice)
-  }, [notice, noticeKind])
+    // Consume the route notice once so it does not reappear on back navigation.
+    navigation.setParams({ notice: undefined, noticeKind: undefined })
+  }, [navigation, notice, noticeKind])
 
   const [query, setQuery] = useState('')
 
@@ -211,24 +213,26 @@ export function ComprobantesScreen() {
       ) : null}
 
       {message !== '' ? (
-        <Text
-          color={colors.primary}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          {message}
-        </Text>
+        <InlineNotice
+          message={message}
+          tone="success"
+          action={{
+            label: 'Descartar',
+            accessibilityLabel: 'Descartar aviso',
+            onPress: () => setMessage(''),
+          }}
+        />
       ) : null}
       {error !== '' ? (
-        <Text
-          color={colors.error}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          {error}
-        </Text>
+        <InlineNotice
+          message={error}
+          tone="error"
+          action={{
+            label: 'Descartar',
+            accessibilityLabel: 'Descartar error',
+            onPress: () => setError(''),
+          }}
+        />
       ) : null}
     </View>
   )

@@ -8,6 +8,7 @@ import {
   EmptyStateCard,
   FloatingHeader,
   getFloatingHeaderContentOffset,
+  InlineNotice,
   SheetBackButton,
   ToggleSwitch,
   useScrollingHeader,
@@ -158,7 +159,7 @@ export function PrestacionesScreen() {
     ? { flex: 1, marginLeft: insets.left + gutter, marginRight: insets.right + gutter }
     : { flex: 1 }
   const { patchPayrollSchedule, syncPayrollSchedule } = useFinancialActions()
-  const [message, setMessage] = useState<string | undefined>()
+  const [message, setMessage] = useState<{ scope: 'sync' | 'schedule'; text: string } | undefined>()
 
   if (!view.isConfigured || !view.calculation) {
     return (
@@ -235,21 +236,25 @@ export function PrestacionesScreen() {
   const sync = () => {
     const result = syncPayrollSchedule()
     const total = result.created + result.updated + result.removed
-    setMessage(
-      total === 0
-        ? 'Tu agenda ya está al día.'
-        : `${result.created} pagos creados, ${result.updated} actualizados y ${result.removed} retirados.`,
-    )
+    setMessage({
+      scope: 'sync',
+      text:
+        total === 0
+          ? 'Tu agenda ya está al día.'
+          : `${result.created} pagos creados, ${result.updated} actualizados y ${result.removed} retirados.`,
+    })
   }
 
   const updateSchedule = (patch: Partial<typeof schedule>) => {
     patchPayrollSchedule(patch)
     const result = syncPayrollSchedule()
-    setMessage(
-      result.created + result.updated + result.removed === 0
-        ? 'Agenda actualizada.'
-        : `${result.created} pagos creados y ${result.updated} actualizados.`,
-    )
+    setMessage({
+      scope: 'schedule',
+      text:
+        result.created + result.updated + result.removed === 0
+          ? 'Agenda actualizada.'
+          : `${result.created} pagos creados y ${result.updated} actualizados.`,
+    })
   }
 
   return (
@@ -335,10 +340,8 @@ export function PrestacionesScreen() {
                 />
               }
             />
-            {message ? (
-              <Text {...typography.bodySm} color={colors.primary} textAlign="center">
-                {message}
-              </Text>
+            {message?.scope === 'sync' ? (
+              <InlineNotice message={message.text} layout={{ alignItems: 'center' }} />
             ) : null}
           </View>
           <ConnectedSurface backdropColor={colors.primaryContainer}>
@@ -536,11 +539,7 @@ export function PrestacionesScreen() {
                     value={schedule.intereses}
                     onValueChange={(value) => updateSchedule({ intereses: value })}
                   />
-                  {message ? (
-                    <Text {...typography.bodySm} color={colors.primary}>
-                      {message}
-                    </Text>
-                  ) : null}
+                  {message?.scope === 'schedule' ? <InlineNotice message={message.text} /> : null}
                 </View>
                 <Text
                   color={colors.onSurfaceVariant}

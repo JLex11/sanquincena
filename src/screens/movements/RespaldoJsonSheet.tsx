@@ -2,7 +2,14 @@ import { BackupFiles } from 'app-backupfiles'
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useRef, useState } from 'react'
 import { describeBackupFileError } from '../../components/backupError'
-import { Button, Card, FormChapter, SheetFormLayout, TextField } from '../../components/ui'
+import {
+  Button,
+  Card,
+  FormChapter,
+  InlineNotice,
+  SheetFormLayout,
+  TextField,
+} from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -203,10 +210,15 @@ function BackupEditor({
     hapticNotification('success')
   }
 
+  const success =
+    !error &&
+    (message === 'Respaldo restaurado correctamente.' ||
+      message === 'Datos reiniciados.' ||
+      message === 'Archivo de respaldo guardado.' ||
+      message === 'Archivo original de recuperación guardado sin cambios.' ||
+      message === 'El archivo está listo para restaurar.')
   const feedback = message ? (
-    <Text {...typography.bodySm} color={error ? colors.error : colors.onSurface}>
-      {message}
-    </Text>
+    <InlineNotice message={message} tone={error ? 'error' : success ? 'success' : 'neutral'} />
   ) : null
   const confirmPanel = confirmation ? (
     <View layout={{ gap: spacing.sm }}>

@@ -38,6 +38,7 @@ import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floa
 import { MenuSurface } from './MenuSurface'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { useAccessibility } from './useAccessibility'
+import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 import { useValuePulse } from './useValuePulse'
 
@@ -724,6 +725,8 @@ export function FloatingHeader({
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
   const backdropTokenRef = useRef(0)
   const pendingThemeRef = useRef<ThemeMode | null>(null)
+  const titleMenuChevronRef = useRef<ViewRef | null>(null)
+  useDisclosureChevron(titleMenuChevronRef, titleMenuOpen)
 
   const openHeaderMenu = useCallback((kind: 'profile' | 'title') => {
     const show = () => {
@@ -961,15 +964,17 @@ export function FloatingHeader({
                 {title}
               </Text>
               {titleMenu ? (
-                <Icon
-                  name="arrow"
-                  resizeMode="contain"
+                <View
+                  ref={titleMenuChevronRef}
                   layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                  style={{
-                    tintColor: colors.onSurfaceVariant,
-                    rotate: titleMenuOpen ? -90 : 90,
-                  }}
-                />
+                >
+                  <Icon
+                    name="arrow"
+                    resizeMode="contain"
+                    layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
+                    style={{ tintColor: colors.onSurfaceVariant }}
+                  />
+                </View>
               ) : null}
             </View>
           </FloatingPill>

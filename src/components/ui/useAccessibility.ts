@@ -4,6 +4,17 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 
 let control: AccessibilityControl | undefined
 
+/** Best-effort announcement for important changes that happen away from focus. */
+export function announceAccessibility(view: NativeView | null, message: string) {
+  if (!view || !message) return
+  try {
+    if (!control) control = new AccessibilityControl()
+    control.announce(view, message)
+  } catch {
+    // Older native builds and tests may not provide this optional capability.
+  }
+}
+
 export function useAccessibility(
   viewRef: RefObject<NativeView | null>,
   label: string | undefined,

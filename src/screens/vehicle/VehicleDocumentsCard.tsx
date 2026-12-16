@@ -33,18 +33,28 @@ function VehicleDocumentRow({
   const ready = saved !== undefined && status === 'ready'
   const missing = saved === undefined || status === 'missing'
   const todayISO = useTodayISO()
+  const overdue = dueDateISO !== undefined && dueDateISO < todayISO
+  const dueSoon = dueDateISO !== undefined && !overdue && daysBetweenISO(todayISO, dueDateISO) <= 30
+  const dueLabel = dueDateISO
+    ? `${overdue ? 'Venció' : 'Vence'} el ${formatSpanishDate(dueDateISO)}`
+    : undefined
   let detail: string
-  if (saved === undefined) detail = 'Añadir documento'
-  else if (status === 'missing') detail = 'Archivo no disponible aquí · Añadir de nuevo'
-  else if (dueDateISO)
-    detail = `${dueDateISO < todayISO ? 'Venció' : 'Vence'} el ${formatSpanishDate(dueDateISO)}`
+  if (saved === undefined) detail = dueLabel ? `${dueLabel} · Añadir documento` : 'Añadir documento'
+  else if (status === 'missing')
+    detail = dueLabel
+      ? `${dueLabel} · Archivo no disponible aquí`
+      : 'Archivo no disponible aquí · Añadir de nuevo'
+  else if (dueLabel) detail = dueLabel
   else detail = saved.addedAtISO ? `Guardado el ${formatSpanishDate(saved.addedAtISO)}` : 'Guardado'
+  const detailTone: 'neutral' | 'warning' | 'error' =
+    dueDateISO !== undefined ? (overdue ? 'error' : dueSoon ? 'warning' : 'neutral') : 'neutral'
   return (
     <>
       <MotoListRow
         icon={VEHICLE_DOCUMENT_ICONS[kind]}
         title={kind === 'tecno' ? 'Técnico-mecánica' : VEHICLE_DOCUMENT_META[kind].label}
         detail={detail}
+        detailTone={detailTone}
         action={ready ? 'Ver' : undefined}
         indicator={missing ? 'plus' : 'arrow'}
         onPress={
@@ -60,14 +70,6 @@ function VehicleDocumentRow({
   )
 }
 
-function licenseStatus(todayISO: string, expiryISO: string) {
-  const days = daysBetweenISO(todayISO, expiryISO)
-  const date = formatSpanishDate(expiryISO)
-  if (days === 0) return 'Vence hoy'
-  if (days < 0) return `Venció el ${date}`
-  return `${date} · ${days === 1 ? 'Mañana' : `En ${days} días`}`
-}
-
 export function VehicleDocumentsCard({
   vehicle,
   documentDues,
@@ -77,7 +79,6 @@ export function VehicleDocumentsCard({
 }) {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const { colors, spacing, typography } = useTheme()
-  const todayISO = useTodayISO()
   const saved = VEHICLE_DOCUMENT_KINDS.filter(
     (kind) => vehicle.documents?.[kind] !== undefined,
   ).length
@@ -97,10 +98,6 @@ export function VehicleDocumentsCard({
     [
       'Fecha de compra',
       vehicle.purchaseDateISO ? formatSpanishDate(vehicle.purchaseDateISO) : undefined,
-    ],
-    [
-      'Licencia',
-      vehicle.licenseExpiryISO ? licenseStatus(todayISO, vehicle.licenseExpiryISO) : undefined,
     ],
   ]
   return (

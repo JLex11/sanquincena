@@ -9,6 +9,7 @@ import {
   TextField,
 } from '../../components/ui'
 import { describePaymentDays, paymentDaysFromInput } from '../../domain/frequency'
+import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialActions, useFinancialPreferences } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
@@ -51,6 +52,7 @@ export function DiasPagoSheet() {
           disabled={!valid}
           onPress={() => {
             setPayCycleDays(days)
+            hapticNotification('success')
             navigation.goBack()
           }}
         />

@@ -124,21 +124,24 @@ const FrontDebtCard = memo(function FrontDebtCard({
 
   const gestureRecognizers = useMemo(() => [tap], [tap])
   return (
-    <SharedElement id={`debt-${debt.id}`}>
-      <View ref={innerRef} gestureRecognizers={gestureRecognizers} isUserInteractionEnabled>
-        <DebtCard
-          name={debt.name}
-          kind={debt.kind}
-          balance={debt.balance}
-          cutoffDay={debt.cutoffDay}
-          paymentDay={debt.paymentDay}
-          status={status}
-          preset={preset}
-          variant={cardVariant}
-          neighborDirection={neighborDirection}
-        />
-      </View>
-    </SharedElement>
+    <View ref={innerRef} gestureRecognizers={gestureRecognizers} isUserInteractionEnabled>
+      <DebtCard
+        name={debt.name}
+        kind={debt.kind}
+        balance={debt.balance}
+        cutoffDay={debt.cutoffDay}
+        paymentDay={debt.paymentDay}
+        status={status}
+        preset={preset}
+        variant={cardVariant}
+        neighborDirection={neighborDirection}
+        renderBalance={
+          enabled
+            ? (balanceBlock) => <SharedElement id={`debt-${debt.id}`}>{balanceBlock}</SharedElement>
+            : undefined
+        }
+      />
+    </View>
   )
 })
 

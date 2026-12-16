@@ -1,7 +1,7 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
-import { FloatingPill, SegmentedControl } from '../../../components/ui'
+import { EnteringView, FloatingPill, SegmentedControl } from '../../../components/ui'
 import { PlanLine } from '../../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../../components/ui/TabSurface'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
@@ -64,38 +64,40 @@ export function IntroCard({
     return (
       <View layout={{ paddingTop: top, paddingHorizontal: spacing.pageMargin, gap: spacing.xs }}>
         {selector}
-        {options.map((first, index) =>
-          index % columns === 0 ? (
-            <View key={first.id} layout={{ flexDirection: 'row', gap: spacing.lg }}>
-              {options.slice(index, index + columns).map((item) => (
-                <FloatingPill
-                  key={item.id}
-                  shadow={false}
-                  surface={false}
-                  accessibilityLabel={`Usar sugerencia: ${item.label}`}
-                  onPress={() => onPick(item.prompt)}
-                  layout={{
-                    flex: 1,
-                    height: undefined,
-                    minHeight: 44,
-                    gap: spacing.sm,
-                    paddingHorizontal: spacing.sm,
-                  }}
-                >
-                  <Icon
-                    name={item.icon}
-                    layout={{ width: 20, height: 20 }}
-                    style={{ tintColor: colors.primary }}
-                  />
-                  <Text {...typography.bodyMd} layout={{ flex: 1 }} color={colors.onSurface}>
-                    {item.label}
-                  </Text>
-                </FloatingPill>
-              ))}
-              {columns === 2 && !options[index + 1] ? <View layout={{ flex: 1 }} /> : null}
-            </View>
-          ) : null,
-        )}
+        <EnteringView key={mode} layout={{ gap: spacing.xs }}>
+          {options.map((first, index) =>
+            index % columns === 0 ? (
+              <View key={first.id} layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                {options.slice(index, index + columns).map((item) => (
+                  <FloatingPill
+                    key={item.id}
+                    shadow={false}
+                    surface={false}
+                    accessibilityLabel={`Usar sugerencia: ${item.label}`}
+                    onPress={() => onPick(item.prompt)}
+                    layout={{
+                      flex: 1,
+                      height: undefined,
+                      minHeight: 44,
+                      gap: spacing.sm,
+                      paddingHorizontal: spacing.sm,
+                    }}
+                  >
+                    <Icon
+                      name={item.icon}
+                      layout={{ width: 20, height: 20 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                    <Text {...typography.bodyMd} layout={{ flex: 1 }} color={colors.onSurface}>
+                      {item.label}
+                    </Text>
+                  </FloatingPill>
+                ))}
+                {columns === 2 && !options[index + 1] ? <View layout={{ flex: 1 }} /> : null}
+              </View>
+            ) : null,
+          )}
+        </EnteringView>
       </View>
     )
   }
@@ -124,7 +126,7 @@ export function IntroCard({
       </View>
       <ConnectedSurface backdropColor={colors.primaryContainer}>
         {selector}
-        <View layout={{ marginTop: spacing.sm }}>
+        <EnteringView key={mode} layout={{ marginTop: spacing.sm }}>
           {options.map((item, index) => (
             <Fragment key={item.id}>
               {index > 0 ? (
@@ -133,7 +135,7 @@ export function IntroCard({
               <PlanLine icon={item.icon} title={item.label} onPress={() => onPick(item.prompt)} />
             </Fragment>
           ))}
-        </View>
+        </EnteringView>
         {entries.length > 0 ? (
           <>
             <Text

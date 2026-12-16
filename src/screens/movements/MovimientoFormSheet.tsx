@@ -1512,6 +1512,7 @@ function MovementEditor({
                           onPress={() => {
                             if (savingRef.current) return
                             savingRef.current = true
+                            hapticNotification('success')
                             deleteRule(existing.id)
                             clearDraft()
                             navigation.goBack()
@@ -1524,7 +1525,10 @@ function MovementEditor({
                       title="Eliminar movimiento"
                       variant="destructiveGhost"
                       fullWidth
-                      onPress={() => setConfirmDelete(true)}
+                      onPress={() => {
+                        hapticNotification('warning')
+                        setConfirmDelete(true)
+                      }}
                     />
                   )}
                 </View>

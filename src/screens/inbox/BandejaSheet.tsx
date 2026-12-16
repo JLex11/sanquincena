@@ -1,10 +1,17 @@
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, EmptyStateCard, SheetFormLayout } from '../../components/ui'
+import {
+  Button,
+  EmptyStateCard,
+  InlineNotice,
+  SheetFormLayout,
+  TransientNotice,
+} from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
-import { isOpenInboxItem } from '../../domain/inbox/inboxItem'
+import { type InboxItem, isOpenInboxItem } from '../../domain/inbox/inboxItem'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useFinancialState } from '../../state/financialSelectors'
@@ -15,6 +22,26 @@ import { BandejaItemCard } from './BandejaItemCard'
 
 export interface BandejaSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'BandejaSheet'>
+}
+
+const EXIT_MARGIN_MS = 30
+const UNDO_VISIBLE_MS = 8000
+
+function DepartingCard({ onDone, children }: { onDone: () => void; children: ReactNode }) {
+  const { motion } = useTheme()
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
+
+  useEffect(() => {
+    const timer = setTimeout(() => onDoneRef.current(), motion.surfaceExit * 1000 + EXIT_MARGIN_MS)
+    return () => clearTimeout(timer)
+  }, [motion.surfaceExit])
+
+  return (
+    <View isUserInteractionEnabled={false} layout={{ width: '100%' }}>
+      {children}
+    </View>
+  )
 }
 
 export function BandejaSheet({ navigation }: BandejaSheetProps) {
@@ -50,16 +77,54 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const { supportsTwoPanes, usableHeight } = useAdaptiveLayout()
   const [selection, select] = useState<string>()
   const [cashChoices, setCashChoices] = useState<Record<string, boolean>>({})
+  const [undoTarget, setUndoTarget] = useState<{ id: string } | undefined>(undefined)
+  const [undoVisible, setUndoVisible] = useState(false)
+  const [undoError, setUndoError] = useState<string>()
+  const [departing, setDeparting] = useState<{ item: InboxItem; key: string }[]>([])
+  const departingCounter = useRef(0)
   const visible = [...openItems, ...registeredItems]
   const split = supportsTwoPanes && visible.length > 0
   const selected = visible.find((item) => item.id === selection)
   useEffect(() => {
     if (!selected && selection) select(undefined)
   }, [selected, selection])
-  const reviewCard = (item: (typeof visible)[number], editable: boolean) => (
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each new ignored item restarts the undo window.
+  useEffect(() => {
+    if (!undoVisible) return
+    const timer = setTimeout(() => setUndoVisible(false), UNDO_VISIBLE_MS)
+    return () => clearTimeout(timer)
+  }, [undoTarget, undoVisible])
+  const handleIgnore = (item: InboxItem) => {
+    if (!isOpenInboxItem(item)) return
+    setUndoError(undefined)
+    setUndoTarget({ id: item.id })
+    setUndoVisible(true)
+    if (!split) {
+      departingCounter.current += 1
+      const key = `${item.id}-${departingCounter.current}`
+      setDeparting((previous) => [...previous, { item, key }])
+    }
+    ignore(item.id)
+  }
+  const restoreIgnored = () => {
+    if (undoTarget === undefined) return
+    const restored = undo(undoTarget.id)
+    if (restored !== true) {
+      hapticNotification('error')
+      setUndoError('No se pudo recuperar el mensaje. Revisa la bandeja antes de continuar.')
+      setUndoVisible(false)
+      return
+    }
+    hapticSelection()
+    setUndoError(undefined)
+    setDeparting((previous) => previous.filter((entry) => entry.item.id !== undoTarget.id))
+    setUndoVisible(false)
+  }
+  const reviewCard = (item: (typeof visible)[number], editable: boolean, exiting = false) => (
     <BandejaItemCard
       key={item.id}
       item={item}
+      exiting={exiting}
       cashChoice={cashChoices[item.id]}
       setCashChoice={(choice) => setCashChoices((previous) => ({ ...previous, [item.id]: choice }))}
       anchorDateISO={state.anchorDateISO}
@@ -72,7 +137,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
           ? () => navigation.navigate('AnalizarMensajeSheet', { inboxItemId: item.id })
           : undefined
       }
-      onIgnore={ignore}
+      onIgnore={() => handleIgnore(item)}
       onUndo={undo}
     />
   )
@@ -89,7 +154,23 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       subtitle={subtitle}
       onClose={() => navigation.goBack()}
     >
-      {ignoredLinks.length === 0 && openItems.length === 0 && registeredItems.length === 0 ? (
+      {undoTarget !== undefined ? (
+        <TransientNotice
+          visible={undoVisible}
+          message="Mensaje ignorado"
+          actionLabel="Deshacer"
+          onAction={restoreIgnored}
+          onClosed={() => {
+            if (!undoVisible) setUndoTarget(undefined)
+          }}
+          layout={{ marginBottom: spacing.sm }}
+        />
+      ) : null}
+      {undoError ? <InlineNotice message={undoError} tone="error" /> : null}
+      {ignoredLinks.length === 0 &&
+      openItems.length === 0 &&
+      registeredItems.length === 0 &&
+      departing.length === 0 ? (
         <EmptyStateCard
           title="Bandeja vacía"
           description={
@@ -182,8 +263,20 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
           </ScrollView>
         </View>
       ) : null}
-      {!split && openItems.length > 0 ? (
-        <View layout={{ gap: spacing.md }}>{openItems.map((item) => reviewCard(item, true))}</View>
+      {!split && (openItems.length > 0 || departing.length > 0) ? (
+        <View layout={{ gap: spacing.md }}>
+          {openItems.map((item) => reviewCard(item, true))}
+          {departing.map((entry) => (
+            <DepartingCard
+              key={entry.key}
+              onDone={() =>
+                setDeparting((previous) => previous.filter((row) => row.key !== entry.key))
+              }
+            >
+              {reviewCard(entry.item, false, true)}
+            </DepartingCard>
+          ))}
+        </View>
       ) : null}
 
       {!split && registeredItems.length > 0 ? (
@@ -213,18 +306,21 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
               <Button
                 title={`Vincular a ${link.debtor} · ${formatCOP(obs.amount)}`}
                 variant="secondary"
-                onPress={() =>
-                  confirm(item.id, {
+                onPress={() => {
+                  const outcome = confirm(item.id, {
                     displayedResult: item.result,
                     linkedCollectionIds: link.entryIds,
                   })
-                }
+                  if (outcome.ok) {
+                    hapticNotification('success')
+                  } else if (outcome.error?.includes('Registrar de todos modos')) {
+                    hapticNotification('warning')
+                  } else {
+                    hapticNotification('error')
+                  }
+                }}
               />
-              {item.error ? (
-                <Text {...typography.bodySm} color={colors.error}>
-                  {item.error}
-                </Text>
-              ) : null}
+              {item.error ? <InlineNotice message={item.error} tone="error" /> : null}
             </View>
           ))}
         </View>

@@ -3,6 +3,9 @@ import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useMemo, useRef, useState } from 'react'
 import {
   Button,
+  EmptyStateCard,
+  EnteringView,
+  FLOATING_HEADER_BAR_HEIGHT,
   FloatingIconButton,
   SegmentedControl,
   SelectField,
@@ -163,17 +166,26 @@ export function HistorialScreen() {
               resetList()
             }}
           />
-          {query ? (
-            <FloatingIconButton
-              icon="close"
-              accessibilityLabel="Limpiar búsqueda"
-              onPress={() => {
-                input.current?.setText('')
-                setQuery('')
-                resetList()
-              }}
-            />
-          ) : null}
+          <View
+            layout={{
+              width: FLOATING_HEADER_BAR_HEIGHT,
+              height: FLOATING_HEADER_BAR_HEIGHT,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {query ? (
+              <FloatingIconButton
+                icon="close"
+                accessibilityLabel="Limpiar búsqueda"
+                onPress={() => {
+                  input.current?.setText('')
+                  setQuery('')
+                  resetList()
+                }}
+              />
+            ) : null}
+          </View>
         </View>
         {expenses > 0 ? (
           <SegmentedControl
@@ -187,11 +199,18 @@ export function HistorialScreen() {
           />
         ) : null}
         {rows.length === 0 ? (
-          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-            {query.trim()
-              ? 'Sin coincidencias en este período.'
-              : 'Todavía no hay movimientos en este período.'}
-          </Text>
+          <EmptyStateCard
+            title={
+              query.trim()
+                ? 'Sin coincidencias en este período.'
+                : 'Todavía no hay movimientos en este período.'
+            }
+            description={
+              query.trim()
+                ? 'Prueba con otro nombre o monto, o busca en todos los meses.'
+                : 'Los movimientos que registres aparecerán aquí.'
+            }
+          />
         ) : null}
         {outside > 0 ? (
           <Button
@@ -312,7 +331,7 @@ export function HistorialScreen() {
                 <View key={row.id}>
                   {movement}
                   {expanded ? (
-                    <View layout={{ paddingLeft: spacing.lg }}>
+                    <EnteringView layout={{ paddingLeft: spacing.lg }}>
                       {row.breakdown.map((part) => {
                         const id = part.receivableId
                         return id ? (
@@ -332,7 +351,7 @@ export function HistorialScreen() {
                           />
                         )
                       })}
-                    </View>
+                    </EnteringView>
                   ) : null}
                 </View>
               )

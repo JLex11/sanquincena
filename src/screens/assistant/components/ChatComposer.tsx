@@ -10,7 +10,7 @@ import {
 } from 'nitro-ui-renderer'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
-import { useMenuRowEntrance } from '../../../components/ui'
+import { EnteringView, useMenuRowEntrance } from '../../../components/ui'
 import { useAdaptiveLayout } from '../../../components/ui/Adaptive'
 import { MenuSurface } from '../../../components/ui/MenuSurface'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
@@ -150,6 +150,9 @@ export function ChatComposer({
   const busyHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const busyShownAtRef = useRef<number | null>(null)
   const busyIconRef = useRef<ViewRef | null>(null)
+  const arrowIconRef = useRef<ViewRef | null>(null)
+  const sparkleIconRef = useRef<ViewRef | null>(null)
+  const iconCrossStartedRef = useRef(false)
   // Busy covers the anti-flicker tail too: while the sparkle is still
   // visible after inference ended, send stays disabled and labelled busy.
   const busy = inferring || showBusy
@@ -230,6 +233,34 @@ export function ChatComposer({
       if (busyHideTimerRef.current) clearTimeout(busyHideTimerRef.current)
     }
   }, [])
+
+  // Arrow and sparkle cross over the same brief state-change curve; the
+  // surface itself stays primary from the first inferring frame.
+  useLayoutEffect(() => {
+    const arrow = arrowIconRef.current
+    const sparkle = sparkleIconRef.current
+    if (!arrow || !sparkle) return
+    if (!iconCrossStartedRef.current) {
+      iconCrossStartedRef.current = true
+      arrow.opacity = showBusy ? 0 : 1
+      arrow.setScale(1, 1, 1)
+      sparkle.opacity = showBusy ? 1 : 0
+      sparkle.setScale(showBusy ? 1 : 0.82, showBusy ? 1 : 0.82, 1)
+      return
+    }
+    arrow
+      .animate(motion.stateChange, motion.curve, () => {
+        arrow.opacity = showBusy ? 0 : 1
+        arrow.setScale(showBusy ? 0.82 : 1, showBusy ? 0.82 : 1, 1)
+      })
+      .startAnimation()
+    sparkle
+      .animate(motion.stateChange, motion.curve, () => {
+        sparkle.opacity = showBusy ? 1 : 0
+        sparkle.setScale(showBusy ? 1 : 0.82, showBusy ? 1 : 0.82, 1)
+      })
+      .startAnimation()
+  }, [motion.curve, motion.stateChange, showBusy])
 
   // Slow continuous rotation of the busy sparkle while visible: imperative
   // rAF writes (motion.md §1), one turn every 1.2 s, reset on hide.
@@ -428,27 +459,40 @@ export function ChatComposer({
         </MenuSurface>
       ) : null}
 
-      {attachmentHint !== '' ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-          layout={{ paddingHorizontal: spacing.sm }}
-        >
-          {attachmentHint}
-        </Text>
-      ) : null}
-
-      {showBusy ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          {...typography.bodySm}
-          layout={{ paddingHorizontal: spacing.sm }}
-        >
-          Interpretando…
-        </Text>
-      ) : null}
+      <View
+        layout={{
+          height: typography.bodySm.lineHeight,
+          justifyContent: 'center',
+        }}
+      >
+        {showBusy ? (
+          <EnteringView key="busy">
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+              numberOfLines={1}
+              layout={{ paddingHorizontal: spacing.sm }}
+            >
+              Interpretando…
+            </Text>
+          </EnteringView>
+        ) : attachmentHint !== '' ? (
+          <EnteringView key={attachmentHint}>
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              fontWeight={typography.bodySm.fontWeight}
+              lineHeight={typography.bodySm.lineHeight}
+              numberOfLines={1}
+              layout={{ paddingHorizontal: spacing.sm }}
+            >
+              {attachmentHint}
+            </Text>
+          </EnteringView>
+        ) : null}
+      </View>
       <View
         layout={{
           flexDirection: 'row',
@@ -513,32 +557,59 @@ export function ChatComposer({
             justifyContent: 'center',
           }}
           style={{
-            background: showBusy || !sendDisabled ? colors.primary : undefined,
+            background: busy || !sendDisabled ? colors.primary : undefined,
             cornerRadius: radii.full,
           }}
         >
-          {showBusy ? (
+          <View layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
             <View
-              ref={busyIconRef}
-              layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}
+              ref={arrowIconRef}
+              isUserInteractionEnabled={false}
+              layout={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: 20,
+                height: 20,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
             >
               <Icon
-                name="sparkle"
+                name="arrowUp"
                 resizeMode="contain"
                 layout={{ width: 20, height: 20 }}
-                style={{ tintColor: colors.onPrimary }}
+                style={{
+                  tintColor: busy || !sendDisabled ? colors.onPrimary : colors.onSurfaceVariant,
+                }}
               />
             </View>
-          ) : (
-            <Icon
-              name="arrowUp"
-              resizeMode="contain"
-              layout={{ width: 20, height: 20 }}
-              style={{
-                tintColor: sendDisabled ? colors.onSurfaceVariant : colors.onPrimary,
+            <View
+              ref={sparkleIconRef}
+              isUserInteractionEnabled={false}
+              layout={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: 20,
+                height: 20,
+                alignItems: 'center',
+                justifyContent: 'center',
               }}
-            />
-          )}
+            >
+              <View
+                ref={busyIconRef}
+                layout={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Icon
+                  name="sparkle"
+                  resizeMode="contain"
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              </View>
+            </View>
+          </View>
         </View>
       </View>
     </View>

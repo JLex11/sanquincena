@@ -7,6 +7,7 @@ import { findLastRecordedAmount } from '../../domain/movementMemory'
 import { type MovementTemplate, movementTemplateDefaults } from '../../domain/movementTemplates'
 import { nextRuleOccurrence } from '../../domain/ruleSchedule'
 import type { MovementFrequency, MovementRule } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
@@ -221,6 +222,7 @@ export function MovementTemplateForm({
       nextErrors.day = 'Elige un día entre 1 y 31.'
     }
     if (Object.keys(nextErrors).length > 0) {
+      hapticNotification('warning')
       setErrors(nextErrors)
       if (nextErrors.title) titleInput.current?.focus()
       else if (nextErrors.amount) amountInput.current?.focus()

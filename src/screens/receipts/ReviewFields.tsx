@@ -1,9 +1,16 @@
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
-import { Button, isValidISODateInput, SegmentedControl, TextField } from '../../components/ui'
+import {
+  Button,
+  InlineNotice,
+  isValidISODateInput,
+  SegmentedControl,
+  TextField,
+} from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import type { MovementKind } from '../../domain/types'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { BackToMovement, MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { DetectedAmounts } from './DetectedAmounts'
@@ -66,12 +73,19 @@ export function ReviewCalendar({ review, today }: { review: Review; today: strin
   const { spacing } = useTheme()
   return (
     <View layout={{ gap: spacing.md }}>
-      <BackToMovement label="Volver a la revisión" onPress={() => review.setShowCalendar(false)} />
+      <BackToMovement
+        label="Volver a la revisión"
+        onPress={() => {
+          hapticSelection()
+          review.setShowCalendar(false)
+        }}
+      />
       <MovementCalendar
         value={isValidISODateInput(review.values.date) ? review.values.date : today}
         today={today}
         onMonthChange={() => {}}
         onSelect={(date) => {
+          hapticSelection()
           review.edit({ date })
           review.setShowCalendar(false)
         }}
@@ -143,11 +157,7 @@ export function ReviewFields({
         onChangeValue={setAmount}
         error={errors.amount}
       />
-      {!amountEdited && amountHint ? (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {amountHint}
-        </Text>
-      ) : null}
+      {!amountEdited && amountHint ? <InlineNotice message={amountHint} /> : null}
       {ocrText ? (
         <DetectedAmounts
           text={ocrText}
@@ -164,7 +174,10 @@ export function ReviewFields({
               variant={amountEdited && amount === values.amount ? 'primary' : 'tonal'}
               title={formatCOP(amount)}
               accessibilityLabel={`${formatCOP(amount)}${amountEdited && amount === values.amount ? ', seleccionado' : ''}`}
-              onPress={() => setAmount(amount)}
+              onPress={() => {
+                hapticSelection()
+                setAmount(amount)
+              }}
             />
           ))}
         </View>
@@ -180,6 +193,7 @@ export function ReviewFields({
             open={false}
             onToggle={() => {}}
             onCalendar={() => {
+              hapticSelection()
               titleInputRef.current?.blur()
               review.amountInputRef.current?.blur()
               review.setShowCalendar(true)

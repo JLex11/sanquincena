@@ -1,6 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { Badge, Button, Card, EmptyStateCard, SheetFormLayout } from '../../components/ui'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
@@ -39,6 +40,7 @@ const CONCEPT_COPY: Record<string, { title: string; formula: string; legal: stri
 }
 
 function Row({ label, value }: { label: string; value: string }) {
+  const { adaptive } = useAdaptiveLayout()
   const { colors, spacing, typography } = useTheme()
   return (
     <View
@@ -47,6 +49,7 @@ function Row({ label, value }: { label: string; value: string }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: spacing.md,
+        paddingVertical: spacing.xs,
       }}
     >
       <Text
@@ -54,7 +57,8 @@ function Row({ label, value }: { label: string; value: string }) {
         fontSize={typography.bodySm.fontSize}
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
+        numberOfLines={adaptive ? undefined : 1}
+        layout={adaptive ? { flexShrink: 1 } : undefined}
       >
         {label}
       </Text>

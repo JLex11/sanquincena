@@ -5,6 +5,7 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP } from '../../domain/format'
 import { type AmountCandidate, amountCandidates } from '../../domain/receipt/candidates'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 
 export interface DetectedAmountsProps {
@@ -30,13 +31,15 @@ function AmountChip({ candidate, selected, onSelect }: AmountChipProps) {
   const textColor = selected ? colors.onPrimaryContainer : colors.onSurface
   const detailColor = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant
 
+  const select = () => {
+    hapticSelection()
+    onSelect(candidate.value)
+  }
   const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: () => onSelect(candidate.value),
+    onPress: select,
     pressedScale: 0.95,
   })
-  useAccessibility(viewRef, accessibilityLabel, 'button', true, selected, () => {
-    onSelect(candidate.value)
-  })
+  useAccessibility(viewRef, accessibilityLabel, 'button', true, selected, select)
 
   return (
     <View

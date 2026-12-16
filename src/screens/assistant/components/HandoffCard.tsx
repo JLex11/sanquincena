@@ -5,6 +5,7 @@ import type { ChatHandoff } from '../../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { OPERATING_POCKET_ID } from '../../../domain/pockets'
 import type { Pocket, PocketId } from '../../../domain/types'
+import { hapticSelection } from '../../../native/haptics'
 import { useTheme } from '../../../theme/tokens'
 
 type Destination = Pick<Pocket, 'id' | 'name' | 'balance'>
@@ -46,7 +47,10 @@ function TransferDestinations({
               key={pocket.id}
               variant={selected ? 'low' : 'surface'}
               padding={spacing.sm}
-              onPress={() => onSelect(pocket.id)}
+              onPress={() => {
+                if (!selected) hapticSelection()
+                onSelect(pocket.id)
+              }}
               accessibilityLabel={`Destino: ${pocket.name}. Saldo ${balance}.${selected ? ' Seleccionado.' : ''}`}
               layout={{ minWidth: 132, flexGrow: 1, justifyContent: 'center', gap: spacing.xxs }}
               style={{

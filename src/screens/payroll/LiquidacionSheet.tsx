@@ -68,6 +68,7 @@ export function LiquidacionSheet() {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const [includePending, setIncludePending] = useState(false)
   const [pendingDays, setPendingDays] = useState(0)
+  const [pendingTouched, setPendingTouched] = useState(false)
   const closeCalendar = useCallback(() => setCalendarOpen(false), [])
   const back = calendarOpen ? closeCalendar : undefined
   const close = useSheetBack(navigation, back, back)
@@ -167,7 +168,10 @@ export function LiquidacionSheet() {
               <ToggleSwitch
                 label="Incluir salario pendiente"
                 value={includePending}
-                onValueChange={setIncludePending}
+                onValueChange={(value) => {
+                  setIncludePending(value)
+                  setPendingTouched(false)
+                }}
               />
               {includePending ? (
                 <TextField
@@ -175,16 +179,21 @@ export function LiquidacionSheet() {
                   value={pendingDays === 0 ? '' : String(pendingDays)}
                   placeholder="Ej. 5"
                   error={
-                    pendingDays === 0
+                    pendingTouched && pendingDays === 0
                       ? 'Indica cuántos días te deben o desactiva la opción.'
                       : undefined
                   }
                   keyboardType="numeric"
                   onBeforeTextChange={(edit) => edit.proposedText.replace(/[^\d]/g, '').slice(0, 3)}
-                  hint="Se calcula con el salario mensual ÷ 30."
-                  onChangeText={(value) =>
-                    setPendingDays(Math.max(0, Number.parseInt(value, 10) || 0))
+                  hint={
+                    pendingTouched
+                      ? 'Se calcula con el salario mensual ÷ 30.'
+                      : 'Escribe los días pendientes o desactiva la opción. Se calcula con el salario mensual ÷ 30.'
                   }
+                  onChangeText={(value) => {
+                    setPendingTouched(true)
+                    setPendingDays(Math.max(0, Number.parseInt(value, 10) || 0))
+                  }}
                 />
               ) : null}
 

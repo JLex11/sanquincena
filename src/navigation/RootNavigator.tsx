@@ -10,6 +10,7 @@ import { type ComponentType, memo, useLayoutEffect, useRef, useState } from 'rea
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider } from '../components/ui'
 import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
+import { hapticSelection } from '../native/haptics'
 import { HoyScreen } from '../screens/hoy/HoyScreen'
 import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
 import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
@@ -390,7 +391,13 @@ function PlanStack() {
           sharedElementId: `debt-${route.params.debtId}`,
         })}
       />
-      <Plan.Screen name="PorCobrarDeudor" component={PorCobrarDeudorScreen} />
+      <Plan.Screen
+        name="PorCobrarDeudor"
+        component={PorCobrarDeudorScreen}
+        options={({ route }) => ({
+          sharedElementId: `receivable-${encodeURIComponent(route.params.debtorKey)}`,
+        })}
+      />
       <Plan.Screen
         name="SimularAbonoSheet"
         component={SimularAbonoSheet}
@@ -515,15 +522,18 @@ function MainTabs() {
         <>
           <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
           <MainTabBar
-            key={state.index}
             blurSourceRef={backdropRef}
             tabs={state.routes.map((route, index) => {
               const descriptor = descriptors[route.key]
+              const selected = state.index === index
               return {
                 name: route.name,
                 label: descriptor?.options.title ?? route.name,
-                selected: state.index === index,
-                onPress: () => navigation.navigate('MainTabs', tabHomeTarget(route.name)),
+                selected,
+                onPress: () => {
+                  if (!selected) hapticSelection()
+                  navigation.navigate('MainTabs', tabHomeTarget(route.name))
+                },
               }
             })}
           />

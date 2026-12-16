@@ -48,6 +48,12 @@
 - **Un solo escritor por documento a la vez.** El sheet escribe el mismo MMKV
   `sanquincena.inbox` desde otro proceso; `InboxStore.reloadFromStorage()`
   corre antes de ingerir/confirmar/ignorar/deshacer y al reanudar.
+- **Deshacer ignorado es temporal y local al proceso.** La bandeja ofrece ocho
+  segundos para recuperar el último mensaje ignorado. El cuerpo original se
+  conserva solo en memoria durante esa ventana y un breve margen; nunca se
+  persiste en el ítem ignorado. Si el proceso termina o el ítem cambió, no se
+  restaura una copia incompleta. Deshacer un registro fallido muestra el error
+  en el sheet en vez de cerrarlo como si hubiera funcionado.
 
 ## Flujo
 

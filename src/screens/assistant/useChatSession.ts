@@ -101,6 +101,7 @@ export interface ChatSession {
       userText?: string
       answer?: ChatAnswer
       query?: QuerySpec
+      enterFrom?: ChatCardFlight
     },
   ) => void
   respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
@@ -829,6 +830,7 @@ export function useChatSession(options?: {
         userText?: string
         answer?: ChatAnswer
         query?: QuerySpec
+        enterFrom?: ChatCardFlight
       },
     ) => {
       if (candidates.length === 0) return
@@ -854,6 +856,7 @@ export function useChatSession(options?: {
         const kind = confirmationNeeded(item, armedGateKeysRef.current.has(key))
         if (!kind) continue
         if (kind === 'duplicate') armedGateKeysRef.current.add(key)
+        hapticNotification('warning')
         setGateNotice(noticeForGate(kind, item))
         focusInput()
         return
@@ -872,6 +875,8 @@ export function useChatSession(options?: {
       }
 
       let anySucceeded = false
+      let anyError = false
+      let flightAssigned = false
       for (const picked of pickedItems) {
         const effective: ChatCandidate =
           options?.registerOnly && picked.intent === 'create_movement'
@@ -880,6 +885,9 @@ export function useChatSession(options?: {
         const result = execute(effective)
         if (result.ok && result.receipt) {
           anySucceeded = true
+          const enterFrom =
+            !flightAssigned && options?.enterFrom !== undefined ? options.enterFrom : undefined
+          if (enterFrom !== undefined) flightAssigned = true
           nextTurns.push({
             id: nextTurnId(),
             kind: 'receipt',
@@ -891,8 +899,10 @@ export function useChatSession(options?: {
               todayISORef.current,
               activePockets(stateRef.current),
             ),
+            ...(enterFrom !== undefined ? { enterFrom } : {}),
           })
         } else {
+          if (!result.review) anyError = true
           const noteId = nextTurnId()
           retryByTurnRef.current.set(noteId, { candidate: effective, text })
           nextTurns.push({
@@ -934,11 +944,14 @@ export function useChatSession(options?: {
 
       setTurns((prev) => [...prev, ...nextTurns].slice(-MAX_CONVERSATION_TURNS))
       if (anySucceeded) {
+        hapticNotification('success')
         amountPicksRef.current = {}
         setRawInput('')
         setInterpretation(null)
         setLocalPreviewState(null)
         armedGateKeysRef.current.clear()
+      } else if (anyError) {
+        hapticNotification('error')
       }
       focusInput()
     },
@@ -969,6 +982,7 @@ export function useChatSession(options?: {
             userText: text,
             answer: current?.answer,
             query: current?.query,
+            ...(enterFrom !== undefined ? { enterFrom } : {}),
           })
           return
         }
@@ -1140,6 +1154,7 @@ export function useChatSession(options?: {
           ),
           ...(enterFrom !== undefined ? { enterFrom } : {}),
         }))
+        hapticNotification('success')
         setRawInput('')
         setInterpretation(null)
         setLocalPreviewState(null)
@@ -1165,6 +1180,7 @@ export function useChatSession(options?: {
         }),
         executableChosen,
       )
+      hapticNotification('error')
       focusInput()
     },
     [
@@ -1216,6 +1232,7 @@ export function useChatSession(options?: {
             activePockets(stateRef.current),
           ),
         }))
+        hapticNotification('success')
       } else {
         appendPair(
           failed.text,
@@ -1228,6 +1245,7 @@ export function useChatSession(options?: {
           }),
           failed.candidate,
         )
+        hapticNotification('error')
       }
     },
     [appendPair, execute, reviewPayment],
@@ -1312,6 +1330,7 @@ export function useChatSession(options?: {
           title: 'No se pudo registrar',
           body: result.error ?? 'Revisa el pago.',
         })
+        hapticNotification('error')
         return
       }
       pendingRefreshRef.current = { turnId, query: turn.query }
@@ -1356,6 +1375,7 @@ export function useChatSession(options?: {
         `${event.title} · ${formatSpanishDate(event.dateISO, 'short')}`,
         turnId,
       )
+      hapticNotification('success')
     },
     [appendReceipt, appendNote, currentFinancialState, pay, reviewPayment, stamp],
   )
@@ -1376,6 +1396,7 @@ export function useChatSession(options?: {
           title: 'No se pudo registrar',
           body: result.error ?? 'Revisa el pago.',
         })
+        hapticNotification('error')
         return
       }
       const paidReceipt = stamp(receiptAfterPayment(turn.receipt, ruleId, occurrenceKey))
@@ -1394,6 +1415,7 @@ export function useChatSession(options?: {
           }
         }),
       )
+      hapticNotification('success')
     },
     [appendNote, currentFinancialState, pay, reviewPayment, stamp],
   )
@@ -1420,6 +1442,7 @@ export function useChatSession(options?: {
         `${row.debtor} · ${row.title} · ${formatCOP(row.amount)}`,
         turnId,
       )
+      hapticNotification('success')
     },
     [appendReceipt, markReceivableCollected],
   )
@@ -1443,6 +1466,7 @@ export function useChatSession(options?: {
           title: 'No se pudo pagar la cuota',
           body: result.error ?? 'Inténtalo de nuevo.',
         })
+        hapticNotification('error')
         return
       }
 
@@ -1473,6 +1497,7 @@ export function useChatSession(options?: {
         label,
         turnId,
       )
+      hapticNotification('success')
     },
     [appendNote, appendReceipt, payDebtInstallment],
   )
@@ -1486,6 +1511,7 @@ export function useChatSession(options?: {
           title: 'Falta el monto',
           body: 'Indica cuánto quieres transferir.',
         })
+        hapticNotification('error')
         return
       }
 
@@ -1497,6 +1523,7 @@ export function useChatSession(options?: {
           title: 'Falta el destino',
           body: 'Elige el bolsillo que recibirá el dinero.',
         })
+        hapticNotification('error')
         return
       }
       const from: PocketId = prefill.from ?? OPERATING_POCKET_ID
@@ -1507,6 +1534,7 @@ export function useChatSession(options?: {
           title: 'Elige otro destino',
           body: 'Elige un bolsillo distinto al de origen.',
         })
+        hapticNotification('error')
         return
       }
       const result = transferBetweenPockets({ from, to, amount })
@@ -1516,6 +1544,7 @@ export function useChatSession(options?: {
           title: 'No se pudo transferir',
           body: result.error ?? 'Inténtalo de nuevo.',
         })
+        hapticNotification('error')
         return
       }
 
@@ -1532,6 +1561,7 @@ export function useChatSession(options?: {
         },
         `${formatCOP(amount)} · ${direction}`,
       )
+      hapticNotification('success')
     },
     [appendNote, appendReceipt, setInput, transferBetweenPockets],
   )
@@ -1550,6 +1580,7 @@ export function useChatSession(options?: {
           title: 'No se pudo deshacer',
           body: result.error ?? 'Revisa el movimiento.',
         })
+        hapticNotification('error')
         return
       }
       const refreshedTurn = turn.refreshTurnId
@@ -1579,6 +1610,7 @@ export function useChatSession(options?: {
           return item
         }),
       )
+      hapticNotification('success')
     },
     [undoReceipt, appendNote],
   )

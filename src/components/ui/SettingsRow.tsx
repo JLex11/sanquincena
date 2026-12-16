@@ -1,9 +1,11 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 import { IconTile } from './TabSurface'
 import { ToggleSwitch } from './ToggleSwitch'
 import { useAccessibility } from './useAccessibility'
+import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface SettingsRowProps {
@@ -18,6 +20,8 @@ export interface SettingsRowProps {
   isLast?: boolean
   /** Makes the title area tappable. With a switch, only the title area presses. */
   onPress?: () => void
+  /** Marks an inline disclosure as open and animates the chevron. */
+  expanded?: boolean
   switchValue?: boolean
   onSwitchChange?: (next: boolean) => void
   switchAccessibilityLabel?: string
@@ -37,6 +41,7 @@ export function SettingsRow({
   tonal = false,
   isLast = false,
   onPress,
+  expanded,
   switchValue,
   onSwitchChange,
   switchAccessibilityLabel,
@@ -48,16 +53,22 @@ export function SettingsRow({
     enabled: Boolean(onPress),
     pressedScale: 0.985,
   })
+  const chevronRef = useRef<ViewRef | null>(null)
+  const isDisclosure = expanded !== undefined
+  useDisclosureChevron(chevronRef, expanded ?? false)
+  const disclosureState = isDisclosure ? (expanded ? ', expandido' : ', contraído') : ''
   useAccessibility(
     viewRef,
-    onPress ? `${title}${value ? `. ${value}` : ''}${subtitle ? `. ${subtitle}` : ''}` : undefined,
+    onPress
+      ? `${title}${value ? `. ${value}` : ''}${subtitle ? `. ${subtitle}` : ''}${disclosureState}`
+      : undefined,
     'button',
     true,
-    false,
+    expanded ?? false,
     () => onPress?.(),
   )
 
-  const showChevron = Boolean(onPress)
+  const showChevron = Boolean(onPress) || isDisclosure
 
   return (
     <View>
@@ -126,12 +137,23 @@ export function SettingsRow({
             </Text>
           ) : null}
           {showChevron ? (
-            <Icon
-              name="arrow"
-              resizeMode="contain"
-              layout={{ width: 16, height: 16 }}
-              style={{ tintColor: colors.onSurfaceVariant }}
-            />
+            isDisclosure ? (
+              <View ref={chevronRef} layout={{ width: 16, height: 16 }}>
+                <Icon
+                  name="arrow"
+                  resizeMode="contain"
+                  layout={{ width: 16, height: 16 }}
+                  style={{ tintColor: colors.onSurfaceVariant }}
+                />
+              </View>
+            ) : (
+              <Icon
+                name="arrow"
+                resizeMode="contain"
+                layout={{ width: 16, height: 16 }}
+                style={{ tintColor: colors.onSurfaceVariant }}
+              />
+            )
           ) : null}
         </View>
 

@@ -553,6 +553,9 @@ export function TemplatePicker({
   )
 }
 
+const CALENDAR_WEEK_ROWS = 6
+const CALENDAR_DAY_HEIGHT = 44
+
 function CalendarDay({
   date,
   selected,
@@ -592,7 +595,12 @@ function CalendarDay({
       ref={viewRef}
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled={date !== null}
-      layout={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+      layout={{
+        flex: 1,
+        height: CALENDAR_DAY_HEIGHT,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
     >
       {date ? (
         <View
@@ -745,10 +753,20 @@ export function MovementCalendar({
   }
   const monthLabel = formatSpanishDate(`${month}-01`, 'monthYear')
   const selectedEvents = eventsByDate.get(selected) ?? []
+  const selectedHeaderMinHeight =
+    typography.labelSm.lineHeight +
+    typography.titleMd.lineHeight +
+    typography.bodySm.lineHeight * 2 +
+    spacing.xs * 2 +
+    spacing.md * 2
   return (
     <View layout={{ gap: spacing.lg }}>
       <View
-        layout={{ gap: spacing.xs, padding: spacing.md }}
+        layout={{
+          gap: spacing.xs,
+          padding: spacing.md,
+          minHeight: selectedHeaderMinHeight,
+        }}
         style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
       >
         <Text
@@ -780,7 +798,12 @@ export function MovementCalendar({
         ) : null}
       </View>
       <View
-        layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          minHeight: CALENDAR_DAY_HEIGHT,
+        }}
       >
         <Button
           variant="icon"
@@ -838,8 +861,11 @@ export function MovementCalendar({
             </View>
           ))}
         </View>
-        {Array.from({ length: dates.length / 7 }, (_, week) => (
-          <View key={`${month}-${dates[week * 7] ?? 'inicio'}`} layout={{ flexDirection: 'row' }}>
+        {Array.from({ length: CALENDAR_WEEK_ROWS }, (_, week) => (
+          <View
+            key={`${month}-${dates[week * 7] ?? 'inicio'}`}
+            layout={{ flexDirection: 'row', height: CALENDAR_DAY_HEIGHT }}
+          >
             {dates.slice(week * 7, week * 7 + 7).map((date, index) => (
               <CalendarDay
                 key={date ?? `empty-${index}`}

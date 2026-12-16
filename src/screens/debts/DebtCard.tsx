@@ -1,5 +1,6 @@
 import { Image, Text, View } from 'nitro-ui-renderer'
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
+import type { ReactElement, ReactNode } from 'react'
 import azulNocheBackdrop from '../../assets/debt-cards/azul_noche.webp'
 import grafitoBackdrop from '../../assets/debt-cards/grafito.webp'
 import pinoBackdrop from '../../assets/debt-cards/pino.webp'
@@ -69,6 +70,8 @@ export interface DebtCardProps {
   variant?: 'full' | 'neighbor'
   /** Chevron direction of the neighbor strip (outward from its slot). */
   neighborDirection?: 'up' | 'down'
+  /** Wraps only the balance block, e.g. with the shared element of the settled card. */
+  renderBalance?: (balanceBlock: ReactElement) => ReactNode
 }
 
 /**
@@ -90,6 +93,7 @@ export function DebtCard({
   showBackground = true,
   variant = 'full',
   neighborDirection = 'up',
+  renderBalance,
 }: DebtCardProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const onColor = preset.onColor
@@ -237,27 +241,32 @@ export function DebtCard({
         )}
       </View>
 
-      {variant === 'full' ? (
-        <View layout={{ gap: spacing.xxs }}>
-          <Text
-            color={onColor70}
-            fontSize={typography.labelSm.fontSize}
-            lineHeight={typography.labelSm.lineHeight}
-            fontWeight={typography.labelSm.fontWeight}
-          >
-            Saldo actual
-          </Text>
-          <Text
-            color={onColor}
-            font={fonts.tabularBold}
-            fontSize={amountTypography.fontSize}
-            lineHeight={amountTypography.lineHeight}
-            numberOfLines={1}
-          >
-            {formatCOP(balance)}
-          </Text>
-        </View>
-      ) : null}
+      {variant === 'full'
+        ? (() => {
+            const balanceBlock = (
+              <View layout={{ gap: spacing.xxs }}>
+                <Text
+                  color={onColor70}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                >
+                  Saldo actual
+                </Text>
+                <Text
+                  color={onColor}
+                  font={fonts.tabularBold}
+                  fontSize={amountTypography.fontSize}
+                  lineHeight={amountTypography.lineHeight}
+                  numberOfLines={1}
+                >
+                  {formatCOP(balance)}
+                </Text>
+              </View>
+            )
+            return renderBalance ? renderBalance(balanceBlock) : balanceBlock
+          })()
+        : null}
 
       <View layout={{ gap: spacing.sm }}>
         <View layout={{ height: 1, width: '100%' }} style={{ background: onColor25 }} />

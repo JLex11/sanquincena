@@ -4,6 +4,7 @@ import { Button } from '../../components/ui'
 import { IconTile } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { PocketId, PocketTransfer } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 
 export interface PendingTransfersCardProps {
@@ -95,7 +96,10 @@ export function PendingTransfersCard({
                 const result = onConfirm(transfer.id)
                 setConfirmTransferId(null)
                 if (!result.ok) {
+                  hapticNotification('error')
                   setError(result.error ?? 'No se pudo registrar la transferencia.')
+                } else {
+                  hapticNotification('success')
                 }
               }}
             />

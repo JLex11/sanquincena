@@ -23,6 +23,7 @@
 - **El estado pesado espera su turno.** Un cambio que repinta toda la app (tema, datos masivos)
   puede congelar el hilo y comerse una animación. Se aplica al terminar la salida
   (`onClosed`) o después del gesto, no en el mismo commit.
+- **Barras de progreso.** `ProgressBar` interpola cambios posteriores al montaje mediante rAF durante `stateChange`; el primer valor es inmediato y `animated={false}` evita interpolar valores continuos. `RepaymentSplitBar` permanece estática. Validar coste en listas y dispositivos antes de ampliar el patrón.
 
 
 ## 2. Tokens de movimiento

@@ -5,6 +5,8 @@ import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   DangerAction,
+  EnteringView,
+  InlineNotice,
   isValidISODateInput,
   SheetBackButton,
   SheetFormLayout,
@@ -14,6 +16,7 @@ import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
 import { goalFunding } from '../../domain/pockets'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -83,6 +86,7 @@ export function MetaFormSheet() {
 
   const handleSave = () => {
     if (goalId && !existing) {
+      hapticNotification('warning')
       setErrors({ title: 'Esta meta ya no está activa. Vuelve a Metas para revisarla.' })
       return
     }
@@ -94,6 +98,7 @@ export function MetaFormSheet() {
     if (trimmedDate && !isValidISODateInput(trimmedDate)) next.date = 'Elige una fecha válida.'
     setErrors(next)
     if (next.title || next.amount || next.date) {
+      hapticNotification('warning')
       if (next.title) titleRef.current?.focus()
       else if (next.amount) targetRef.current?.focus()
       return
@@ -106,9 +111,11 @@ export function MetaFormSheet() {
         targetDateISO: trimmedDate || undefined,
       })
       if (!result.ok) {
+        hapticNotification('error')
         setErrors({ title: result.error })
         return
       }
+      hapticNotification('success')
       clearDraft()
       navigation.goBack()
       return
@@ -120,9 +127,11 @@ export function MetaFormSheet() {
       ...(trimmedDate.length > 0 ? { targetDateISO: trimmedDate } : {}),
     })
     if (!result.ok) {
+      hapticNotification('error')
       setErrors({ title: result.error })
       return
     }
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }
@@ -131,15 +140,18 @@ export function MetaFormSheet() {
     if (existing === undefined) return
     setLastContribution(0)
     if (!Number.isFinite(contribution) || contribution <= 0) {
+      hapticNotification('warning')
       setContributionError('El aporte debe ser mayor a $0.')
       contributionRef.current?.focus()
       return
     }
     const result = contributeToGoal(existing.goal.id, contribution)
     if (!result.ok) {
+      hapticNotification('error')
       setContributionError(result.error ?? 'No se pudo apartar el dinero.')
       return
     }
+    hapticNotification('success')
     setContributionError(undefined)
     setLastContribution(contribution)
     setContribution(0)
@@ -183,18 +195,20 @@ export function MetaFormSheet() {
       }
     >
       {context === 'calendar' ? (
-        <MovementCalendar
-          value={isValidISODateInput(targetDate) ? targetDate : todayISO}
-          today={todayISO}
-          onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
-          onSelect={(date) => {
-            setTargetDate(date)
-            setErrors((previous) => ({ ...previous, date: undefined }))
-            setContext('form')
-          }}
-        />
+        <EnteringView key="calendar">
+          <MovementCalendar
+            value={isValidISODateInput(targetDate) ? targetDate : todayISO}
+            today={todayISO}
+            onMonthChange={() => setCalendarRevision((revision) => revision + 1)}
+            onSelect={(date) => {
+              setTargetDate(date)
+              setErrors((previous) => ({ ...previous, date: undefined }))
+              setContext('form')
+            }}
+          />
+        </EnteringView>
       ) : (
-        <View layout={{ gap: spacing.lg }}>
+        <EnteringView key="form" layout={{ gap: spacing.lg }}>
           <PlanAmount
             label={
               targetDate
@@ -294,7 +308,7 @@ export function MetaFormSheet() {
                 <PlanLine icon="target" title="Falta" value={formatCOP(remaining)} />
               </View>
               {adding || contribution > 0 ? (
-                <>
+                <EnteringView key="contribute-form" layout={{ gap: spacing.lg }}>
                   <MoneyInput
                     ref={contributionRef}
                     error={contributionError}
@@ -308,23 +322,25 @@ export function MetaFormSheet() {
                     hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar."
                   />
                   <Button title="Confirmar aporte" variant="tonal" onPress={handleContribute} />
-                </>
+                </EnteringView>
               ) : (
-                <Button
-                  title="+  Apartar en la meta"
-                  variant="tonal"
-                  onPress={() => {
-                    setLastContribution(0)
-                    setContribution(targetDate ? Math.ceil(amount) : 0)
-                    setAdding(true)
-                  }}
-                />
+                <EnteringView key="contribute-button">
+                  <Button
+                    title="+  Apartar en la meta"
+                    variant="tonal"
+                    onPress={() => {
+                      setLastContribution(0)
+                      setContribution(targetDate ? Math.ceil(amount) : 0)
+                      setAdding(true)
+                    }}
+                  />
+                </EnteringView>
               )}
               {lastContribution > 0 ? (
-                <Text
-                  {...typography.bodySm}
-                  color={colors.primary}
-                >{`Apartaste ${formatCOP(lastContribution)} en la meta.`}</Text>
+                <InlineNotice
+                  tone="success"
+                  message={`Apartaste ${formatCOP(lastContribution)} en la meta.`}
+                />
               ) : null}
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
               <DangerAction
@@ -337,7 +353,7 @@ export function MetaFormSheet() {
               />
             </>
           ) : null}
-        </View>
+        </EnteringView>
       )}
     </SheetFormLayout>
   )

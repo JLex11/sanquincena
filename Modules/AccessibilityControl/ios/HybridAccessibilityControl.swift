@@ -25,6 +25,13 @@ final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
     return scale
   }
 
+  func announce(view: any HybridViewSpec, message: String) throws {
+    guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    DispatchQueue.main.async {
+      UIAccessibility.post(notification: .announcement, argument: message)
+    }
+  }
+
   func clear(view: any HybridViewSpec) throws {
     let nativeView = view.view
     if nativeView is UITextField || nativeView is UITextView {

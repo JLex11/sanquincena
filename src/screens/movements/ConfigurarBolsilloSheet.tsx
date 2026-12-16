@@ -186,10 +186,12 @@ export function ConfigurarBolsilloSheet({
   const save = () => {
     if (saving.current) return
     if (isEdit && !pocket) {
+      hapticNotification('warning')
       setSaveError('El bolsillo ya no está disponible.')
       return
     }
     if (nameError) {
+      hapticNotification('warning')
       setNameTouched(true)
       nameInput.current?.focus()
       return
@@ -197,12 +199,14 @@ export function ConfigurarBolsilloSheet({
     if (normalizedAccountRef !== '') {
       const validationError = validatePocketAccountRef(normalizedAccountRef)
       if (validationError !== null) {
+        hapticNotification('warning')
         setAccountRefError(validationError)
         accountInput.current?.focus()
         return
       }
     }
     if (parsedRate === null) {
+      hapticNotification('warning')
       setRateError('Ingresa una tasa entre 0 y 1.000 %.')
       rateInput.current?.focus()
       return
@@ -223,6 +227,7 @@ export function ConfigurarBolsilloSheet({
               accountRef: normalizedAccountRef,
             })
       if (!result.ok) {
+        hapticNotification('error')
         setSaveError(result.error)
         saving.current = false
         return
@@ -235,9 +240,11 @@ export function ConfigurarBolsilloSheet({
       ) {
         void deletePocketQrFile(pocket.qrFileName)
       }
+      hapticNotification('success')
       clearDraft()
       navigation.goBack()
     } catch {
+      hapticNotification('error')
       saving.current = false
       setSaveError('No se pudo guardar el bolsillo. Inténtalo de nuevo.')
     }

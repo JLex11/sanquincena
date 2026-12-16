@@ -317,13 +317,21 @@
 | `value` | `number` 0..1 — **requerida**; fuera de rango se recorta, no finito → 0 |
 | `height` | `number` (default 6) |
 | `tone` | `primary` · `warning` · `error` (default `primary`) |
+| `animated` | `boolean` (default `true`); usar `false` para cambios continuos |
 | `layout` | paso directo |
 
 **Reglas**
 
 - Track `outlineVariant`, relleno `primary`/`warning`/`error` según `tone`, radio `full`, `overflow` oculto.
+- El primer valor se pinta directamente; cambios posteriores interpolan el ancho durante `motion.stateChange` con rAF, cancelando el frame anterior. No confundir con `RepaymentSplitBar`, estática a propósito.
 - **Sin rol ni valor accesible propios**: el componente no llama `useAccessibility`. El llamante anuncia el porcentaje con texto (p. ej. una fila de label+valor en tabular), no se la atribuyas a la barra.
 - Uso real: 8 JSX (metas, presupuestos, hoy, onboarding).
+
+### Avisos de estado
+
+- `InlineNotice`: mensaje requerido, tono `neutral`/`success`/`error`, acción y `layout` opcionales; el mensaje entra con `EnteringView`. Su propietario controla el tiempo y descarte.
+- `TransientNotice`: aviso con `visible`, mensaje y acción opcional; conserva la superficie durante `surfaceExit` y cancela la salida al reabrir. El propietario controla expiración y conserva el mensaje durante la salida. No anuncia automáticamente cambios al lector de pantalla; `RecordingNotice` los anuncia desde su host.
+- `SettingsRow` acepta `expanded` para identificar una sección desplegable y animar su chevron. La selección de tema en Preferencias difiere el repintado durante una ventana temporizada y aplica cualquier selección pendiente al cerrar o desmontar.
 
 ### AdvancedOptions (sin ficha previa — añadida 2026-12-11)
 

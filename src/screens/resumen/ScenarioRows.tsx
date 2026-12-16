@@ -1,7 +1,7 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type RefObject, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { QuickActionMenu, type SelectOption } from '../../components/ui'
+import { QuickActionMenu, type SelectOption, useDisclosureChevron } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { useTheme } from '../../theme/tokens'
@@ -28,6 +28,8 @@ export function ScenarioRow({
   accessibilityLabel,
 }: RowProps) {
   const { colors, spacing, radii, typography } = useTheme()
+  const chevron = useRef<ViewRef | null>(null)
+  useDisclosureChevron(chevron, expanded ?? false)
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress,
     viewRef: anchor,
@@ -91,12 +93,14 @@ export function ScenarioRow({
           {detail}
         </Text>
       ) : null}
-      <Icon
-        name="arrow"
-        resizeMode="contain"
-        layout={{ width: 16, height: 16 }}
-        style={{ tintColor: colors.onSurfaceVariant, rotate: expanded ? 90 : 0 }}
-      />
+      <View ref={chevron} layout={{ width: 16, height: 16 }}>
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+      </View>
     </View>
   )
 }

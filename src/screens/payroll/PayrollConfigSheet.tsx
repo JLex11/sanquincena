@@ -28,6 +28,7 @@ import {
   transportAllowanceFor,
 } from '../../domain/payroll/parameters'
 import type { PayrollParametersOverride } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -252,12 +253,14 @@ export function PayrollConfigSheet() {
     })
     if (!saved) {
       setError('save')
+      hapticNotification('error')
       return 3
     }
     // The agenda toggles are the user's consent: keep the calendar in sync as
     // soon as the profile is saved, including removing disabled future rules.
     syncPayrollSchedule()
     clearDraft()
+    hapticNotification('success')
     navigation.goBack()
   }
 

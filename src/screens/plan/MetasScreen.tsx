@@ -6,6 +6,7 @@ import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -257,12 +258,14 @@ export function MetasScreen() {
                   />
                 ) : null}
               </View>
-              {(choosing
-                ? choices
-                : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]
-              ).map((item) => (
-                <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
-              ))}
+              <EnteringView key={choosing ? 'choosing' : 'goals'}>
+                {(choosing
+                  ? choices
+                  : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]
+                ).map((item) => (
+                  <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
+                ))}
+              </EnteringView>
               {split ? null : assistant}
               {!choosing && completedCount ? (
                 <PlanLine
@@ -273,13 +276,12 @@ export function MetasScreen() {
                   expanded={completed}
                 />
               ) : null}
-              {!choosing && completed
-                ? done.map((item) => (
+              {!choosing && completed ? (
+                <EnteringView key="completed-goals">
+                  {done.map((item) => (
                     <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
-                  ))
-                : null}
-              {!choosing && completed
-                ? finished.map((goal) => (
+                  ))}
+                  {finished.map((goal) => (
                     <PlanLine
                       key={goal.id}
                       title={goal.title}
@@ -287,8 +289,9 @@ export function MetasScreen() {
                       subtitle="Finalizada"
                       value={formatCOP(goal.targetAmount)}
                     />
-                  ))
-                : null}
+                  ))}
+                </EnteringView>
+              ) : null}
             </ConnectedSurface>
           )
         }

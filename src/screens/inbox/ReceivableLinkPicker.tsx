@@ -1,10 +1,11 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
-import { Button, SelectField } from '../../components/ui'
+import { Button, EnteringView, SelectField } from '../../components/ui'
 import type { CollectionSplit } from '../../domain/collectionSplit'
 import { formatCOP, todayISODate } from '../../domain/format'
 import { groupReceivablesByDebtor } from '../../domain/receivable'
 import type { Receivable } from '../../domain/types'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { CollectionSplitEditor } from '../debts/CollectionSplitEditor'
 
@@ -19,7 +20,7 @@ export function ExistingCollectionChoices({
 }) {
   const { colors, spacing, typography } = useTheme()
   return (
-    <View layout={{ gap: spacing.sm }}>
+    <EnteringView layout={{ gap: spacing.sm }}>
       <Text {...typography.bodyMd} color={colors.onSurface}>
         Este monto ya aparece en tus cobros de ese día. Vincularlo no cambia el saldo.
       </Text>
@@ -27,11 +28,21 @@ export function ExistingCollectionChoices({
         <Button
           key={link.entryIds.join(',')}
           title={`Vincular a ${link.debtor}`}
-          onPress={() => onLink(link.entryIds)}
+          onPress={() => {
+            hapticSelection()
+            onLink(link.entryIds)
+          }}
         />
       ))}
-      <Button title="Es otro ingreso" variant="ghost" onPress={onOther} />
-    </View>
+      <Button
+        title="Es otro ingreso"
+        variant="ghost"
+        onPress={() => {
+          hapticSelection()
+          onOther()
+        }}
+      />
+    </EnteringView>
   )
 }
 
@@ -74,18 +85,24 @@ export function ReceivableLinkPicker({
   }))
   if (needsChoice && suggested) {
     return (
-      <View layout={{ gap: spacing.sm }}>
+      <EnteringView key={suggested.key} layout={{ gap: spacing.sm }}>
         <Button
           fullWidth
           title={`Cobro de ${suggested.debtor}`}
           variant="tonal"
-          onPress={() => onSelect(suggested.key)}
+          onPress={() => {
+            hapticSelection()
+            onSelect(suggested.key)
+          }}
         />
         <Button
           fullWidth
           title="Ingreso aparte"
           variant="secondary"
-          onPress={() => onSelect(undefined)}
+          onPress={() => {
+            hapticSelection()
+            onSelect(undefined)
+          }}
         />
         {groups.length > 1 ? (
           <SelectField
@@ -96,11 +113,13 @@ export function ReceivableLinkPicker({
               ...options.filter((option) => option.value !== suggested.key),
             ]}
             onChange={(key) => {
-              if (key) onSelect(key)
+              if (!key) return
+              hapticSelection()
+              onSelect(key)
             }}
           />
         ) : null}
-      </View>
+      </EnteringView>
     )
   }
   return (
@@ -109,16 +128,21 @@ export function ReceivableLinkPicker({
         label="Registrar como"
         value={selected?.key ?? ''}
         options={[{ label: 'Ingreso aparte', value: '', detail: 'Sin vincular' }, ...options]}
-        onChange={(key) => onSelect(key || undefined)}
+        onChange={(key) => {
+          hapticSelection()
+          onSelect(key || undefined)
+        }}
       />
       {selected ? (
-        <CollectionSplitEditor
-          key={selected.key}
-          receivables={selected.pendingReceivables}
-          amount={amount}
-          value={split}
-          onChange={onSplit}
-        />
+        <EnteringView key={selected.key}>
+          <CollectionSplitEditor
+            key={selected.key}
+            receivables={selected.pendingReceivables}
+            amount={amount}
+            value={split}
+            onChange={onSplit}
+          />
+        </EnteringView>
       ) : null}
     </View>
   )

@@ -4,6 +4,7 @@ import { Icon } from '../../../assets/icons'
 import { Button } from '../../../components/ui'
 import type { ChatCandidate } from '../../../domain/chat/types'
 import { formatCOP } from '../../../domain/format'
+import { hapticNotification } from '../../../native/haptics'
 import { useTheme } from '../../../theme/tokens'
 import { missingSlotCopy } from '../chatSessionCopy'
 import { ChatMovementCard } from './ChatMovementCard'
@@ -119,12 +120,14 @@ export function SuggestionCard({
     // even a second tap only arms the hint, it never commits.
     if (needsAmountPick) {
       setAmountArmed(true)
+      hapticNotification('warning')
       return
     }
     // Possible duplicates take a second explicit tap, like BankMessageCard:
     // the first tap only arms «Registrar de todos modos».
     if (duplicate && duplicateAction !== action) {
       setDuplicateAction(action)
+      hapticNotification('warning')
       return
     }
     if (action === 'registerOnly') onCommitOnly?.(explicitCandidate)

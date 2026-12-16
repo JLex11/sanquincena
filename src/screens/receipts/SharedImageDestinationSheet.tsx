@@ -2,9 +2,10 @@ import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Image, Text, View } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, SheetFormLayout } from '../../components/ui'
+import { Button, EnteringView, InlineNotice, SheetFormLayout } from '../../components/ui'
 import type { VehicleDocumentKind } from '../../domain/types'
 import { VEHICLE_DOCUMENT_KINDS, VEHICLE_DOCUMENT_META } from '../../domain/vehicleDocuments'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -65,11 +66,16 @@ export function SharedImageDestinationSheet() {
     goToReceipt()
   }
 
+  const fail = (message: string) => {
+    hapticNotification('error')
+    setError(message)
+  }
+
   const saveAsDocument = async (kind: VehicleDocumentKind) => {
     if (busyRef.current || vehicle === undefined || item === undefined) return
     const pageFileName = item.pageFileNames[0]
     if (pageFileName === undefined) {
-      setError('Esta imagen no está disponible.')
+      fail('Esta imagen no está disponible.')
       return
     }
     busyRef.current = true
@@ -78,7 +84,7 @@ export function SharedImageDestinationSheet() {
     try {
       const adopted = await adoptVehicleDocumentFromReceiptPage(pageFileName)
       if (adopted === null) {
-        setError('No se pudo guardar la imagen como documento.')
+        fail('No se pudo guardar la imagen como documento.')
         return
       }
       const result = setVehicleDocument(vehicle.id, kind, {
@@ -87,10 +93,11 @@ export function SharedImageDestinationSheet() {
       })
       if (!result.ok) {
         void deleteVehicleDocumentFile(adopted)
-        setError(result.error ?? 'No se pudo guardar el documento.')
+        fail(result.error ?? 'No se pudo guardar el documento.')
         return
       }
       resolvedRef.current = true
+      hapticNotification('success')
       // The adopted copy is filed; drop the held receipt and its files.
       ignore(itemId)
       navigation.goBack()
@@ -105,7 +112,7 @@ export function SharedImageDestinationSheet() {
         })
       }, DEEP_LINK_DELAY_MS)
     } catch {
-      setError('No se pudo guardar la imagen como documento. Inténtalo de nuevo.')
+      fail('No se pudo guardar la imagen como documento. Inténtalo de nuevo.')
     } finally {
       busyRef.current = false
       setBusy(false)
@@ -186,103 +193,100 @@ export function SharedImageDestinationSheet() {
           )}
         </View>
 
-        {step === 'choose' ? (
-          <View layout={{ gap: spacing.sm }}>
-            <Button
-              title="Es un comprobante"
-              variant="secondary"
-              fullWidth
-              leftIcon={
-                <Icon
-                  name="receipt"
-                  resizeMode="contain"
-                  layout={{ width: 18, height: 18 }}
-                  style={iconTint}
-                />
-              }
-              onPress={goToReceipt}
-            />
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-            >
-              Se escanea y queda en tu lista de comprobantes, como siempre.
-            </Text>
-            {vehicle !== undefined ? (
-              <>
-                <Button
-                  title="Documento de la moto"
-                  variant="secondary"
-                  fullWidth
-                  leftIcon={
-                    <Icon
-                      name="moto"
-                      resizeMode="contain"
-                      layout={{ width: 18, height: 18 }}
-                      style={iconTint}
-                    />
-                  }
-                  onPress={() => setStep('document')}
-                />
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  SOAT, revisión técnico-mecánica, tarjeta de propiedad o licencia, sin OCR.
-                </Text>
-              </>
-            ) : (
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                Registra tu moto para guardar documentos aquí.
-              </Text>
-            )}
-          </View>
-        ) : vehicle === undefined ? (
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
-          >
-            Registra tu moto para guardar documentos aquí.
-          </Text>
-        ) : (
-          <View layout={{ gap: spacing.sm }}>
-            {VEHICLE_DOCUMENT_KINDS.map((kind) => (
+        <EnteringView key={step} layout={{ gap: spacing.sm }}>
+          {step === 'choose' ? (
+            <View layout={{ gap: spacing.sm }}>
               <Button
-                key={kind}
-                title={VEHICLE_DOCUMENT_META[kind].label}
+                title="Es un comprobante"
                 variant="secondary"
                 fullWidth
-                disabled={busy}
                 leftIcon={
                   <Icon
-                    name={VEHICLE_DOCUMENT_ICONS[kind]}
+                    name="receipt"
                     resizeMode="contain"
                     layout={{ width: 18, height: 18 }}
                     style={iconTint}
                   />
                 }
-                onPress={() => void saveAsDocument(kind)}
+                onPress={goToReceipt}
               />
-            ))}
-          </View>
-        )}
+              <Text
+                color={colors.onSurfaceVariant}
+                fontSize={typography.bodySm.fontSize}
+                lineHeight={typography.bodySm.lineHeight}
+              >
+                Se escanea y queda en tu lista de comprobantes, como siempre.
+              </Text>
+              {vehicle !== undefined ? (
+                <>
+                  <Button
+                    title="Documento de la moto"
+                    variant="secondary"
+                    fullWidth
+                    leftIcon={
+                      <Icon
+                        name="moto"
+                        resizeMode="contain"
+                        layout={{ width: 18, height: 18 }}
+                        style={iconTint}
+                      />
+                    }
+                    onPress={() => setStep('document')}
+                  />
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    SOAT, revisión técnico-mecánica, tarjeta de propiedad o licencia, sin OCR.
+                  </Text>
+                </>
+              ) : (
+                <Text
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  Registra tu moto para guardar documentos aquí.
+                </Text>
+              )}
+            </View>
+          ) : vehicle === undefined ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodyMd.fontSize}
+              lineHeight={typography.bodyMd.lineHeight}
+            >
+              Registra tu moto para guardar documentos aquí.
+            </Text>
+          ) : (
+            <View layout={{ gap: spacing.sm }}>
+              {VEHICLE_DOCUMENT_KINDS.map((kind) => (
+                <Button
+                  key={kind}
+                  title={VEHICLE_DOCUMENT_META[kind].label}
+                  variant="secondary"
+                  fullWidth
+                  disabled={busy}
+                  leftIcon={
+                    <Icon
+                      name={VEHICLE_DOCUMENT_ICONS[kind]}
+                      resizeMode="contain"
+                      layout={{ width: 18, height: 18 }}
+                      style={iconTint}
+                    />
+                  }
+                  onPress={() => void saveAsDocument(kind)}
+                />
+              ))}
+            </View>
+          )}
+        </EnteringView>
 
         {error !== null ? (
-          <Text
-            color={colors.error}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-          >
-            {error}
-          </Text>
+          <EnteringView key={`error-${error}`}>
+            <InlineNotice message={error} tone="error" />
+          </EnteringView>
         ) : null}
       </View>
     </SheetFormLayout>

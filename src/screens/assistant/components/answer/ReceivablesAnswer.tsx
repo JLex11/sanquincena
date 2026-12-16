@@ -8,6 +8,7 @@ import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
 import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
+import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerCollectReceivableHandler } from './types'
 
 type ReceivablesAnswerData = Extract<ChatAnswer, { kind: 'receivables' }>
@@ -99,11 +100,16 @@ const ReceivableRow = memo(function ReceivableRow({
 export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
+  const amountRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
   const [expanded, setExpanded] = useState(false)
   const canCollapse = answer.rows.length > EVENT_PREVIEW_COUNT
   const visibleRows = visibleReceivableRows(answer.rows, expanded)
   const totalLabel = formatCOP(answer.total)
 
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(amountRef, { value: totalLabel, enabled: pulseEnabled })
   useAccessibility(
     totalRef,
     `Total ${totalLabel}. ${answer.caption}`,
@@ -130,7 +136,9 @@ export function ReceivablesAnswer({ answer, onCollectReceivable }: ReceivablesAn
           </View>
           <MetaChip label={answer.caption} />
         </View>
-        <AnswerAmount label={totalLabel} />
+        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+          <AnswerAmount label={totalLabel} />
+        </View>
       </View>
 
       {visibleRows.length > 0 ? (

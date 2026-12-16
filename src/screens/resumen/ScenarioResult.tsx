@@ -2,7 +2,13 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { memo, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
-import { Button, Card, QuickActionMenu, useDisclosureChevron } from '../../components/ui'
+import {
+  Button,
+  Card,
+  EnteringView,
+  QuickActionMenu,
+  useDisclosureChevron,
+} from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { daysInTwelveMonthHorizon, formatCOP, formatSpanishDate } from '../../domain/format'
@@ -322,6 +328,8 @@ export const ScenarioFootnote = memo(function ScenarioFootnote(props: ScenarioRe
   const { colors, spacing, radii, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
+  const chevron = useRef<ViewRef | null>(null)
+  useDisclosureChevron(chevron, expanded)
   const result = useMemo(() => presentScenario(props), [props])
   const { delay, warning } = result
   const payments = delay?.payments ?? []
@@ -377,34 +385,38 @@ export const ScenarioFootnote = memo(function ScenarioFootnote(props: ScenarioRe
             {reading}
           </Text>
         </View>
-        <Icon
-          name="arrow"
-          resizeMode="contain"
-          layout={{ width: spacing.lg, height: spacing.lg }}
-          style={{ tintColor: tint, rotate: expanded ? 90 : 0 }}
-        />
+        <View ref={chevron} layout={{ width: spacing.lg, height: spacing.lg }}>
+          <Icon
+            name="arrow"
+            resizeMode="contain"
+            layout={{ width: spacing.lg, height: spacing.lg }}
+            style={{ tintColor: tint }}
+          />
+        </View>
       </Card>
       {expanded ? (
-        financing ? (
-          <ChartPanel props={props} result={result} setScrub={setScrub} />
-        ) : (
-          payments.map((p) => (
-            <View
-              key={p.key}
-              layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}
-            >
-              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                {formatSpanishDate(p.dateISO, 'short')}
-              </Text>
-              <Text {...typography.bodyMd} layout={{ flex: 1 }} color={colors.onSurface}>
-                {p.title}
-              </Text>
-              <Text {...typography.labelLg} color={colors.onSurface}>
-                {formatCOP(-p.amount)}
-              </Text>
-            </View>
-          ))
-        )
+        <EnteringView layout={{ gap: spacing.sm }}>
+          {financing ? (
+            <ChartPanel props={props} result={result} setScrub={setScrub} />
+          ) : (
+            payments.map((p) => (
+              <View
+                key={p.key}
+                layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}
+              >
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {formatSpanishDate(p.dateISO, 'short')}
+                </Text>
+                <Text {...typography.bodyMd} layout={{ flex: 1 }} color={colors.onSurface}>
+                  {p.title}
+                </Text>
+                <Text {...typography.labelLg} color={colors.onSurface}>
+                  {formatCOP(-p.amount)}
+                </Text>
+              </View>
+            ))
+          )}
+        </EnteringView>
       ) : null}
     </View>
   )

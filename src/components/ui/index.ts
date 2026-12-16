@@ -53,6 +53,12 @@ export {
   sanitizeDecimalInput,
 } from './formSanitizers'
 export {
+  InlineNotice,
+  type InlineNoticeAction,
+  type InlineNoticeProps,
+  type InlineNoticeTone,
+} from './InlineNotice'
+export {
   AppKeyboardInsetProvider,
   useAppKeyboardInset,
 } from './KeyboardInsetContext'
@@ -87,5 +93,6 @@ export { SheetBackButton, SheetHeader, type SheetHeaderProps } from './SheetHead
 export { SheetStepper, StepPage } from './SheetStepper'
 export { type FieldKeyboardType, TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'
+export { TransientNotice, type TransientNoticeProps } from './TransientNotice'
 export { useDisclosureChevron } from './useDisclosureChevron'
 export { useValuePulse, type ValuePulseOptions } from './useValuePulse'

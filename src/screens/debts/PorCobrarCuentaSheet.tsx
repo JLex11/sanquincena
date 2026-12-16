@@ -2,7 +2,7 @@ import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, ProgressBar, SheetFormLayout } from '../../components/ui'
+import { Button, InlineNotice, ProgressBar, SheetFormLayout } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import { getPocket } from '../../domain/pockets'
 import {
@@ -13,7 +13,7 @@ import {
   receivableProgressFraction,
   receivableRemainingAmount,
 } from '../../domain/receivable'
-import { hapticSelection } from '../../native/haptics'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -142,6 +142,7 @@ export function PorCobrarCuentaSheet() {
     }
     const result = reverseReceivableCollection(receivable.id, entry.id)
     if (!result.ok) {
+      hapticNotification('error')
       setActionError(result.error ?? 'No se pudo revertir el abono.')
       return
     }
@@ -328,11 +329,7 @@ export function PorCobrarCuentaSheet() {
             </View>
           ))
         )}
-        {actionError ? (
-          <Text {...typography.bodySm} color={colors.error}>
-            {actionError}
-          </Text>
-        ) : null}
+        {actionError ? <InlineNotice tone="error" message={actionError} /> : null}
       </View>
     </SheetFormLayout>
   )

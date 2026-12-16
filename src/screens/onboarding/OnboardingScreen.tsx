@@ -26,6 +26,7 @@ import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { formatCOP } from '../../domain/format'
 import { parsePaymentDayInput } from '../../domain/frequency'
+import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { type OnboardingFixedItem, useFinancialActions } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
@@ -169,6 +170,7 @@ export function OnboardingScreen() {
       setError({ field: 'save', message: result.error })
       return
     }
+    hapticNotification('success')
     navigation.replace('MainTabs')
   }
   const title = editor

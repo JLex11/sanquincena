@@ -28,7 +28,7 @@ import {
 } from '../../domain/recordedEdit'
 import type { OccurrenceException, TimelineEvent } from '../../domain/types'
 import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
-import { hapticImpact } from '../../native/haptics'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -199,6 +199,7 @@ function MovementDetail({
       return
     }
     setOperationError(undefined)
+    hapticNotification('warning')
     setConfirmation('pending')
   }, [event, rootNavigation])
 
@@ -383,10 +384,12 @@ function MovementDetail({
           : toggleOccurrencePaid(paidKey, false)
       if (!result.ok) {
         reversing.current = false
+        hapticNotification('error')
         setOperationError(result.error ?? 'No se pudo deshacer el registro.')
         return
       }
-      hapticImpact('medium')
+      if (deleting) hapticNotification('success')
+      else hapticSelection()
       cancel()
       navigation.goBack()
     }
@@ -774,6 +777,7 @@ function MovementDetail({
             variant="destructiveGhost"
             onPress={() => {
               setOperationError(undefined)
+              hapticNotification('warning')
               setConfirmation('delete')
             }}
           />
@@ -815,6 +819,7 @@ function MovementDetail({
           icon="repeat"
           onPress={() => {
             setOperationError(undefined)
+            hapticNotification('warning')
             setConfirmation('partial')
           }}
         />

@@ -3,7 +3,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
   Card,
+  EnteringView,
   FormChapter,
+  InlineNotice,
   SelectField,
   SheetFormLayout,
   TextField,
@@ -27,6 +29,7 @@ import {
   pocketDisplayLabel,
 } from '../../domain/pockets'
 import { receivableRemainingAmount } from '../../domain/receivable'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -35,7 +38,11 @@ import type {
 import { collectionIdsForReceipt } from '../../state/availableCollectionLinks'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
-import { type InboxReceipt, useInboxActions } from '../../state/inboxActions'
+import {
+  type InboxConfirmResult,
+  type InboxReceipt,
+  useInboxActions,
+} from '../../state/inboxActions'
 import {
   findRegisteredDuplicate,
   type MovementRecord,
@@ -252,6 +259,7 @@ export function AnalizarMensajeSheet({
   const analyze = () => {
     const body = text.trim()
     if (body === '') {
+      hapticNotification('warning')
       setError(true)
       setMessage('Pega el mensaje del banco antes de analizarlo.')
       return
@@ -289,14 +297,20 @@ export function AnalizarMensajeSheet({
       !canConfirm ||
       !observation ||
       recordedSourceIdRef.current !== null
-    )
+    ) {
+      hapticNotification('warning')
       return
-    if (!isCardPayment && !review.validate()) return
+    }
+    if (!isCardPayment && !review.validate()) {
+      hapticNotification('warning')
+      return
+    }
     if (
       !Number.isFinite(values.amount) ||
       values.amount <= 0 ||
       (ambiguous && edits.amount === undefined)
     ) {
+      hapticNotification('warning')
       review.setErrors({
         amount:
           values.amount > 0
@@ -308,21 +322,40 @@ export function AnalizarMensajeSheet({
     const draft = confirmedDraft(values, edits)
     if (item) {
       recordedSourceIdRef.current = item.id
-      const outcome = inbox.confirm(item.id, {
-        displayedResult: item.result,
-        bankMatch,
-        reviewedDraft: draft,
-        allowDuplicate,
-        affectsCash: isCardPurchase ? false : affectsCash,
-        pocketId: draft.pocketId,
-        ...(isCardPurchase && matchedCard
-          ? { cardPurchase: { debtId: matchedCard.id, installmentsTotal } }
-          : {}),
-        ...(isCardPayment && matchedCard ? { cardPayment: { debtId: matchedCard.id } } : {}),
-        ...(split ? { receivableCollection: split } : {}),
-        linkedCollectionIds,
-      })
+      let outcome: InboxConfirmResult
+      try {
+        outcome = inbox.confirm(item.id, {
+          displayedResult: item.result,
+          bankMatch,
+          reviewedDraft: draft,
+          allowDuplicate,
+          affectsCash: isCardPurchase ? false : affectsCash,
+          pocketId: draft.pocketId,
+          ...(isCardPurchase && matchedCard
+            ? { cardPurchase: { debtId: matchedCard.id, installmentsTotal } }
+            : {}),
+          ...(isCardPayment && matchedCard ? { cardPayment: { debtId: matchedCard.id } } : {}),
+          ...(split ? { receivableCollection: split } : {}),
+          linkedCollectionIds,
+        })
+      } catch {
+        recordedSourceIdRef.current = null
+        hapticNotification('error')
+        setError(true)
+        setMessage('No se pudo registrar el movimiento.')
+        return
+      }
       if (!outcome.ok) recordedSourceIdRef.current = null
+      if (outcome.ok) {
+        hapticNotification('success')
+      } else if (
+        item.duplicateOf !== undefined ||
+        (outcome.error?.includes('Registrar de todos modos') ?? false)
+      ) {
+        hapticNotification('warning')
+      } else {
+        hapticNotification('error')
+      }
       setError(!outcome.ok)
       setMessage(
         outcome.ok
@@ -334,6 +367,7 @@ export function AnalizarMensajeSheet({
     }
     const reviewed = result && reviewedBankResult(result, draft)
     if (!reviewed || reviewed.status === 'rejected' || !reviewed.observation) {
+      hapticNotification('warning')
       setError(true)
       setMessage('Revisa los datos antes de registrar el movimiento.')
       return
@@ -365,35 +399,47 @@ export function AnalizarMensajeSheet({
       bankMatch?.kind !== 'existing' &&
       (!allowDuplicate || !matchesReviewedDuplicate(duplicateRecord, duplicate))
     ) {
+      hapticNotification('warning')
       setDuplicate(duplicateRecord)
       setMessage('')
       return
     }
 
     recordedSourceIdRef.current = sourceId
-    const outcome = bankMatch
-      ? confirmBank({ match: bankMatch, observation: reviewed.observation, affectsCash })
-      : isCardPurchase && matchedCard !== undefined
-        ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
-        : isCardPayment && matchedCard !== undefined
-          ? confirmCardPayment(matchedCard.id, values.amount, affectsCash)
-          : linkedCollectionIds
-            ? confirmCollectionLink(linkedCollectionIds, values.amount, values.date)
-            : split
-              ? confirmReceivableCollection({
-                  ...split,
-                  amount: values.amount,
-                  pocketId: draft.pocketId,
-                  dateISO: values.date,
-                  affectsCash,
-                })
-              : confirm(draft, { affectsCash })
+    let outcome: InboxConfirmResult
+    try {
+      outcome = bankMatch
+        ? confirmBank({ match: bankMatch, observation: reviewed.observation, affectsCash })
+        : isCardPurchase && matchedCard !== undefined
+          ? confirmCardPurchase(matchedCard.id, draft, installmentsTotal)
+          : isCardPayment && matchedCard !== undefined
+            ? confirmCardPayment(matchedCard.id, values.amount, affectsCash)
+            : linkedCollectionIds
+              ? confirmCollectionLink(linkedCollectionIds, values.amount, values.date)
+              : split
+                ? confirmReceivableCollection({
+                    ...split,
+                    amount: values.amount,
+                    pocketId: draft.pocketId,
+                    dateISO: values.date,
+                    affectsCash,
+                  })
+                : confirm(draft, { affectsCash })
+    } catch {
+      recordedSourceIdRef.current = null
+      hapticNotification('error')
+      setError(true)
+      setMessage('No se pudo registrar el movimiento.')
+      return
+    }
     if (!outcome.ok) {
       recordedSourceIdRef.current = null
+      hapticNotification('error')
       setError(true)
       setMessage(outcome.error ?? 'No se pudo registrar el movimiento.')
       return
     }
+    hapticNotification('success')
     rememberConfirmedTransfer(state, reviewed.observation, outcome.receipt, sourceId)
     recordRegisteredMovement({
       ...details,
@@ -411,6 +457,7 @@ export function AnalizarMensajeSheet({
     if (receipt === null) return
     const reversed = item ? inbox.undo(item.id) : undo(receipt)
     if ((item && reversed !== true) || (typeof reversed === 'object' && !reversed.ok)) {
+      hapticNotification('error')
       setError(true)
       setMessage(
         typeof reversed === 'object' && 'error' in reversed && reversed.error
@@ -419,6 +466,7 @@ export function AnalizarMensajeSheet({
       )
       return
     }
+    hapticSelection()
     if (!item && recordedSourceIdRef.current !== null) {
       removeRegisteredMovement('inbox', recordedSourceIdRef.current)
       forgetTransferSource(recordedSourceIdRef.current)
@@ -481,7 +529,9 @@ export function AnalizarMensajeSheet({
       onClose={() => (showCalendar ? setShowCalendar(false) : navigation.goBack())}
     >
       {showCalendar ? (
-        <ReviewCalendar review={review} today={todayISO} />
+        <EnteringView key="review-calendar">
+          <ReviewCalendar review={review} today={todayISO} />
+        </EnteringView>
       ) : (
         <>
           {itemId ? (
@@ -530,26 +580,19 @@ export function AnalizarMensajeSheet({
               onPress={() => navigation.navigate('RepartoDeudaSheet', splitReceipt.params)}
             />
           ) : message !== '' && (itemId || text.trim() !== '') && !canConfirm ? (
-            <Card variant={error ? 'warning' : 'low'} padding={spacing.md}>
-              <Text
-                color={error ? colors.error : colors.onSurface}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {message}
-              </Text>
-            </Card>
+            <InlineNotice message={message} tone={error ? 'error' : 'neutral'} />
           ) : null}
 
           {receipt ? association : null}
           {receipt ? (
-            <Button
-              title={linkedBank ? 'Desvincular' : 'Deshacer'}
-              variant="secondary"
-              fullWidth
-              onPress={handleUndo}
-            />
+            <EnteringView key="receipt-actions">
+              <Button
+                title={linkedBank ? 'Desvincular' : 'Deshacer'}
+                variant="secondary"
+                fullWidth
+                onPress={handleUndo}
+              />
+            </EnteringView>
           ) : observation ? (
             <View layout={{ gap: spacing.md }}>
               {canConfirm && !expanded && observation.currency === 'COP' ? (
@@ -634,13 +677,16 @@ export function AnalizarMensajeSheet({
               !(result.reason === 'card_payment' && matchedCard && canConfirm) &&
               !(canConfirm && result.reason === 'ambiguous_amount') &&
               !(canConfirm && result.reason === 'future_date') ? (
-                <Text {...typography.bodySm} color={colors.error}>
-                  {observation.currency !== 'COP'
-                    ? reviewCopy('foreign_currency')
-                    : result.reason === 'card_payment'
-                      ? unmatchedCardPaymentCopy()
-                      : reviewCopy(result.reason)}
-                </Text>
+                <InlineNotice
+                  tone="error"
+                  message={
+                    observation.currency !== 'COP'
+                      ? reviewCopy('foreign_currency')
+                      : result.reason === 'card_payment'
+                        ? unmatchedCardPaymentCopy()
+                        : reviewCopy(result.reason)
+                  }
+                />
               ) : null}
               {canConfirm ? (
                 <>
@@ -648,30 +694,37 @@ export function AnalizarMensajeSheet({
                   {!expanded ? (
                     <PlanLine icon="edit" title="Corregir datos" onPress={() => setEditing(true)} />
                   ) : (
-                    <ReviewFields
-                      review={review}
-                      payment={isCardPayment}
-                      amountOptions={options}
-                      amountHint={ambiguous ? reviewCopy('ambiguous_amount') : undefined}
-                      dateHint={
-                        result?.status === 'review' && result.reason === 'future_date'
-                          ? reviewCopy('future_date')
-                          : observation.warnings?.includes('date_from_received')
-                            ? 'Usamos la fecha en que llegó el mensaje.'
-                            : undefined
-                      }
-                    />
+                    <EnteringView key="review-fields">
+                      <ReviewFields
+                        review={review}
+                        payment={isCardPayment}
+                        amountOptions={options}
+                        amountHint={ambiguous ? reviewCopy('ambiguous_amount') : undefined}
+                        dateHint={
+                          result?.status === 'review' && result.reason === 'future_date'
+                            ? reviewCopy('future_date')
+                            : observation.warnings?.includes('date_from_received')
+                              ? 'Usamos la fecha en que llegó el mensaje.'
+                              : undefined
+                        }
+                      />
+                    </EnteringView>
                   )}
                   {pocketChoices.length > 1 ? (
-                    <SelectField
-                      label="Bolsillo"
-                      value={values.pocketId}
-                      options={pocketChoices.map((choice) => ({
-                        value: choice.id,
-                        label: pocketDisplayLabel(choice),
-                      }))}
-                      onChange={(pocketId) => edit({ pocketId })}
-                    />
+                    <EnteringView key="pocket-choices">
+                      <SelectField
+                        label="Bolsillo"
+                        value={values.pocketId}
+                        options={pocketChoices.map((choice) => ({
+                          value: choice.id,
+                          label: pocketDisplayLabel(choice),
+                        }))}
+                        onChange={(pocketId) => {
+                          hapticSelection()
+                          edit({ pocketId })
+                        }}
+                      />
+                    </EnteringView>
                   ) : null}
                   {bank ? (
                     <>
@@ -681,11 +734,7 @@ export function AnalizarMensajeSheet({
                         onCashChange={(affectsCash) => edit({ affectsCash })}
                         onConfirm={(match) => register(false, undefined, match)}
                       />
-                      {message && error ? (
-                        <Text {...typography.bodySm} color={colors.error}>
-                          {message}
-                        </Text>
-                      ) : null}
+                      {message && error ? <InlineNotice message={message} tone="error" /> : null}
                     </>
                   ) : links.length && !item?.duplicateOf && !duplicate ? (
                     <>
@@ -694,17 +743,19 @@ export function AnalizarMensajeSheet({
                         onLink={(ids) => register(false, ids)}
                         onOther={dismissLinks}
                       />
-                      {message && error ? (
-                        <Text {...typography.bodySm} color={colors.error}>
-                          {message}
-                        </Text>
-                      ) : null}
+                      {message && error ? <InlineNotice message={message} tone="error" /> : null}
                     </>
                   ) : needsChoice ? (
-                    <ReceivableLinkPicker {...pickerProps} />
+                    <EnteringView key="receivable-choice">
+                      <ReceivableLinkPicker {...pickerProps} />
+                    </EnteringView>
                   ) : (
                     <>
-                      {canLinkReceivable ? <ReceivableLinkPicker {...pickerProps} /> : null}
+                      {canLinkReceivable ? (
+                        <EnteringView key="receivable-picker">
+                          <ReceivableLinkPicker {...pickerProps} />
+                        </EnteringView>
+                      ) : null}
                       {openDebt ? (
                         <Button title="Pagar deuda" fullWidth variant="tonal" onPress={openDebt} />
                       ) : null}
@@ -719,22 +770,23 @@ export function AnalizarMensajeSheet({
                         {effect}
                       </Text>
                       {message && !item?.duplicateOf ? (
-                        <Text
-                          {...typography.bodySm}
-                          color={error ? colors.error : colors.onSurface}
-                        >
-                          {message}
-                        </Text>
+                        <InlineNotice message={message} tone={error ? 'error' : 'success'} />
                       ) : null}
                       {reviewingCollection ? null : balanceAfter}
                       {item?.duplicateOf || duplicate ? (
-                        <>
-                          <Text {...typography.bodySm} color={colors.error}>
-                            {duplicate
-                              ? duplicateCopy(duplicate)
-                              : (item?.error ??
-                                'Posible duplicado. Regístralo solo si es otro movimiento.')}
-                          </Text>
+                        <EnteringView
+                          key={duplicate ? 'duplicate' : 'item-duplicate'}
+                          layout={{ gap: spacing.sm }}
+                        >
+                          <InlineNotice
+                            tone="error"
+                            message={
+                              duplicate
+                                ? duplicateCopy(duplicate)
+                                : (item?.error ??
+                                  'Posible duplicado. Regístralo solo si es otro movimiento.')
+                            }
+                          />
                           {!invalidSplit &&
                           !invalid.amount &&
                           (!ambiguous || edits.amount !== undefined) ? (
@@ -759,7 +811,7 @@ export function AnalizarMensajeSheet({
                               onPress={() => register(false)}
                             />
                           )}
-                        </>
+                        </EnteringView>
                       ) : reviewingCollection ? null : (
                         submit
                       )}
@@ -771,29 +823,33 @@ export function AnalizarMensajeSheet({
           ) : null}
 
           {result?.status === 'rejected' ? (
-            <Card variant="warning" padding={spacing.md}>
-              <Text
-                color={colors.onWarningContainer}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {rejectCopy(result.reason)}
-              </Text>
-            </Card>
+            <EnteringView key={result.reason}>
+              <Card variant="warning" padding={spacing.md}>
+                <Text
+                  color={colors.onWarningContainer}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {rejectCopy(result.reason)}
+                </Text>
+              </Card>
+            </EnteringView>
           ) : null}
 
           {result?.status === 'review' && observation === undefined ? (
-            <Card variant="warning" padding={spacing.md}>
-              <Text
-                color={colors.onWarningContainer}
-                fontSize={typography.bodySm.fontSize}
-                fontWeight={typography.bodySm.fontWeight}
-                lineHeight={typography.bodySm.lineHeight}
-              >
-                {reviewCopy(result.reason)}
-              </Text>
-            </Card>
+            <EnteringView key={result.reason}>
+              <Card variant="warning" padding={spacing.md}>
+                <Text
+                  color={colors.onWarningContainer}
+                  fontSize={typography.bodySm.fontSize}
+                  fontWeight={typography.bodySm.fontWeight}
+                  lineHeight={typography.bodySm.lineHeight}
+                >
+                  {reviewCopy(result.reason)}
+                </Text>
+              </Card>
+            </EnteringView>
           ) : null}
         </>
       )}

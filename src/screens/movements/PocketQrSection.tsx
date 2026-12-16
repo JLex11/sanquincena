@@ -2,11 +2,12 @@ import { Image, Text, View } from 'nitro-ui-renderer'
 import type { Image as NativeImage } from 'nitro-ui-renderer/hybrids'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, EnteringView } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { isPocketQrFileNameTaken, maskedPocketAccountRef } from '../../domain/pockets'
 import type { Pocket } from '../../domain/types'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
 import {
   copyTextToClipboard,
@@ -88,7 +89,7 @@ function PocketQrExpanded({
   const innerSize = QR_EXPANDED_SIZE - spacing.lg * 2
 
   return (
-    <View layout={{ gap: spacing.sm }}>
+    <EnteringView layout={{ gap: spacing.sm }}>
       {imageState.status === 'ready' ? (
         <View layout={{ alignItems: 'center' }}>
           <View
@@ -150,7 +151,7 @@ function PocketQrExpanded({
         </Text>
       ) : null}
       <Button title="Cerrar" variant="subtle" fullWidth onPress={onClose} />
-    </View>
+    </EnteringView>
   )
 }
 
@@ -197,10 +198,12 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
     setCopyError('')
     const ok = await copyTextToClipboard(accountRef)
     if (!ok) {
+      hapticNotification('warning')
       setCopied(false)
       setCopyError('No se pudo copiar. Inténtalo de nuevo.')
       return
     }
+    hapticSelection()
     setCopied(true)
     if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current)
     copyTimerRef.current = setTimeout(() => {
@@ -222,6 +225,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
       const result = updatePocket(pocket.id, { qrFileName: newFileName })
       if (!result.ok) {
         await deletePocketQrFile(newFileName)
+        hapticNotification('error')
         setQrError(result.error)
         return
       }
@@ -234,10 +238,12 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
       ) {
         await deletePocketQrFile(oldFileName)
       }
+      hapticNotification('success')
       setConfirmRemove(false)
       setExpanded(false)
     } catch {
       if (newFileName !== null && !adopted) await deletePocketQrFile(newFileName)
+      hapticNotification('error')
       setQrError('No se pudo adjuntar el QR. Inténtalo de nuevo.')
     } finally {
       working.current = false
@@ -254,13 +260,16 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
     try {
       const result = updatePocket(pocket.id, { qrFileName: '' })
       if (!result.ok) {
+        hapticNotification('error')
         setQrError(result.error)
         return
       }
       if (!qrStillUsedElsewhere(oldFileName)) await deletePocketQrFile(oldFileName)
+      hapticNotification('success')
       setConfirmRemove(false)
       setExpanded(false)
     } catch {
+      hapticNotification('error')
       setQrError('No se pudo quitar el QR. Inténtalo de nuevo.')
     } finally {
       working.current = false
@@ -382,7 +391,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
 
       {hasQr ? (
         confirmRemove ? (
-          <View layout={{ gap: spacing.sm }}>
+          <EnteringView layout={{ gap: spacing.sm }}>
             <Text
               color={colors.onSurface}
               fontSize={typography.bodyMd.fontSize}
@@ -408,7 +417,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
                 setQrError('')
               }}
             />
-          </View>
+          </EnteringView>
         ) : (
           <View layout={{ gap: spacing.sm }}>
             <Button
@@ -432,6 +441,7 @@ export function PocketQrReceiveSection({ pocket }: { pocket: Pocket }) {
               fullWidth
               disabled={busy}
               onPress={() => {
+                hapticNotification('warning')
                 setQrError('')
                 setConfirmRemove(true)
               }}

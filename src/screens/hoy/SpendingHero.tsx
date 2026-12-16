@@ -8,6 +8,7 @@ import {
   EnteringView,
   FloatingPill,
   useDisclosureChevron,
+  useValuePulse,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
@@ -132,8 +133,12 @@ function Breakdown({
           </EnteringView>
         </AnimatedHeight>
       ) : null}
-      {open ? children : null}
-      {open ? <AssistantLink query="spend" /> : null}
+      {open ? (
+        <EnteringView>
+          {children}
+          <AssistantLink query="spend" />
+        </EnteringView>
+      ) : null}
     </>
   )
 }
@@ -150,12 +155,14 @@ export function SpendingHero({
   onEditPayday: () => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const amountRef = useRef<ViewRef | null>(null)
   const { supportsColumns, contentWidth, adaptive, usableHeight } = useAdaptiveLayout()
   const compact = adaptive && usableHeight < 320
   const width =
     (supportsColumns ? (contentWidth - spacing.pageMargin * 2 - spacing.lg) / 2 : contentWidth) -
     2 * (spacing.lg + spacing.xs)
   const summary = spendingSummary(safe)
+  useValuePulse(amountRef, { value: summary.amount })
   const balanceOnly = summary.payday === null
   const warning = balanceOnly ? safe.totalBalance < 0 : safe.status === 'short'
   const tone = warning ? colors.onWarningContainer : colors.primary
@@ -193,14 +200,16 @@ export function SpendingHero({
           <Icon name="edit" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
         ) : null}
       </View>
-      <Text
-        {...scale}
-        font={fonts.tabularBold}
-        color={warning ? tone : colors.onSurface}
-        textAlign="center"
-      >
-        {amount}
-      </Text>
+      <View ref={amountRef} layout={{ alignItems: 'center' }}>
+        <Text
+          {...scale}
+          font={fonts.tabularBold}
+          color={warning ? tone : colors.onSurface}
+          textAlign="center"
+        >
+          {amount}
+        </Text>
+      </View>
     </>
   )
   return (

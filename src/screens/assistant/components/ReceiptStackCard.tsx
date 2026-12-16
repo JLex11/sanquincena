@@ -411,11 +411,7 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
       <View layout={{ flexDirection: 'column' }}>
         {visible.map((item, index) => (
           <View key={item.id}>
-            {index < COLLAPSED_ROWS ? (
-              renderRow(item)
-            ) : (
-              <EnteringView>{renderRow(item)}</EnteringView>
-            )}
+            <EnteringView>{renderRow(item)}</EnteringView>
             {index < visible.length - 1 ? (
               <View
                 layout={{ height: 1, marginLeft: 52 }}

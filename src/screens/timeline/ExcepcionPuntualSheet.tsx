@@ -17,6 +17,7 @@ import {
 } from '../../components/ui'
 import { formatSpanishDate } from '../../domain/format'
 import type { OccurrenceException } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   ScreenRouteProp,
   StackNavigationProp,
@@ -115,16 +116,19 @@ export function ExcepcionPuntualSheet({
     const trimmedDate = dateText.trim()
 
     if (!skipped && trimmedTitle.length === 0) {
+      hapticNotification('warning')
       setTitleError('Escribe el nombre del movimiento.')
       return
     }
 
     if (!isValidISODateInput(trimmedDate)) {
+      hapticNotification('warning')
       setDateError('Elige una fecha válida.')
       return
     }
 
     if (!skipped && (!Number.isFinite(amount) || amount <= 0)) {
+      hapticNotification('warning')
       setAmountError('Ingresa un monto mayor a $0.')
       return
     }
@@ -137,9 +141,11 @@ export function ExcepcionPuntualSheet({
     if (!skipped && sameTitle && sameAmount && sameDate) {
       const result = removeOccurrenceException(exceptionKey)
       if (!result.ok) {
+        hapticNotification('error')
         setOperationError(result.error)
         return
       }
+      hapticNotification('success')
       clearDraft()
       navigation.goBack()
       return
@@ -157,9 +163,11 @@ export function ExcepcionPuntualSheet({
 
     const result = setOccurrenceException(nextException)
     if (!result.ok) {
+      hapticNotification('error')
       setOperationError(result.error)
       return
     }
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }, [
@@ -181,9 +189,11 @@ export function ExcepcionPuntualSheet({
     if (isPaid) return
     const result = removeOccurrenceException(exceptionKey)
     if (!result.ok) {
+      hapticNotification('error')
       setOperationError(result.error)
       return
     }
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }, [clearDraft, removeOccurrenceException, exceptionKey, isPaid, navigation])

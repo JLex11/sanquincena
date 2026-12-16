@@ -7,7 +7,7 @@ import {
   useSafeAreaInsets,
   View,
 } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
@@ -55,11 +55,6 @@ export function MiMotoScreen() {
   const backButton = <SheetBackButton label="Volver" onPress={() => planNavigation.goBack()} />
   const { colors, spacing, radii, typography } = useTheme()
   const photoState = useVehiclePhotoImageState(summary?.vehicle.photoFileName)
-  useEffect(() => {
-    if (!confirmArchive) return
-    const timer = setTimeout(() => setConfirmArchive(false), 4000)
-    return () => clearTimeout(timer)
-  }, [confirmArchive])
   const contentPadding = {
     paddingTop: getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact'),
     paddingHorizontal: spacing.pageMargin,
@@ -213,32 +208,46 @@ export function MiMotoScreen() {
                 <View layout={{ gap: spacing.lg }}>
                   <VehicleDocumentsCard vehicle={vehicle} documentDues={summary.documentDues} />
                   {confirmArchive ? (
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                    >
-                      Se archivará la ficha y se pausarán sus gastos futuros. El historial de pagos
-                      se conserva.
-                    </Text>
-                  ) : null}
-                  <Button
-                    title={confirmArchive ? 'Toca otra vez para archivar' : 'Archivar moto'}
-                    variant="destructiveGhost"
-                    onPress={() => {
-                      if (!confirmArchive) {
+                    <View layout={{ gap: spacing.sm }}>
+                      <Text {...typography.titleMd} color={colors.error}>
+                        ¿Archivar esta moto?
+                      </Text>
+                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                        Se archivará la ficha y se pausarán sus gastos futuros. El historial de
+                        pagos se conserva.
+                      </Text>
+                      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                        <Button
+                          title="Cancelar"
+                          variant="secondary"
+                          layout={{ flex: 1 }}
+                          onPress={() => setConfirmArchive(false)}
+                        />
+                        <Button
+                          title="Confirmar"
+                          variant="destructive"
+                          layout={{ flex: 1 }}
+                          onPress={() => {
+                            hapticNotification('success')
+                            archiveVehicle(vehicle.id)
+                            for (const fileName of vehicleStoredFileNames(vehicle)) {
+                              void deletePocketQrFile(fileName)
+                            }
+                            setConfirmArchive(false)
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <Button
+                      title="Archivar moto"
+                      variant="destructiveGhost"
+                      onPress={() => {
                         hapticNotification('warning')
                         setConfirmArchive(true)
-                        return
-                      }
-                      hapticNotification('success')
-                      archiveVehicle(vehicle.id)
-                      for (const fileName of vehicleStoredFileNames(vehicle)) {
-                        void deletePocketQrFile(fileName)
-                      }
-                      setConfirmArchive(false)
-                    }}
-                  />
+                      }}
+                    />
+                  )}
                 </View>
               )}
             </View>

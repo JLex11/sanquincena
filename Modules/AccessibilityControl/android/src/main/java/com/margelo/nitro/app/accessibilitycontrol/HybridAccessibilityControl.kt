@@ -1,6 +1,8 @@
 package com.margelo.nitro.app.accessibilitycontrol
 
 import android.content.res.Resources
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
@@ -36,6 +38,13 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
   }
 
   override fun getFontScale(): Double = Resources.getSystem().configuration.fontScale.toDouble()
+
+  override fun announce(view: HybridViewSpec, message: String) {
+    val native = (view as NativeView).nativeState.view
+    Handler(Looper.getMainLooper()).post {
+      if (native.isAttachedToWindow && message.isNotBlank()) native.announceForAccessibility(message)
+    }
+  }
 
   companion object : HybridAccessibilityControlSpec.Companion {
     private fun textIdentifierDelegate(identifier: String): View.AccessibilityDelegate {

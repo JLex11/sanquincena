@@ -17,6 +17,8 @@
 
 Mecanismo único: `useAccessibility(viewRef, label, role, enabled, checked, onActivate)` (`src/components/ui/useAccessibility.ts`) configura el control nativo (`AccessibilityControl`) en layout effect y lo limpia al desmontar. Roles disponibles en la API: `button`, `switch`, `text`. **Si `label` es falsy, no configura nada** (limpia si ya estaba configurado): de ahí varias trampas de abajo.
 
+Los resultados de `RecordingNotice` e `InboxActionSheet` también usan `announceAccessibility`: `AccessibilityControl.announce` publica el mensaje a través de la vista adjunta en Android y de `UIAccessibility` en iOS. Es best-effort ante builds nativas anteriores. No mueve el foco ni reemplaza las etiquetas de controles; falta validarlo con TalkBack y VoiceOver en dispositivo.
+
 ### Tabla real por primitiva (verificada en fuente, 2026-12-11)
 
 | Primitiva | `disabled` | `loading` | Etiqueta / rol / estado real | Altura / hit target |

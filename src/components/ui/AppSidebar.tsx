@@ -95,6 +95,8 @@ import { usePressFeedback } from './usePressFeedback'
 export interface AppSidebarContextValue {
   suggestionRailRef: RefObject<ViewRef | null>
   navigateTo: (target: SidebarDestinationTarget) => void
+  /** Currently focused route reported by FloatingHeader screens. */
+  activeRoute: string | null
   /** Whether the panel is currently open. */
   open: boolean
   openSidebar: (options?: { haptic?: boolean }) => void
@@ -491,6 +493,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const contextValue = useMemo<AppSidebarContextValue>(
     () => ({
       open,
+      activeRoute,
       openSidebar,
       closeSidebar,
       reportFocusedRoute,
@@ -498,11 +501,20 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       navigateTo,
       suggestionRailRef,
     }),
-    [open, openSidebar, closeSidebar, reportFocusedRoute, reportBlurredRoute, navigateTo],
+    [
+      open,
+      activeRoute,
+      openSidebar,
+      closeSidebar,
+      reportFocusedRoute,
+      reportBlurredRoute,
+      navigateTo,
+    ],
   )
   const openTarget = useCallback(
     (target: SidebarDestinationTarget) => {
       if (Date.now() - lastDragEndAtRef.current < 350) return
+      hapticSelection()
       pendingRef.current = () => navigateTo(target)
       setOpen(false)
     },
@@ -1226,7 +1238,10 @@ function SidebarSummaryBridge({
                     ? receipts.openCount
                     : 0
               }
-              onPress={() => sidebar.navigateTo(destination.target)}
+              onPress={() => {
+                hapticSelection()
+                sidebar.navigateTo(destination.target)
+              }}
             />
           ))}
         </View>
@@ -1237,7 +1252,10 @@ function SidebarSummaryBridge({
           permanent
           key={item.id}
           item={item}
-          onPress={() => sidebar.navigateTo(item.target)}
+          onPress={() => {
+            hapticSelection()
+            sidebar.navigateTo(item.target)
+          }}
         />
       ))}
     </AppSidebarContext.Provider>
@@ -1256,7 +1274,10 @@ export function PermanentSidebarProfile() {
     <SidebarRow
       permanent
       destination={SIDEBAR_PROFILE}
-      onPress={() => sidebar.navigateTo(SIDEBAR_PROFILE.target)}
+      onPress={() => {
+        hapticSelection()
+        sidebar.navigateTo(SIDEBAR_PROFILE.target)
+      }}
     />
   )
 }
@@ -1479,16 +1500,16 @@ interface SidebarRowProps {
 function SidebarRow({ destination, count = 0, onPress, permanent = false }: SidebarRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const isProfile = destination.id === SIDEBAR_PROFILE.id
-  // The warm panel stays mounted while closed: rows must not be actionable
-  // in accessibility traversal until the panel is actually open.
-  const sidebarOpen = useAppSidebar()?.open ?? true
+  const sidebar = useAppSidebar()
+  const sidebarOpen = sidebar?.open ?? true
+  const selected = sidebar?.activeRoute != null && sidebar.activeRoute === destination.activeRoute
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress,
     pressedScale: 0.985,
   })
   useAccessibility(
     viewRef,
-    `${destination.label}${count > 0 ? `, ${count} por revisar` : ''}`,
+    `${destination.label}${count > 0 ? `, ${count} por revisar` : ''}${selected ? ', seleccionada' : ''}`,
     'button',
     permanent || sidebarOpen,
     false,
@@ -1512,7 +1533,11 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
         paddingVertical: spacing.sm,
       }}
       style={
-        isProfile ? { background: colors.primaryContainer, cornerRadius: radii.full } : undefined
+        isProfile
+          ? { background: colors.primaryContainer, cornerRadius: radii.full }
+          : selected
+            ? { background: colors.surfaceContainerHigh, cornerRadius: radii.lg }
+            : undefined
       }
     >
       <Icon

@@ -8,6 +8,7 @@ import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT, shareBarWidth, sharePercent } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
+import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerFilterHandler, AnswerHandlers } from './types'
 
 type BreakdownAnswerData = Extract<ChatAnswer, { kind: 'breakdown' }>
@@ -112,6 +113,7 @@ const BreakdownRow = memo(function BreakdownRow({ row, onOpenFilter }: Breakdown
 export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
   const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
   const [expanded, setExpanded] = useState(false)
 
@@ -130,6 +132,9 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
   const visibleRows = visibleBreakdownRows(activeRows, expanded)
   const totalLabel = formatCOP(activeTotal)
 
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(totalRef, { value: totalLabel, enabled: pulseEnabled })
   useAccessibility(totalRef, `Total ${totalLabel}`, 'text', true, false, () => {})
 
   return (

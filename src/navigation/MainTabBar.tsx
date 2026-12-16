@@ -7,9 +7,15 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { Fragment, type RefObject } from 'react'
+import { Fragment, type RefObject, useEffect, useRef } from 'react'
 import { Icon, type IconName } from '../assets/icons'
-import { FloatingPill, QuickAddFab, TAB_BAR_HEIGHT, useAppKeyboardInset } from '../components/ui'
+import {
+  FloatingPill,
+  QuickAddFab,
+  TAB_BAR_HEIGHT,
+  TransientNotice,
+  useAppKeyboardInset,
+} from '../components/ui'
 import { useAdaptiveLayout, useToggleSidebar } from '../components/ui/Adaptive'
 import {
   PermanentSidebarLinks,
@@ -18,51 +24,44 @@ import {
 } from '../components/ui/AppSidebar'
 import { Button } from '../components/ui/Button'
 import { FLOATING_HEADER_TOP_GAP } from '../components/ui/FloatingHeader'
+import { announceAccessibility } from '../components/ui/useAccessibility'
 import { useFinancialFlags } from '../state/financialSelectors'
 import { useTheme } from '../theme/tokens'
 import type { RootTabParamList } from './types'
 
-function RecordingNotice() {
+function RecordingNotice({ keyboardInset }: { keyboardInset: number }) {
   const { recordingNotice } = useFinancialFlags()
-  const { colors, spacing, radii, typography } = useTheme()
+  const { spacing } = useTheme()
   const layout = useAdaptiveLayout()
   const { bottom } = useSafeAreaInsets()
-  if (!recordingNotice) return null
+  const lastNoticeRef = useRef(recordingNotice)
+  const noticeViewRef = useRef<ViewRef | null>(null)
+  if (recordingNotice) lastNoticeRef.current = recordingNotice
+  const notice = recordingNotice ?? lastNoticeRef.current
+  useEffect(() => {
+    if (!recordingNotice) return
+    announceAccessibility(
+      noticeViewRef.current,
+      `${recordingNotice.message}${recordingNotice.undo ? '. Deshacer disponible' : ''}`,
+    )
+  }, [recordingNotice])
   return (
     <View
+      ref={noticeViewRef}
       layout={{
         position: 'absolute',
-        bottom: bottom + (layout.adaptive ? 0 : TAB_BAR_HEIGHT) + spacing.sm,
+        bottom: bottom + Math.max(layout.adaptive ? 0 : TAB_BAR_HEIGHT, keyboardInset) + spacing.sm,
         left: (layout.adaptive ? layout.navigationWidth : 0) + spacing.md,
         right: spacing.md,
         alignItems: 'center',
       }}
     >
-      <View
-        layout={{
-          width: '100%',
-          maxWidth: 440,
-          minHeight: 48,
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingLeft: spacing.md,
-          paddingRight: spacing.sm,
-        }}
-        style={{ background: colors.primaryContainer, cornerRadius: radii.lg }}
-      >
-        <Text {...typography.bodyMd} color={colors.onPrimaryContainer} layout={{ flex: 1 }}>
-          {recordingNotice.message}
-        </Text>
-        {recordingNotice.undo ? (
-          <Button
-            title="Deshacer"
-            variant="ghost"
-            size="sm"
-            layout={{ minHeight: 44 }}
-            onPress={recordingNotice.undo}
-          />
-        ) : null}
-      </View>
+      <TransientNotice
+        visible={Boolean(recordingNotice)}
+        message={notice?.message ?? ''}
+        actionLabel={notice?.undo ? 'Deshacer' : undefined}
+        onAction={notice?.undo}
+      />
     </View>
   )
 }
@@ -215,12 +214,12 @@ export function MainTabBar({
             </View>
           )}
         />
-        <RecordingNotice />
+        <RecordingNotice keyboardInset={keyboardInset} />
       </>
     )
   }
   if (keyboardInset > 0 && tabs.some((tab) => tab.name === 'AsistenteTab' && tab.selected))
-    return null
+    return <RecordingNotice keyboardInset={keyboardInset} />
   return (
     <>
       <View
@@ -277,7 +276,7 @@ export function MainTabBar({
         })}
       </View>
       <QuickAddFab docked blurSourceRef={blurSourceRef} />
-      <RecordingNotice />
+      <RecordingNotice keyboardInset={keyboardInset} />
     </>
   )
 }

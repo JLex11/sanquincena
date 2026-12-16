@@ -57,7 +57,7 @@ import type {
 } from '../../domain/chat/types'
 import { activePockets } from '../../domain/pockets'
 import type { Debt, PocketId } from '../../domain/types'
-import { hapticSelection } from '../../native/haptics'
+import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   AssistantStackParamList,
@@ -87,6 +87,7 @@ import {
   unavailableIntentCopy,
 } from './chatSessionCopy'
 import { AnswerCard } from './components/answer'
+import { AnswerPulseContext } from './components/answer/MetricAnswer'
 import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
 import { ChatComposer } from './components/ChatComposer'
@@ -285,6 +286,27 @@ const TurnRow = memo(function TurnRow({
   )
   const handleRefresh = useCallback(() => onRefresh(turn.id), [onRefresh, turn.id])
   const handleRetryNote = useCallback(() => onRetryNote(turn.id), [onRetryNote, turn.id])
+  const flightTurnIdRef = useRef<string | null>(null)
+  if (turn.kind === 'receipt' && turn.enterFrom !== undefined) {
+    flightTurnIdRef.current = turn.id
+  }
+  const receiptFlewIn =
+    turn.kind === 'receipt' && (turn.enterFrom !== undefined || flightTurnIdRef.current === turn.id)
+  const receiptCard =
+    turn.kind === 'receipt' ? (
+      <ReceiptCard
+        receipt={turn.receipt}
+        label={turn.label}
+        movement={turn.movement}
+        undone={turn.undone}
+        historical={readOnly || turn.historical === true}
+        onUndo={handleUndo}
+        onMarkPaid={handleMarkReceiptPaid}
+        onEdit={onEditReceipt}
+        enterFrom={turn.enterFrom}
+        onEntered={handleReceiptEntered}
+      />
+    ) : null
 
   return (
     <View
@@ -342,25 +364,27 @@ const TurnRow = memo(function TurnRow({
               </Card>
             ) : null}
             <View style={{ opacity: stale && !readOnly ? 0.78 : 1 }}>
-              <AnswerCard
-                answer={turn.answer}
-                debts={debts}
-                todayISO={todayISO}
-                onSuggestion={readOnly ? undefined : handleSuggestion}
-                onOpenFilter={
-                  turn.query.kind === 'goals' ||
-                  turn.query.kind === 'vehicle' ||
-                  turn.query.kind === 'tool'
-                    ? undefined
-                    : onOpenFilter
-                }
-                onMarkPaid={readOnly ? undefined : handleMarkPaid}
-                onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
-                onPayDebt={readOnly ? undefined : handlePayDebt}
-                onOpenInbox={readOnly ? undefined : onOpenInbox}
-                onOpenReceipts={readOnly ? undefined : onOpenReceipts}
-                onOpenReceipt={readOnly ? undefined : onOpenReceipt}
-              />
+              <AnswerPulseContext.Provider value={!readOnly}>
+                <AnswerCard
+                  answer={turn.answer}
+                  debts={debts}
+                  todayISO={todayISO}
+                  onSuggestion={readOnly ? undefined : handleSuggestion}
+                  onOpenFilter={
+                    turn.query.kind === 'goals' ||
+                    turn.query.kind === 'vehicle' ||
+                    turn.query.kind === 'tool'
+                      ? undefined
+                      : onOpenFilter
+                  }
+                  onMarkPaid={readOnly ? undefined : handleMarkPaid}
+                  onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
+                  onPayDebt={readOnly ? undefined : handlePayDebt}
+                  onOpenInbox={readOnly ? undefined : onOpenInbox}
+                  onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+                  onOpenReceipt={readOnly ? undefined : onOpenReceipt}
+                />
+              </AnswerPulseContext.Provider>
               {!readOnly && topic && toolTitle && !stale ? (
                 <Button
                   variant="ghost"
@@ -384,18 +408,11 @@ const TurnRow = memo(function TurnRow({
         </>
       ) : null}
       {turn.kind === 'receipt' ? (
-        <ReceiptCard
-          receipt={turn.receipt}
-          label={turn.label}
-          movement={turn.movement}
-          undone={turn.undone}
-          historical={readOnly || turn.historical === true}
-          onUndo={handleUndo}
-          onMarkPaid={handleMarkReceiptPaid}
-          onEdit={onEditReceipt}
-          enterFrom={turn.enterFrom}
-          onEntered={handleReceiptEntered}
-        />
+        receiptFlewIn ? (
+          receiptCard
+        ) : (
+          <EnteringView>{receiptCard}</EnteringView>
+        )
       ) : null}
       {turn.kind === 'note' ? (
         <NoteCard
@@ -461,6 +478,13 @@ function AssistantSession() {
   >({})
   const heightMode = compact ? 'compact' : 'tall'
   const split = showHistoryPanel(layout.supportsTwoPanes, compact, historyPreference[heightMode])
+  const splitRef = useRef(split)
+  useEffect(() => {
+    if (splitRef.current === split) return
+    splitRef.current = split
+    if (split) hapticImpact('light')
+    else hapticSelection()
+  }, [split])
   const { historyWidth, gutter } = conversationGeometry(layout.contentWidth, layout.adaptive, split)
   const navigation = useNavigation<AssistantNavigation>()
   const link = useRoute<ScreenRouteProp<AssistantStackParamList, 'Asistente'>>().params
@@ -580,16 +604,18 @@ function AssistantSession() {
 
   const previewRef = useRef<ViewRef | null>(null)
 
+  const currentPreviewFlight = useCallback((): ChatCardFlight | undefined => {
+    const frame = previewRef.current?.getFrameInWindow()
+    return frame && frame.width > 0 && frame.height > 0 ? { x: frame.x, y: frame.y } : undefined
+  }, [])
+
   // Capture where the preview sits before the turn is appended: the new receipt
   // starts from that point and animates up to its place in the conversation.
   const commitWithFlight = useCallback(
     (candidate?: ChatCandidate) => {
-      const frame = previewRef.current?.getFrameInWindow()
-      const flight: ChatCardFlight | undefined =
-        frame && frame.width > 0 && frame.height > 0 ? { x: frame.x, y: frame.y } : undefined
-      commit(candidate, flight)
+      commit(candidate, currentPreviewFlight())
     },
-    [commit],
+    [commit, currentPreviewFlight],
   )
 
   const handlePick = useCallback(
@@ -1347,12 +1373,14 @@ function AssistantSession() {
             todayISO={todayISO}
             pockets={pockets}
             viewRef={previewRef}
-            onCommitAll={(effective) =>
+            onCommitAll={(effective) => {
+              const flight = currentPreviewFlight()
               commitBatch([...effective], {
                 answer: interpretation?.answer,
                 query: interpretation?.query,
+                ...(flight !== undefined ? { enterFrom: flight } : {}),
               })
-            }
+            }}
             onCommitOne={(candidate) => commitWithFlight(candidate)}
             onCommitOneOnly={(candidate) => {
               if (candidate.intent === 'create_movement') {
@@ -1362,13 +1390,15 @@ function AssistantSession() {
           />
         </EnteringView>
       ) : showLive && !foreignBlocksSend && needsClarification ? (
-        <ClarifyCard
-          draft={clarifyDraft}
-          pocket={pockets.find((p) => p.id === clarifyDraft?.pocketId)?.name}
-          missing={missing}
-          onOpenForm={openForm}
-          onPickOption={handleClarifyPick}
-        />
+        <EnteringView>
+          <ClarifyCard
+            draft={clarifyDraft}
+            pocket={pockets.find((p) => p.id === clarifyDraft?.pocketId)?.name}
+            missing={missing}
+            onOpenForm={openForm}
+            onPickOption={handleClarifyPick}
+          />
+        </EnteringView>
       ) : showLive && !foreignBlocksSend && topCandidate ? (
         <EnteringView>
           <View layout={{ gap: spacing.xs }}>

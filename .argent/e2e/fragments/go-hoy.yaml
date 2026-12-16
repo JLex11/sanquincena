@@ -4,7 +4,6 @@ requires:
 executionPrerequisite: App abierta en una tab principal, sin sheets abiertos (barra de tabs visible)
 steps:
   - tap: { id: 'com.sanquincena:id/HoyTab' }
-  # Identidad fuerte de Hoy: la sección «Lo que viene», siempre presente sobre
-  # el fold. El texto 'Hoy' a secas también matchea la label de la tab bar en
-  # cualquier pestaña y no probaría que la pantalla de Hoy cargó.
-  - await: { visible: { text: 'Lo que viene' } }
+  # El estado seleccionado distingue la pestaña activa del botón inactivo.
+  # «Lo que viene» dejó de formar parte de la composición actual de Hoy.
+  - await: { visible: { text: 'Hoy, seleccionada' } }

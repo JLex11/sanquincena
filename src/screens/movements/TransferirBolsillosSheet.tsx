@@ -1,9 +1,10 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
+  EnteringView,
   type FieldQuickAction,
   type SelectOption,
   SheetBackButton,
@@ -25,7 +26,7 @@ import {
   pocketName,
 } from '../../domain/pockets'
 import type { Pocket, PocketId } from '../../domain/types'
-import { hapticNotification } from '../../native/haptics'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -162,7 +163,7 @@ function PocketRow({
 export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsillosSheetProps) {
   const state = useFinancialState()
   const { transferBetweenPockets } = useFinancialActions()
-  const { colors, radii, spacing, typography, fonts } = useTheme()
+  const { colors, motion, radii, spacing, typography, fonts } = useTheme()
   const prefill = route.params?.prefill
   const active = activePockets(state)
 
@@ -182,6 +183,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     amount: number
   } | null>(null)
   const saving = useRef(false)
+  const swapIconRef = useRef<ViewRef | null>(null)
+  const firstSwapRenderRef = useRef(true)
+  const [swapRotation, setSwapRotation] = useState(90)
 
   const fromPocket = getPocket(state, from)
   const toPocket = getPocket(state, to)
@@ -221,6 +225,21 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       setError('')
     },
   )
+
+  useLayoutEffect(() => {
+    const view = swapIconRef.current
+    if (!view) return
+    if (firstSwapRenderRef.current) {
+      firstSwapRenderRef.current = false
+      view.setRotation(swapRotation)
+      return
+    }
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.setRotation(swapRotation)
+      })
+      .startAnimation()
+  }, [motion.curve, motion.stateChange, swapRotation])
 
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
     if (sourceBalance <= 0) return []
@@ -273,6 +292,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   const swap = () => {
     if (!hasDestination) return
+    hapticSelection()
+    setSwapRotation((prev) => prev + 180)
     setFrom(to)
     setTo(from)
     if (!uncertain) setError('')
@@ -360,7 +381,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       leftAction={picker ? <SheetBackButton label="Volver" onPress={cancelPicker} /> : undefined}
     >
       {uncertain ? (
-        <>
+        <EnteringView key="uncertain" layout={{ gap: spacing.lg }}>
           <Text
             {...typography.titleMd}
             color={colors.onSurface}
@@ -369,9 +390,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             La transferencia pudo haberse registrado. Revisa tus movimientos y los saldos de ambos
             bolsillos antes de repetirla.
           </Text>
-        </>
+        </EnteringView>
       ) : completed ? (
-        <>
+        <EnteringView key="completed" layout={{ gap: spacing.lg }}>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <View
               layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
@@ -412,9 +433,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           >
             Tus saldos se actualizaron. El total de tu dinero no cambia.
           </Text>
-        </>
+        </EnteringView>
       ) : picker ? (
-        <>
+        <EnteringView key={`picker-${picker}`} layout={{ gap: spacing.lg }}>
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.bodyMd.fontSize}
@@ -429,9 +450,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
             value={picker === 'from' ? from : to}
             onSelect={applyPickedPocket}
           />
-        </>
+        </EnteringView>
       ) : (
-        <>
+        <EnteringView key="form" layout={{ gap: spacing.lg }}>
           <MovementAmount
             label="Entre tus bolsillos"
             amount={formatCOP(amount)}
@@ -458,12 +479,14 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                   disabled={!hasDestination}
                   onPress={swap}
                   leftIcon={
-                    <Icon
-                      name="transfer"
-                      resizeMode="contain"
-                      layout={{ width: 18, height: 18 }}
-                      style={{ rotate: 90, tintColor: colors.primary }}
-                    />
+                    <View ref={swapIconRef} layout={{ width: 18, height: 18 }}>
+                      <Icon
+                        name="transfer"
+                        resizeMode="contain"
+                        layout={{ width: 18, height: 18 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    </View>
                   }
                 />
                 {hasDestination ? (
@@ -540,7 +563,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               </Text>
             </View>
           ) : canTransfer ? (
-            <View>
+            <EnteringView key={`summary-${from}-${to}`}>
               {warning ? (
                 <Text {...typography.bodySm} color={colors.onSurface}>
                   {warning}
@@ -559,7 +582,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 value={formatCOP(nextDestinationBalance)}
                 tabular
               />
-            </View>
+            </EnteringView>
           ) : !hasDestination || sourceBalance <= 0 || exceeds ? (
             <Text
               color={colors.onSurfaceVariant}
@@ -572,7 +595,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 : 'Reduce el monto o cambia el bolsillo de origen.'}
             </Text>
           ) : null}
-        </>
+        </EnteringView>
       )}
     </SheetFormLayout>
   )

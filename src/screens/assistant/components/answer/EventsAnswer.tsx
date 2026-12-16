@@ -19,6 +19,7 @@ import {
   scopeLabel,
 } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
+import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerFilterHandler, AnswerHandlers, AnswerMarkPaidHandler } from './types'
 
 type EventsAnswerData = Extract<ChatAnswer, { kind: 'events' }>
@@ -171,12 +172,17 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
   const { colors, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
+  const amountRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
 
   const totalLabel = answer.total === undefined ? undefined : formatCOP(answer.total)
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
   const visibleEvents = expanded ? answer.events : answer.events.slice(0, EVENT_PREVIEW_COUNT)
 
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(amountRef, { value: totalLabel, enabled: pulseEnabled })
   useAccessibility(
     headerRef,
     [answer.title, totalLabel ? `Total ${totalLabel}` : undefined, scopeLabel(answer.scope)]
@@ -205,7 +211,11 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
           </Text>
           <ScopeBadge scope={answer.scope} />
         </View>
-        {totalLabel ? <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} /> : null}
+        {totalLabel ? (
+          <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+            <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} />
+          </View>
+        ) : null}
       </View>
 
       {visibleEvents.length > 0 ? (

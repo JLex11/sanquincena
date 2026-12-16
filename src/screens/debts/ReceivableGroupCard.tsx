@@ -1,3 +1,4 @@
+import { SharedElement } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { memo } from 'react'
 import { Icon } from '../../assets/icons'
@@ -93,15 +94,17 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
           </View>
         </View>
 
-        <Text
-          color={group.heroKind === 'pending' ? colors.onSurface : colors.onSurfaceVariant}
-          font={fonts.tabularBold}
-          fontSize={typography.headlineMd.fontSize}
-          lineHeight={typography.headlineMd.lineHeight}
-          numberOfLines={1}
-        >
-          {formatCOP(group.heroTotal)}
-        </Text>
+        <SharedElement id={`receivable-${encodeURIComponent(group.key)}`}>
+          <Text
+            color={group.heroKind === 'pending' ? colors.onSurface : colors.onSurfaceVariant}
+            font={fonts.tabularBold}
+            fontSize={typography.headlineMd.fontSize}
+            lineHeight={typography.headlineMd.lineHeight}
+            numberOfLines={1}
+          >
+            {formatCOP(group.heroTotal)}
+          </Text>
+        </SharedElement>
 
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <Icon

@@ -1,7 +1,8 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text } from 'nitro-ui-renderer'
 import { useRef, useState } from 'react'
-import { Button } from '../../components/ui'
+import { Button, EnteringView } from '../../components/ui'
 import { formatCOP } from '../../domain/format'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 
 interface DuplicateConfirmationProps {
@@ -19,6 +20,7 @@ export function DuplicateConfirmation({ amount, effect, onConfirm }: DuplicateCo
   function finish(confirm: boolean) {
     if (!pending.current) return
     pending.current = false
+    if (!confirm) hapticSelection()
     setReviewing(false)
     if (confirm) onConfirm()
   }
@@ -30,6 +32,7 @@ export function DuplicateConfirmation({ amount, effect, onConfirm }: DuplicateCo
         variant="ghost"
         fullWidth
         onPress={() => {
+          hapticNotification('warning')
           pending.current = true
           setReviewing(true)
         }}
@@ -37,7 +40,7 @@ export function DuplicateConfirmation({ amount, effect, onConfirm }: DuplicateCo
     )
   }
   return (
-    <View layout={{ gap: spacing.sm }}>
+    <EnteringView key="duplicate-review" layout={{ gap: spacing.sm }}>
       <Text {...typography.titleMd} color={colors.onSurface}>
         {`¿Es otro movimiento de ${formatCOP(amount)}?`}
       </Text>
@@ -51,6 +54,6 @@ export function DuplicateConfirmation({ amount, effect, onConfirm }: DuplicateCo
         fullWidth
         onPress={() => finish(true)}
       />
-    </View>
+    </EnteringView>
   )
 }

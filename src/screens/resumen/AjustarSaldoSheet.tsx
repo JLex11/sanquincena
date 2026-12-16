@@ -172,6 +172,7 @@ export function AjustarSaldoSheet() {
       if (review?.kind === 'duplicate') {
         const result = removeRecording(review.occurrenceKey)
         if (!result.ok) {
+          hapticNotification('error')
           setError(result.error)
           return
         }
@@ -190,6 +191,7 @@ export function AjustarSaldoSheet() {
                 })
               : toggleOccurrencePaid(selected.key, true, true, todayISO)
         if (!result.ok) {
+          hapticNotification('error')
           setError(result.error ?? 'No se pudo confirmar el movimiento.')
           return
         }
@@ -197,6 +199,7 @@ export function AjustarSaldoSheet() {
         reconcileBalanceToday({ pocketBalances: preview.targets })
       }
     } catch (cause) {
+      hapticNotification('error')
       setError(cause instanceof RangeError ? cause.message : 'No se pudo actualizar el saldo.')
       return
     }

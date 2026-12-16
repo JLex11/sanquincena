@@ -23,6 +23,7 @@ import { hapticImpact } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
+import { useAppSidebar } from './AppSidebar'
 import { Button } from './Button'
 import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
 import { MenuSurface } from './MenuSurface'
@@ -197,8 +198,11 @@ export function QuickAddFab({
   const { colors, isDark, motion, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const sidebar = useAppSidebar()
+  const sidebarOpen = sidebar?.open ?? false
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const needsEnterResetRef = useRef(true)
   const menuRef = useRef<ViewRef | null>(null)
   const scrimRef = useRef<ViewRef | null>(null)
   const iconRef = useRef<ViewRef | null>(null)
@@ -222,6 +226,11 @@ export function QuickAddFab({
     return unsubscribe
   }, [navigation])
 
+  // Opening the sidebar (button or gesture) closes the quick-add menu.
+  useEffect(() => {
+    if (sidebarOpen) setOpen(false)
+  }, [sidebarOpen])
+
   useEffect(() => {
     return () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -236,10 +245,17 @@ export function QuickAddFab({
     }
     const view = menuRef.current
     const scrim = scrimRef.current
+    const freshMount = needsEnterResetRef.current
+    if (freshMount) {
+      needsEnterResetRef.current = false
+      if (view) {
+        view.setScale(0.88, 0.88, 1)
+        view.setTranslation(docked ? 0 : 18, 34, 0)
+        view.opacity = 0
+      }
+      if (scrim) scrim.opacity = 0
+    }
     if (view) {
-      view.setScale(0.88, 0.88, 1)
-      view.setTranslation(docked ? 0 : 18, 34, 0)
-      view.opacity = 0
       view
         .animateSpring(motion.surfaceEnter, 0.82, () => {
           view.setScale(1, 1, 1)
@@ -249,7 +265,6 @@ export function QuickAddFab({
         .startAnimation()
     }
     if (scrim) {
-      scrim.opacity = 0
       scrim
         .animate(motion.surfaceEnter, motion.curve, () => {
           scrim.opacity = 1
@@ -281,6 +296,7 @@ export function QuickAddFab({
     closeTimerRef.current = setTimeout(
       () => {
         closeTimerRef.current = null
+        needsEnterResetRef.current = true
         setMounted(false)
       },
       motion.surfaceExit * 1000 + 30,

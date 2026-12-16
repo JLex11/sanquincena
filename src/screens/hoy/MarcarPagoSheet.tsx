@@ -110,6 +110,7 @@ export function MarcarPagoSheet({
       payment?.paymentPocketId,
     )
     if (!result.ok) {
+      hapticNotification('error')
       setError(result.error)
       return
     }

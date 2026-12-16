@@ -1,7 +1,7 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
-import { Button, ToggleSwitch } from '../../components/ui'
+import { Button, EnteringView, InlineNotice, ToggleSwitch } from '../../components/ui'
 import { type CollectionSplit, isCompleteSplit, suggestSplit } from '../../domain/collectionSplit'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { receivableRemainingAmount } from '../../domain/receivable'
@@ -39,6 +39,12 @@ export function CollectionSplitEditor({
   const single = pending.find((row) => amounts.has(row.id))
   const description =
     allocations.length === 1 && single ? single.title : `${allocations.length} cuentas`
+  const remainingMessage =
+    difference > 0
+      ? `Por repartir · ${formatCOP(difference)}`
+      : difference < 0
+        ? `Excede el pago en ${formatCOP(-difference)}`
+        : 'Revisa los importes asignados'
   function assign(id: string, next: number) {
     setReviewing(true)
     const updated = allocations.filter((row) => row.receivableId !== id)
@@ -49,7 +55,7 @@ export function CollectionSplitEditor({
   return (
     <View layout={{ gap: spacing.sm }}>
       {expanded ? (
-        <>
+        <EnteringView key="split-expanded" layout={{ gap: spacing.sm }}>
           {pending.map((row) => {
             const remaining = receivableRemainingAmount(row)
             const assigned = amounts.get(row.id) ?? 0
@@ -65,34 +71,29 @@ export function CollectionSplitEditor({
             )
           })}
           {!excess && !complete ? (
-            <Text
-              {...typography.bodySm}
-              color={difference < 0 ? colors.error : colors.onSurfaceVariant}
-            >
-              {difference > 0
-                ? `Por repartir · ${formatCOP(difference)}`
-                : difference < 0
-                  ? `Excede el pago en ${formatCOP(-difference)}`
-                  : 'Revisa los importes asignados'}
-            </Text>
+            <InlineNotice message={remainingMessage} tone={difference < 0 ? 'error' : 'neutral'} />
           ) : null}
-        </>
+        </EnteringView>
       ) : (
-        <Text {...typography.bodyMd} color={colors.onSurface}>
-          {description} ·{' '}
-          {applied === total
-            ? 'Quedará al día'
-            : `Quedarán ${formatCOP(total - applied)} por cobrar`}
-        </Text>
+        <EnteringView key="split-summary">
+          <Text {...typography.bodyMd} color={colors.onSurface}>
+            {description} ·{' '}
+            {applied === total
+              ? 'Quedará al día'
+              : `Quedarán ${formatCOP(total - applied)} por cobrar`}
+          </Text>
+        </EnteringView>
       )}
       {excess ? (
-        <ToggleSwitch
-          label={`Registrar ${formatCOP(difference)} como ingreso extra`}
-          value={value?.extraIncome === difference}
-          onValueChange={(accept) =>
-            onChange(accept ? { allocations, extraIncome: difference } : { allocations })
-          }
-        />
+        <EnteringView key="split-excess">
+          <ToggleSwitch
+            label={`Registrar ${formatCOP(difference)} como ingreso extra`}
+            value={value?.extraIncome === difference}
+            onValueChange={(accept) =>
+              onChange(accept ? { allocations, extraIncome: difference } : { allocations })
+            }
+          />
+        </EnteringView>
       ) : null}
       {pending.length > 1 ? (
         !expanded || complete ? (

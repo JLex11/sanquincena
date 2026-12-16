@@ -5,6 +5,7 @@ import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
+  EnteringView,
   type FieldQuickAction,
   isValidISODateInput,
   SegmentedControl,
@@ -16,6 +17,7 @@ import { FormRow } from '../../components/ui/FormRow'
 import { addDaysISO, formatCOP } from '../../domain/format'
 import { OPERATING_POCKET_ID, pocketName } from '../../domain/pockets'
 import { hasSplitCollection, normalizeDebtorKey } from '../../domain/receivable'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -152,22 +154,29 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       nextErrors.amount = 'El monto por cobrar debe ser mayor a $0.'
     if (!isValidISODateInput(date)) nextErrors.expectedDateISO = 'Selecciona una fecha válida.'
     if (Object.keys(nextErrors).length) {
+      hapticNotification('warning')
       setErrors(nextErrors)
       returnToForm()
       if (nextErrors.debtor) debtorRef.current?.focus()
       else if (nextErrors.amount) amountRef.current?.focus()
       return
     }
-    upsertReceivable({
-      ...(existing ? { id: existing.id } : {}),
-      debtor: name,
-      contactPhone: contactPhone.replace(/[\s()-]/g, '') || undefined,
-      title: title.trim() || `Préstamo a ${name}`,
-      amount,
-      expectedDateISO: date,
-      collected: existing?.collected ?? false,
-      ...(!existing ? { affectBalance: deductFromBalance } : {}),
-    })
+    try {
+      upsertReceivable({
+        ...(existing ? { id: existing.id } : {}),
+        debtor: name,
+        contactPhone: contactPhone.replace(/[\s()-]/g, '') || undefined,
+        title: title.trim() || `Préstamo a ${name}`,
+        amount,
+        expectedDateISO: date,
+        collected: existing?.collected ?? false,
+        ...(!existing ? { affectBalance: deductFromBalance } : {}),
+      })
+    } catch {
+      hapticNotification('error')
+      return
+    }
+    hapticNotification('success')
     setErrors({})
     clearDraft()
     navigation.goBack()
@@ -200,18 +209,20 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       }
     >
       {context === 'calendar' ? (
-        <MovementCalendar
-          value={isValidISODateInput(date) ? date : todayISO}
-          today={todayISO}
-          showQuickDays={false}
-          onMonthChange={() => setCalendarRevision((value) => value + 1)}
-          onSelect={(value) => {
-            setSelectedDate(value)
-            returnToForm()
-          }}
-        />
+        <EnteringView key="calendar">
+          <MovementCalendar
+            value={isValidISODateInput(date) ? date : todayISO}
+            today={todayISO}
+            showQuickDays={false}
+            onMonthChange={() => setCalendarRevision((value) => value + 1)}
+            onSelect={(value) => {
+              setSelectedDate(value)
+              returnToForm()
+            }}
+          />
+        </EnteringView>
       ) : context === 'delete' && existing ? (
-        <>
+        <EnteringView key="delete" layout={{ gap: spacing.lg }}>
           {hasPendingDisbursement ? (
             <>
               <Text
@@ -253,18 +264,24 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             fullWidth
             style={{ background: colors.error }}
             onPress={() => {
-              deleteReceivable(existing.id, {
-                reverseDisbursement: hasPendingDisbursement && reverseOnDelete,
-              })
+              try {
+                deleteReceivable(existing.id, {
+                  reverseDisbursement: hasPendingDisbursement && reverseOnDelete,
+                })
+              } catch {
+                hapticNotification('error')
+                return
+              }
+              hapticNotification('success')
               clearDraft()
               if (route.params?.origin === 'account') navigation.pop(2)
               else navigation.goBack()
             }}
           />
           <Button title="Conservar cobro" variant="ghost" fullWidth onPress={returnToForm} />
-        </>
+        </EnteringView>
       ) : (
-        <>
+        <EnteringView key="form" layout={{ gap: spacing.lg }}>
           <FormRow
             first={
               <>
@@ -355,6 +372,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
                 />
               }
               onPress={() => {
+                hapticNotification('warning')
                 setReverseOnDelete(true)
                 setContext('delete')
               }}
@@ -363,6 +381,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             <View layout={{ gap: spacing.xs }}>
               <SegmentedControl
                 fullWidth
+                variant="inset"
                 options={[
                   { value: 'existing', label: 'Ya me debía' },
                   { value: 'today', label: 'Presté hoy' },
@@ -384,7 +403,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
               </Text>
             </View>
           )}
-        </>
+        </EnteringView>
       )}
     </SheetFormLayout>
   )

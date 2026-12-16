@@ -120,7 +120,11 @@ export function MotoCalendarioSheet() {
   const remaining = rows.reduce((sum, { hit, due }) => sum + (due?.remaining ?? hit.amount), 0)
 
   return (
-    <SheetFormLayout title="Calendario de pagos" onClose={() => navigation.goBack()}>
+    <SheetFormLayout
+      fitToContent={false}
+      title="Calendario de pagos"
+      onClose={() => navigation.goBack()}
+    >
       {selected && total > 0 ? (
         <>
           <SelectField
@@ -159,10 +163,10 @@ export function MotoCalendarioSheet() {
               >
                 {formatCOP(selected.total)}
               </Text>
-              {rows.map(({ hit, due }) => (
+              {rows.map(({ hit, due }, index) => (
                 <View key={`${hit.ruleId}:${hit.occurrenceDateISO}`} layout={{ gap: spacing.md }}>
                   <PaymentRow hit={hit} due={due} />
-                  <MotoDivider />
+                  {index < rows.length - 1 ? <MotoDivider /> : null}
                 </View>
               ))}
               <MotoAmount label="Falta por ahorrar" amount={remaining} strong />

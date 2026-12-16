@@ -586,6 +586,7 @@ function ReminderCard({ onOpen }: { onOpen: (reminder: Reminder) => void }) {
       padding={spacing.lg}
       layout={{ gap: spacing.xxs }}
       onPress={() => onOpen(next)}
+      accessibilityLabel={`Próximo recordatorio: ${next.title}. ${next.body}. ${formatSpanishDate(next.dateISO, 'short')}. Abrir`}
     >
       <Text
         color={colors.onSurface}

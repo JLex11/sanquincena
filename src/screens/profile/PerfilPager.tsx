@@ -95,6 +95,7 @@ export function PerfilPager({
   settledBaseRef.current = settledBase
   const pendingBaseRef = useRef(activeIndex)
   const bakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const unlockFrameRef = useRef<number | null>(null)
   const settledRef = useRef(activeIndex)
   const draggingRef = useRef(false)
   const grabIndexRef = useRef(activeIndex)
@@ -120,6 +121,25 @@ export function PerfilPager({
     }
   }, [])
 
+  const cancelUnlockFrame = useCallback(() => {
+    if (unlockFrameRef.current !== null) {
+      cancelAnimationFrame(unlockFrameRef.current)
+      unlockFrameRef.current = null
+    }
+  }, [])
+
+  // Re-enable touches/scroll only after the translation has been reset to 0
+  // over the freshly baked layout (one frame later, so native layout has
+  // applied the new marginLeft).
+  const unlockInteractionAfterBake = useCallback(() => {
+    cancelUnlockFrame()
+    unlockFrameRef.current = requestAnimationFrame(() => {
+      unlockFrameRef.current = null
+      if (draggingRef.current || bakeTimerRef.current !== null) return
+      setRowInteractionEnabled(true)
+    })
+  }, [cancelUnlockFrame, setRowInteractionEnabled])
+
   const animateToTarget = useCallback(
     (index: number) => {
       const pageWidth = widthRef.current
@@ -127,13 +147,24 @@ export function PerfilPager({
       settledRef.current = index
       pendingBaseRef.current = index
       if (pageWidth > 0) offsetRef.current = -index * pageWidth
-      if (pageWidth <= 0 || !row) return
-      // Visual offset is marginLeft (baked settled page) + translation.
-      const targetTranslation = (settledBaseRef.current - index) * pageWidth
+      cancelUnlockFrame()
       if (bakeTimerRef.current) {
         clearTimeout(bakeTimerRef.current)
         bakeTimerRef.current = null
       }
+      if (pageWidth <= 0 || !row) {
+        if (pendingBaseRef.current !== settledBaseRef.current) {
+          setSettledBase(pendingBaseRef.current)
+        }
+        unlockInteractionAfterBake()
+        return
+      }
+      // Keep the row non-interactive from the start of the settle until the
+      // offset is baked into layout and translation is back at 0; otherwise
+      // touches and vertical scroll hit the previously settled page.
+      setRowInteractionEnabled(false)
+      // Visual offset is marginLeft (baked settled page) + translation.
+      const targetTranslation = (settledBaseRef.current - index) * pageWidth
       try {
         animatorRef.current?.stopAnimation(true)
       } catch {
@@ -166,12 +197,19 @@ export function PerfilPager({
               // Already released by the renderer.
             }
             setSettledBase(pendingBaseRef.current)
+          } else {
+            try {
+              row.setTranslation(0, 0, 0)
+            } catch {
+              // Already released by the renderer.
+            }
+            unlockInteractionAfterBake()
           }
         },
         motion.surfaceEnter * 1000 + 80,
       )
     },
-    [motion.surfaceEnter],
+    [motion.surfaceEnter, cancelUnlockFrame, setRowInteractionEnabled, unlockInteractionAfterBake],
   )
   // Once marginLeft is re-baked for the new settledBase, sync the row
   // translation in the same layout pass: the visual offset is marginLeft
@@ -180,12 +218,21 @@ export function PerfilPager({
   // with its exact layout frame on screen — no remount, so its
   // ScrollView keeps its vertical scroll position.
   useLayoutEffect(() => {
+    const translation = offsetRef.current + settledBase * widthRef.current
     try {
-      rowRef.current?.setTranslation(offsetRef.current + settledBase * widthRef.current, 0, 0)
+      rowRef.current?.setTranslation(translation, 0, 0)
     } catch {
       // Already released by the renderer.
     }
-  }, [settledBase])
+    if (
+      translation === 0 &&
+      !draggingRef.current &&
+      bakeTimerRef.current === null &&
+      pendingBaseRef.current === settledBase
+    ) {
+      unlockInteractionAfterBake()
+    }
+  }, [settledBase, unlockInteractionAfterBake])
 
   // Measure after every commit (the SegmentedControl remeasure pattern):
   // View has no layout-change listener, and the measured width snaps the row
@@ -273,6 +320,7 @@ export function PerfilPager({
         }
 
         if (recognizer.state === GestureRecognizerState.Began) {
+          cancelUnlockFrame()
           if (bakeTimerRef.current) {
             clearTimeout(bakeTimerRef.current)
             bakeTimerRef.current = null
@@ -327,26 +375,29 @@ export function PerfilPager({
         }
 
         if (recognizer.state === GestureRecognizerState.Ended) {
+          draggingRef.current = false
+          let target = grabIndexRef.current
           try {
             const velocity = recognizer.velocity(view)
-            const target = resolvePagerTarget({
+            target = resolvePagerTarget({
               offsetX: offsetRef.current,
               velocityX: velocity.x,
               width: pageWidth,
               count,
               originIndex: grabIndexRef.current,
             })
-            draggingRef.current = false
-            setRowInteractionEnabled(true)
+          } catch {
+            // Fall back to the page the drag started on; settle still unlocks.
+          }
+          try {
             if (target !== reportedRef.current) {
               hapticSelection()
               onIndexChangeRef.current(target)
             }
             reportedRef.current = target
-            animateToTarget(target)
           } finally {
-            draggingRef.current = false
-            setRowInteractionEnabled(true)
+            // animateToTarget keeps the row locked until the layout bake lands.
+            animateToTarget(target)
           }
           return
         }
@@ -355,19 +406,17 @@ export function PerfilPager({
           recognizer.state === GestureRecognizerState.Cancelled ||
           recognizer.state === GestureRecognizerState.Failed
         ) {
+          draggingRef.current = false
+          const target = grabIndexRef.current
           try {
-            const target = grabIndexRef.current
-            draggingRef.current = false
-            setRowInteractionEnabled(true)
             if (target !== reportedRef.current) {
               hapticSelection()
               reportedRef.current = target
               onIndexChangeRef.current(target)
             }
-            animateToTarget(target)
           } finally {
-            draggingRef.current = false
-            setRowInteractionEnabled(true)
+            // Cancelled/failed gestures settle back and unlock after the bake.
+            animateToTarget(target)
           }
         }
       }
@@ -375,11 +424,13 @@ export function PerfilPager({
     } catch {
       recreate()
     }
-  }, [animateToTarget, pan, setRowInteractionEnabled])
+  }, [animateToTarget, cancelUnlockFrame, pan, setRowInteractionEnabled])
 
   useEffect(() => {
     return () => {
       if (bakeTimerRef.current) clearTimeout(bakeTimerRef.current)
+      cancelUnlockFrame()
+      draggingRef.current = false
       try {
         animatorRef.current?.stopAnimation(true)
       } catch {
@@ -387,7 +438,7 @@ export function PerfilPager({
       }
       setRowInteractionEnabled(true)
     }
-  }, [setRowInteractionEnabled])
+  }, [cancelUnlockFrame, setRowInteractionEnabled])
 
   useEffect(() => {
     return () => {

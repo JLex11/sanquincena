@@ -30,13 +30,16 @@ import {
   Button,
   Card,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   RecurrenceSuggestionRow,
   SegmentedControl,
   type SegmentedOption,
+  useDisclosureChevron,
   useScrollingHeader,
+  useValuePulse,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { POCKET_ACTION_HEIGHT } from '../../components/ui/sidebarGesture'
@@ -352,6 +355,8 @@ function LiquidityHero({
   const root = useRootContext()
   const panelWidth = pocketPanelWidth(useAdaptiveLayout()) || root.view.getFrame().width
   const amount = formatCOP(totalLiquidity)
+  const amountRef = useRef<ViewRef | null>(null)
+  useValuePulse(amountRef, { value: totalLiquidity, peakScale: 1.025 })
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
   useAccessibility(viewRef, `Saldo actual ${amount}. Ajustar saldo`, 'button', true, false, onPress)
   return (
@@ -371,24 +376,26 @@ function LiquidityHero({
           style={{ tintColor: colors.primary }}
         />
       </View>
-      <Text
-        {...pocketAmountStyle(amount, panelWidth - (spacing.lg + spacing.xs) * 2, [
-          typography.displayXl,
-          typography.displayLg,
-          typography.displayLgMobile,
-          typography.headlineLg,
-          typography.headlineMd,
-          typography.titleLg,
-          typography.titleMd,
-          typography.bodySm,
-        ])}
-        color={totalLiquidity < 0 ? colors.error : colors.onSurface}
-        font={fonts.tabularBold}
-        numberOfLines={1}
-        textAlign="center"
-      >
-        {amount}
-      </Text>
+      <View ref={amountRef} layout={{ alignItems: 'center' }}>
+        <Text
+          {...pocketAmountStyle(amount, panelWidth - (spacing.lg + spacing.xs) * 2, [
+            typography.displayXl,
+            typography.displayLg,
+            typography.displayLgMobile,
+            typography.headlineLg,
+            typography.headlineMd,
+            typography.titleLg,
+            typography.titleMd,
+            typography.bodySm,
+          ])}
+          color={totalLiquidity < 0 ? colors.error : colors.onSurface}
+          font={fonts.tabularBold}
+          numberOfLines={1}
+          textAlign="center"
+        >
+          {amount}
+        </Text>
+      </View>
     </View>
   )
 }
@@ -498,6 +505,10 @@ function MovimientosYBolsillosScreenContent({
   const [captureExpanded, setCaptureExpanded] = useState(false)
   const needsReview = receiptOpenCount > 0 || pendingCount > 0
   const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
+  const suggestionsChevronRef = useRef<ViewRef | null>(null)
+  useDisclosureChevron(suggestionsChevronRef, recurrenceExpanded)
+  const animateNextReplaceRef = useRef(false)
+  const prevRuleIdsRef = useRef<Set<string> | null>(null)
 
   const filteredRules = useMemo(() => {
     if (ruleFilter === 'all') return state.rules
@@ -548,10 +559,16 @@ function MovimientosYBolsillosScreenContent({
   })
   const renderedItems = useRef(listItems)
   useLayoutEffect(() => {
+    const previousRuleIds = prevRuleIdsRef.current
+    prevRuleIdsRef.current = new Set(state.rules.map((rule) => rule.id))
+    const ruleAdded =
+      previousRuleIds !== null && state.rules.some((rule) => !previousRuleIds.has(rule.id))
     if (renderedItems.current === listItems) return
+    const animate = animateNextReplaceRef.current || ruleAdded
+    animateNextReplaceRef.current = false
     renderedItems.current = listItems
-    dataSource.replaceData(listItems, false)
-  }, [dataSource, listItems])
+    dataSource.replaceData(listItems, animate)
+  }, [dataSource, listItems, state.rules])
   useEffect(() => {
     return () => {
       dataSource.release()
@@ -591,6 +608,15 @@ function MovimientosYBolsillosScreenContent({
   const openBandeja = useCallback(() => rootNavigation.navigate('BandejaSheet'), [rootNavigation])
 
   const pendingTransfers = state.transfers.filter((transfer) => !transfer.completedAtISO)
+
+  const handleConfirmTransfer = useCallback(
+    (transferId: string) => {
+      const result = confirmPocketTransfer(transferId)
+      if (result.ok) animateNextReplaceRef.current = true
+      return result
+    },
+    [confirmPocketTransfer],
+  )
 
   const totalLiquidity = totalPocketBalance(state)
   // A hidden tab keeps the last focused overview instead of sweeping the
@@ -704,7 +730,7 @@ function MovimientosYBolsillosScreenContent({
                 {pendingTransfers.length > 0 ? (
                   <PendingTransfersCard
                     transfers={pendingTransfers}
-                    onConfirm={confirmPocketTransfer}
+                    onConfirm={handleConfirmTransfer}
                     pocketNameFor={pocketNameFor}
                   />
                 ) : null}
@@ -787,15 +813,14 @@ function MovimientosYBolsillosScreenContent({
                     />
                   }
                   rightIcon={
-                    <Icon
-                      name="arrow"
-                      resizeMode="contain"
-                      layout={{ width: 14, height: 14 }}
-                      style={{
-                        tintColor: colors.onSurfaceVariant,
-                        rotate: recurrenceExpanded ? -90 : 90,
-                      }}
-                    />
+                    <View ref={suggestionsChevronRef} layout={{ width: 14, height: 14 }}>
+                      <Icon
+                        name="arrow"
+                        resizeMode="contain"
+                        layout={{ width: 14, height: 14 }}
+                        style={{ tintColor: colors.onSurfaceVariant }}
+                      />
+                    </View>
                   }
                   onPress={() => setRecurrenceExpanded((prev) => !prev)}
                   layout={{
@@ -806,7 +831,7 @@ function MovimientosYBolsillosScreenContent({
               </Card>
 
               {recurrenceExpanded ? (
-                <View layout={{ gap: spacing.sm }}>
+                <EnteringView layout={{ gap: spacing.sm }}>
                   {suggestions.map((pattern) => (
                     <View key={pattern.key} layout={{ gap: spacing.xs }}>
                       <RecurrenceSuggestionRow
@@ -832,7 +857,7 @@ function MovimientosYBolsillosScreenContent({
                       />
                     </View>
                   ))}
-                </View>
+                </EnteringView>
               ) : null}
             </View>
           )

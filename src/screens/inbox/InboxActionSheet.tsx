@@ -10,9 +10,9 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, EnteringView } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
-import { useAccessibility } from '../../components/ui/useAccessibility'
+import { announceAccessibility, useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import {
   type InboxActionView,
@@ -22,6 +22,7 @@ import {
 import { bankMatches } from '../../domain/inbox/bankResolution'
 import { type InboxItem, isOpenInboxItem } from '../../domain/inbox/inboxItem'
 import type { Pocket } from '../../domain/types'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useAnchorDateISO, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
@@ -139,9 +140,21 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
   const cardRef = useRef<ViewRef | null>(null)
   const scrimRef = useRef<ViewRef | null>(null)
   const checkRef = useRef<ViewRef | null>(null)
+  const errorIconRef = useRef<ViewRef | null>(null)
+  const countdownRef = useRef<ViewRef | null>(null)
   const startedRef = useRef(false)
   const autoCloseRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const itemId = request.itemId
+
+  useEffect(() => {
+    if (outcome.kind === 'pending') return
+    announceAccessibility(
+      cardRef.current,
+      outcome.kind === 'success'
+        ? `Movimiento registrado.${outcome.receipt ? ' Deshacer disponible.' : ''}`
+        : outcome.message,
+    )
+  }, [outcome])
 
   const item: InboxItem | undefined = useMemo(
     () => (itemId === undefined ? undefined : items.find((entry) => entry.id === itemId)),
@@ -206,8 +219,8 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
   }, [motion.curve, motion.surfaceEnter, spacing.lg])
 
   useLayoutEffect(() => {
-    if (outcome.kind !== 'success') return
-    const icon = checkRef.current
+    if (outcome.kind !== 'success' && outcome.kind !== 'error') return
+    const icon = outcome.kind === 'success' ? checkRef.current : errorIconRef.current
     if (icon === null) return
     icon.opacity = 0
     icon.setScale(0.7, 0.7, 1)
@@ -219,17 +232,31 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
       .startAnimation()
   }, [motion.curve, motion.surfaceEnter, outcome.kind])
 
+  useLayoutEffect(() => {
+    if (outcome.kind !== 'success') return
+    const line = countdownRef.current
+    if (line === null) return
+    line.setScale(1, 1, 1)
+    line
+      .animate(SUCCESS_AUTO_CLOSE_MS / 1000, motion.curve, () => {
+        line.setScale(0.001, 1, 1)
+      })
+      .startAnimation()
+  }, [motion.curve, outcome.kind])
+
   useEffect(() => {
     if (!loaded || startedRef.current) return
 
     if (itemId === undefined) {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({ kind: 'error', message: 'No encontramos el movimiento para registrar.' })
       return
     }
 
     if (request.action === 'ignore') {
       startedRef.current = true
+      hapticSelection()
       try {
         ignore(itemId)
       } catch {
@@ -241,18 +268,21 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
 
     if (request.action !== 'register') {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({ kind: 'error', message: 'No encontramos el movimiento para registrar.' })
       return
     }
 
     if (item === undefined) {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({ kind: 'error', message: 'Este mensaje ya no está pendiente.' })
       return
     }
 
     if (!isOpenInboxItem(item)) {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({
         kind: 'error',
         message: item.error ?? 'Este mensaje ya no está pendiente.',
@@ -277,6 +307,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     const eligibility = inboxPromptEligibility(item, view)
     if (!eligibility.eligible) {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({
         kind: 'error',
         message:
@@ -295,6 +326,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     }
     if (view.state !== 'ready' || view.plan === null) {
       startedRef.current = true
+      hapticNotification('warning')
       setOutcome({
         kind: 'error',
         message:
@@ -310,18 +342,23 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
     try {
       const result = confirm(itemId, { ...view.plan, displayedResult: item.result })
       if (result.ok) {
+        hapticNotification('success')
         setOutcome({
           kind: 'success',
           view,
           ...(result.receipt !== undefined ? { receipt: result.receipt } : {}),
         })
       } else {
-        setOutcome({
-          kind: 'error',
-          message: result.error ?? 'No se pudo registrar el movimiento.',
-        })
+        const message = result.error ?? 'No se pudo registrar el movimiento.'
+        if (item.duplicateOf !== undefined || message.includes('Registrar de todos modos')) {
+          hapticNotification('warning')
+        } else {
+          hapticNotification('error')
+        }
+        setOutcome({ kind: 'error', message })
       }
     } catch {
+      hapticNotification('error')
       setOutcome({ kind: 'error', message: 'No se pudo registrar el movimiento.' })
     }
   }, [
@@ -355,18 +392,25 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
 
   const handleUndo = useCallback(() => {
     clearAutoClose()
-    if (itemId !== undefined) {
-      try {
-        undo(itemId)
-      } catch {
-        // Closing with the original registration is better than crashing.
+    try {
+      if (itemId !== undefined && undo(itemId) === true) {
+        hapticSelection()
+        finish()
+        return
       }
+    } catch {
+      // Keep the sheet open so the failure is visible and can be reviewed.
     }
-    finish()
+    hapticNotification('error')
+    setOutcome({
+      kind: 'error',
+      message: 'No se pudo deshacer el registro. Revísalo en la bandeja.',
+    })
   }, [clearAutoClose, finish, itemId, undo])
 
   const handleReview = useCallback(() => {
     clearAutoClose()
+    hapticSelection()
     try {
       control.openInbox()
     } catch {
@@ -410,7 +454,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
       }}
     >
       {view !== undefined ? (
-        <>
+        <EnteringView key="success" layout={{ gap: spacing.md }}>
           <View layout={{ alignItems: 'center', gap: spacing.sm }}>
             <View
               ref={checkRef}
@@ -491,11 +535,22 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
               onPress={dismiss}
             />
           </View>
-        </>
+          <View
+            layout={{ width: '100%', height: 2, overflow: 'hidden' }}
+            style={{ background: colors.outlineVariant, cornerRadius: radii.full }}
+          >
+            <View
+              ref={countdownRef}
+              layout={{ width: '100%', height: 2 }}
+              style={{ background: colors.primary, cornerRadius: radii.full }}
+            />
+          </View>
+        </EnteringView>
       ) : outcome.kind === 'error' ? (
-        <>
+        <EnteringView key="error" layout={{ gap: spacing.md }}>
           <View layout={{ alignItems: 'center', gap: spacing.sm }}>
             <View
+              ref={errorIconRef}
               layout={{
                 width: 48,
                 height: 48,
@@ -555,7 +610,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
               onPress={handleReview}
             />
           </View>
-        </>
+        </EnteringView>
       ) : (
         <View layout={{ alignItems: 'center', gap: spacing.xs }}>
           <Text

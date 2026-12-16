@@ -39,7 +39,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
 }: ComprobanteRowProps) {
   const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const registered = item.status === 'registered'
-  const thumbnail = useReceiptImage(registered ? undefined : item.thumbnailFileNames[0])
+  const thumbnail = useReceiptImage(item.thumbnailFileNames[0])
   const { dateISO, title, amount, category, income } = receiptSummary(item)
   const busy = item.status === 'queued' || item.status === 'processing'
   const statusLabel = receiptStatusLabel(item.status)
@@ -67,14 +67,15 @@ export const ComprobanteRow = memo(function ComprobanteRow({
   )
 
   // The OCR settles the row in place: a recycled row keeps its instance, so the
-  // transition follows the busy flag instead of remounting the status block.
-  const statusRef = useRef<ViewRef | null>(null)
+  // transition follows the busy flag instead of remounting the content block.
+  // The block always exists, including on registered rows.
+  const contentRef = useRef<ViewRef | null>(null)
   const previousStatusRef = useRef({ id: item.id, busy })
   useLayoutEffect(() => {
     const previous = previousStatusRef.current
     previousStatusRef.current = { id: item.id, busy }
     if (previous.id !== item.id || previous.busy === busy) return
-    const view = statusRef.current
+    const view = contentRef.current
     if (!view) return
     view.opacity = 0
     view
@@ -110,7 +111,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
           <IconTile icon={movementIcon(title, category, income ? 'in' : 'out')} />
         )}
 
-        <View layout={{ flex: 1, gap: spacing.xs }}>
+        <View ref={contentRef} layout={{ flex: 1, gap: spacing.xs }}>
           <View
             layout={{
               flexDirection: 'row',
@@ -160,7 +161,6 @@ export const ComprobanteRow = memo(function ComprobanteRow({
 
           {!registered || item.duplicateOf ? (
             <View
-              ref={statusRef}
               layout={{
                 flexDirection: 'row',
                 flexWrap: 'wrap',

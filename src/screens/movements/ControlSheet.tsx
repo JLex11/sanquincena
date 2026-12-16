@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   FormChapter,
+  InlineNotice,
   ProgressBar,
   SelectField,
   type SelectOption,
@@ -179,6 +180,16 @@ export function ControlSheet() {
         <View layout={{ gap: spacing.sm }}>
           {overview.totalLimit > 0 ? (
             <ProgressBar value={ratio} tone={ratio > 1 ? 'error' : 'primary'} />
+          ) : null}
+          {submitted && missing.length > 0 ? (
+            <InlineNotice
+              tone="error"
+              message={
+                missing.length === 1 && missing[0]
+                  ? `Falta el límite de ${missing[0].category}.`
+                  : `Faltan ${missing.length} límites por definir.`
+              }
+            />
           ) : null}
           {withSuggestions !== rows ? (
             <Button

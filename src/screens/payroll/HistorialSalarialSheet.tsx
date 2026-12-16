@@ -9,6 +9,7 @@ import {
   DangerAction,
   EmptyStateCard,
   FormChapter,
+  InlineNotice,
   SheetFormLayout,
 } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -18,6 +19,7 @@ import {
   upsertSalaryChange,
 } from '../../domain/payroll/salaryHistory'
 import type { PayrollSalaryChange } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -60,6 +62,7 @@ export function HistorialSalarialSheet() {
   const back = calendarOpen ? closeCalendar : undefined
   const close = useSheetBack(navigation, back, back)
   const [error, setError] = useState<{ field: 'amount' | 'date'; message: string }>()
+  const [saved, setSaved] = useState(false)
 
   const resetToAdd = (entries: ReadonlyArray<PayrollSalaryChange>) => {
     const defaults = defaultsFor(entries)
@@ -67,6 +70,7 @@ export function HistorialSalarialSheet() {
     setFromISO(defaults.fromISO)
     setEditingFromISO(undefined)
     setError(undefined)
+    setSaved(false)
     setCalendarOpen(false)
   }
 
@@ -75,6 +79,7 @@ export function HistorialSalarialSheet() {
     setAmount(entry.monthlyAmount)
     setFromISO(entry.effectiveFromISO)
     setError(undefined)
+    setSaved(false)
     setCalendarOpen(false)
   }
 
@@ -102,6 +107,8 @@ export function HistorialSalarialSheet() {
     saveSalaryHistory(next)
     syncPayrollSchedule()
     resetToAdd(next)
+    hapticNotification('success')
+    setSaved(true)
   }
 
   const deleteEditing = () => {
@@ -152,6 +159,7 @@ export function HistorialSalarialSheet() {
           onMonthChange={() => {}}
           onSelect={(value) => {
             setFromISO(value)
+            setSaved(false)
             setCalendarOpen(false)
             if (error?.field === 'date') setError(undefined)
           }}
@@ -229,6 +237,7 @@ export function HistorialSalarialSheet() {
               error={error?.field === 'amount' ? error.message : undefined}
               onChangeValue={(value) => {
                 setAmount(value)
+                setSaved(false)
                 if (error?.field === 'amount') setError(undefined)
               }}
               hint="Usa el mismo modo (bruto o neto) en todos los periodos"
@@ -260,6 +269,7 @@ export function HistorialSalarialSheet() {
               fullWidth
               onPress={save}
             />
+            {saved ? <InlineNotice message="Salario guardado" tone="success" /> : null}
             {isEditing ? (
               <>
                 <Button

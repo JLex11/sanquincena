@@ -1,11 +1,12 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
-import { Button, SelectField, ToggleSwitch } from '../../components/ui'
+import { Button, EnteringView, SelectField, ToggleSwitch } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { type BankMatch, bankMatches } from '../../domain/inbox/bankResolution'
 import type { IdentityKeys, TransactionObservation } from '../../domain/inbox/types'
 import { activePockets, pocketDisplayLabel } from '../../domain/pockets'
+import { hapticSelection } from '../../native/haptics'
 import { previouslyLinkedPaymentCount } from '../../state/availableCollectionLinks'
 import { useFinancialState } from '../../state/financialSelectors'
 import { registeredCollectionIds } from '../../state/movementRegistry'
@@ -180,27 +181,60 @@ export function BankMatchChoice({
   const onlyDebts = matches.every((row) => row.kind === 'debt')
   const [splitting, setSplitting] = useState(splitOnly || (onlyDebts && split.complete))
   const pockets = activePockets(useFinancialState())
-  const picker = partyPicker ? <SelectField label="¿A quién le pagaste?" {...partyPicker} /> : null
+  const picker = partyPicker ? (
+    <SelectField
+      label="¿A quién le pagaste?"
+      {...partyPicker}
+      onChange={(value) => {
+        hapticSelection()
+        partyPicker.onChange(value)
+      }}
+    />
+  ) : null
   if (partyPicker && !partyPicker.value)
     return (
-      <View layout={{ gap: spacing.sm }}>
+      <EnteringView layout={{ gap: spacing.sm }}>
         {picker}
         {openDebt ? (
-          <Button title="Elegir otra deuda" variant="ghost" fullWidth onPress={openDebt} />
+          <Button
+            title="Elegir otra deuda"
+            variant="ghost"
+            fullWidth
+            onPress={() => {
+              hapticSelection()
+              openDebt()
+            }}
+          />
         ) : null}
-        <Button title="Es otro movimiento" variant="ghost" fullWidth onPress={onOther} />
-      </View>
+        <Button
+          title="Es otro movimiento"
+          variant="ghost"
+          fullWidth
+          onPress={() => {
+            hapticSelection()
+            onOther()
+          }}
+        />
+      </EnteringView>
     )
   if (previous)
     return (
-      <View layout={{ gap: spacing.sm }}>
+      <EnteringView layout={{ gap: spacing.sm }}>
         <Text {...typography.titleMd} color={colors.onSurface}>
           {previous === 1
             ? 'Ya hay un pago con estos datos'
             : `Ya hay ${previous} pagos vinculados a una transferencia igual`}
         </Text>
-        <Button title="Es otra transferencia" variant="ghost" fullWidth onPress={onOther} />
-      </View>
+        <Button
+          title="Es otra transferencia"
+          variant="ghost"
+          fullWidth
+          onPress={() => {
+            hapticSelection()
+            onOther()
+          }}
+        />
+      </EnteringView>
     )
   const options = matches.map((m) => ({
     value: JSON.stringify([m.kind, m.id]),
@@ -232,7 +266,7 @@ export function BankMatchChoice({
     <View layout={{ gap: spacing.sm }}>
       {picker}
       {splitting ? (
-        <>
+        <EnteringView key="split" layout={{ gap: spacing.sm }}>
           <Text
             {...typography.titleMd}
             color={colors.onSurface}
@@ -270,20 +304,28 @@ export function BankMatchChoice({
                   : 'Asigna un monto a otra deuda para repartir.'}
             </Text>
           ) : null}
-        </>
+        </EnteringView>
       ) : matches.length > 1 ? (
-        <SelectField
-          label={onlyDebts ? '¿Qué deuda pagaste?' : '¿A cuál corresponde?'}
-          value={value}
-          options={[
-            { value: '', label: onlyDebts ? 'Elegir deuda' : 'Elegir movimiento' },
-            ...options,
-          ]}
-          onChange={select}
-        />
+        <EnteringView key="match-select">
+          <SelectField
+            label={onlyDebts ? '¿Qué deuda pagaste?' : '¿A cuál corresponde?'}
+            value={value}
+            options={[
+              { value: '', label: onlyDebts ? 'Elegir deuda' : 'Elegir movimiento' },
+              ...options,
+            ]}
+            onChange={(next) => {
+              hapticSelection()
+              select(next)
+            }}
+          />
+        </EnteringView>
       ) : null}
       {match ? (
-        <>
+        <EnteringView
+          key={splitting ? 'split-match' : value || 'match'}
+          layout={{ gap: spacing.sm }}
+        >
           {!splitting && matches.length === 1 ? (
             <Text {...typography.titleMd} color={colors.onSurface}>
               {match.title}
@@ -348,7 +390,10 @@ export function BankMatchChoice({
                     label: pocketDisplayLabel(p),
                     detail: formatCOP(p.balance),
                   }))}
-                  onChange={setOrigin}
+                  onChange={(next) => {
+                    hapticSelection()
+                    setOrigin(next)
+                  }}
                 />
               ) : null}
               <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
@@ -384,23 +429,37 @@ export function BankMatchChoice({
             }
             fullWidth
           />
-        </>
+        </EnteringView>
       ) : null}
       {splitOptions.length && !splitOnly && (onlyDebts || match?.kind === 'debt') ? (
         <Button
           title={splitting ? 'Pagar una sola deuda' : 'Repartir entre deudas'}
           variant="ghost"
-          onPress={() => setSplitting(!splitting)}
+          onPress={() => {
+            hapticSelection()
+            setSplitting(!splitting)
+          }}
         />
       ) : null}
       {openDebt ? (
         <Button
           title={onlyDebts ? 'Elegir otra deuda' : 'Pagar deuda'}
           variant="ghost"
-          onPress={openDebt}
+          onPress={() => {
+            hapticSelection()
+            openDebt()
+          }}
         />
       ) : null}
-      <Button title="Es otro movimiento" variant="ghost" fullWidth onPress={onOther} />
+      <Button
+        title="Es otro movimiento"
+        variant="ghost"
+        fullWidth
+        onPress={() => {
+          hapticSelection()
+          onOther()
+        }}
+      />
     </View>
   )
 }

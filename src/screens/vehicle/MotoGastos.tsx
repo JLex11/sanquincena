@@ -1,6 +1,7 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo } from 'react'
+import { EnteringView } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
 import { VEHICLE_CATEGORY, VEHICLE_EXPENSE_KIND_LABELS } from '../../domain/vehiclePresets'
@@ -134,12 +135,13 @@ export function MotoGastos({
           title="Administrar gastos"
           detail="Editar montos, fechas y anticipación"
           action={expanded ? 'Ocultar' : 'Editar'}
-          indicator={expanded ? 'arrowUp' : 'arrow'}
+          expanded={expanded}
           onPress={onToggle}
         />
       ) : null}
-      {expanded
-        ? summary.rules.map((rule) => (
+      {expanded ? (
+        <EnteringView layout={{ gap: spacing.md }}>
+          {summary.rules.map((rule) => (
             <MotoListRow
               key={rule.id}
               icon={VEHICLE_KIND_ICONS[rule.vehicleExpenseKind ?? 'otro']}
@@ -148,8 +150,9 @@ export function MotoGastos({
               amount={rule.amount}
               onPress={() => edit(rule.id)}
             />
-          ))
-        : null}
+          ))}
+        </EnteringView>
+      ) : null}
     </View>
   )
 }

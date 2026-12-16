@@ -1,6 +1,7 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, useDisclosureChevron } from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP } from '../../domain/format'
@@ -41,21 +42,28 @@ export function MotoListRow({
   icon,
   title,
   detail,
+  detailTone = 'neutral',
   action,
   amount,
   indicator = 'arrow',
+  expanded,
   onPress,
 }: {
   icon: IconName
   title: string
   detail: string
+  detailTone?: 'neutral' | 'warning' | 'error'
   action?: string
   amount?: number
-  indicator?: 'arrow' | 'plus' | 'arrowUp'
+  indicator?: 'arrow' | 'plus'
+  expanded?: boolean
   onPress?: () => void
 }) {
   const { colors, spacing, typography, fonts } = useTheme()
   const value = amount === undefined ? action : formatCOP(amount)
+  const chevronRef = useRef<ViewRef | null>(null)
+  const isDisclosure = expanded !== undefined
+  useDisclosureChevron(chevronRef, expanded ?? false)
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: () => onPress?.(),
     enabled: !!onPress,
@@ -66,9 +74,11 @@ export function MotoListRow({
     [title, detail, value].filter(Boolean).join('. '),
     onPress ? 'button' : 'text',
     true,
-    false,
+    isDisclosure ? expanded : false,
     () => onPress?.(),
   )
+  const toneColor =
+    detailTone === 'error' ? colors.error : detailTone === 'warning' ? colors.warning : undefined
   return (
     <View
       ref={viewRef}
@@ -85,13 +95,13 @@ export function MotoListRow({
         name={icon}
         layout={{ width: 22, height: 22 }}
         resizeMode="contain"
-        style={{ tintColor: colors.primary }}
+        style={{ tintColor: toneColor ?? colors.primary }}
       />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text {...typography.titleMd} color={colors.onSurface}>
           {title}
         </Text>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+        <Text {...typography.bodySm} color={toneColor ?? colors.onSurfaceVariant}>
           {detail}
         </Text>
       </View>
@@ -106,12 +116,23 @@ export function MotoListRow({
         </Text>
       ) : null}
       {onPress ? (
-        <Icon
-          name={indicator}
-          layout={{ width: 18, height: 18 }}
-          resizeMode="contain"
-          style={{ tintColor: colors.primary }}
-        />
+        isDisclosure ? (
+          <View ref={chevronRef} layout={{ width: 18, height: 18 }}>
+            <Icon
+              name="arrow"
+              layout={{ width: 18, height: 18 }}
+              resizeMode="contain"
+              style={{ tintColor: colors.primary }}
+            />
+          </View>
+        ) : (
+          <Icon
+            name={indicator}
+            layout={{ width: 18, height: 18 }}
+            resizeMode="contain"
+            style={{ tintColor: colors.primary }}
+          />
+        )
       ) : null}
     </View>
   )

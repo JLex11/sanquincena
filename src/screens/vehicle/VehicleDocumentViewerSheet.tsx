@@ -1,11 +1,12 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Image, Text, View } from 'nitro-ui-renderer'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { Button, SheetFormLayout } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import type { VehicleDocumentKind } from '../../domain/types'
 import { VEHICLE_DOCUMENT_META } from '../../domain/vehicleDocuments'
+import { hapticNotification } from '../../native/haptics'
 import type {
   PlanStackParamList,
   ScreenRouteProp,
@@ -39,12 +40,6 @@ export function VehicleDocumentViewerSheet() {
   const saved = vehicle?.documents?.[kind]
   const imageState = useVehiclePhotoImageState(saved?.fileName)
 
-  useEffect(() => {
-    if (!confirmDelete) return
-    const timer = setTimeout(() => setConfirmDelete(false), 4000)
-    return () => clearTimeout(timer)
-  }, [confirmDelete])
-
   if (vehicle === undefined || saved === undefined) {
     return (
       <SheetFormLayout
@@ -73,12 +68,9 @@ export function VehicleDocumentViewerSheet() {
   }
 
   const handleDelete = () => {
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      return
-    }
     setVehicleDocument(vehicle.id, kind, null)
     void deleteVehicleDocumentFile(saved.fileName)
+    hapticNotification('success')
     setConfirmDelete(false)
     navigation.goBack()
   }
@@ -89,20 +81,48 @@ export function VehicleDocumentViewerSheet() {
       title={meta.label}
       onClose={() => navigation.goBack()}
       footer={
-        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Button
-            title="Reemplazar"
-            variant="secondary"
-            layout={{ flex: 1 }}
-            onPress={() => navigation.navigate('VehicleDocumentCaptureSheet', { kind })}
-          />
-          <Button
-            title={confirmDelete ? 'Toca otra vez para borrar' : 'Borrar'}
-            variant="destructiveGhost"
-            layout={{ flex: 1 }}
-            onPress={handleDelete}
-          />
-        </View>
+        confirmDelete ? (
+          <View layout={{ gap: spacing.sm }}>
+            <Text {...typography.titleMd} color={colors.error}>
+              {`¿Borrar ${meta.label}?`}
+            </Text>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              Se eliminará la copia guardada de este teléfono. Podrás agregar otra cuando quieras.
+            </Text>
+            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Button
+                title="Cancelar"
+                variant="secondary"
+                layout={{ flex: 1 }}
+                onPress={() => setConfirmDelete(false)}
+              />
+              <Button
+                title="Confirmar"
+                variant="destructive"
+                layout={{ flex: 1 }}
+                onPress={handleDelete}
+              />
+            </View>
+          </View>
+        ) : (
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button
+              title="Reemplazar"
+              variant="secondary"
+              layout={{ flex: 1 }}
+              onPress={() => navigation.navigate('VehicleDocumentCaptureSheet', { kind })}
+            />
+            <Button
+              title="Borrar"
+              variant="destructiveGhost"
+              layout={{ flex: 1 }}
+              onPress={() => {
+                hapticNotification('warning')
+                setConfirmDelete(true)
+              }}
+            />
+          </View>
+        )
       }
     >
       {imageState.status === 'ready' ? (

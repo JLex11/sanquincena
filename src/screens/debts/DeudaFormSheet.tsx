@@ -5,6 +5,7 @@ import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   DangerAction,
+  EnteringView,
   SegmentedControl,
   SheetFormLayout,
   sanitizeDayInput,
@@ -26,6 +27,7 @@ import {
 } from '../../domain/debtCardPresets'
 import { formatCOP } from '../../domain/format'
 import type { CardPaymentStrategy, Debt, DebtColorPreset, DebtKind } from '../../domain/types'
+import { hapticNotification } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -277,6 +279,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     }
     const first = Object.keys(nextErrors)[0] as keyof FormErrors | undefined
     if (!first) return true
+    hapticNotification('warning')
     if (nextErrors.annualRate || nextErrors.cardLast4) setOptionsOpen(true)
     setErrors(nextErrors)
     requestAnimationFrame(() => refs[first].current?.focus())
@@ -286,22 +289,28 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     if (!validate() || parsedRateValue === null || paymentDay === null || cutoffDay === null) return
     const trimmedName = name.trim()
     const trimmedLast4 = cardLast4Text.trim()
-    upsertDebt({
-      ...(existing ? { id: existing.id } : {}),
-      name: trimmedName,
-      creditor: creditor.trim(),
-      kind,
-      balance,
-      monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
-      annualRateEA: parsedRateValue,
-      cutoffDay,
-      paymentDay,
-      colorPreset: colorPresetId,
-      ...(kind === 'credit_card' ? cardStrategyForSave(paymentStrategy, existing) : {}),
-      ...(kind === 'credit_card' && /^\d{4}$/.test(trimmedLast4)
-        ? { cardLast4: trimmedLast4 }
-        : {}),
-    })
+    try {
+      upsertDebt({
+        ...(existing ? { id: existing.id } : {}),
+        name: trimmedName,
+        creditor: creditor.trim(),
+        kind,
+        balance,
+        monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
+        annualRateEA: parsedRateValue,
+        cutoffDay,
+        paymentDay,
+        colorPreset: colorPresetId,
+        ...(kind === 'credit_card' ? cardStrategyForSave(paymentStrategy, existing) : {}),
+        ...(kind === 'credit_card' && /^\d{4}$/.test(trimmedLast4)
+          ? { cardLast4: trimmedLast4 }
+          : {}),
+      })
+    } catch {
+      hapticNotification('error')
+      return
+    }
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }
@@ -527,7 +536,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           />
         ) : null}
         {showOptions ? (
-          <>
+          <EnteringView key="debt-options" layout={{ gap: spacing.md }}>
             {kind === 'credit_card' ? (
               <View layout={{ gap: spacing.xs }}>
                 <Text
@@ -599,7 +608,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 }}
               />
             ) : null}
-          </>
+          </EnteringView>
         ) : null}
         {schedulePreview &&
         firstMonthRow &&
@@ -668,7 +677,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           </View>
         ) : null}
         {showOptions ? (
-          <>
+          <EnteringView key="debt-color" layout={{ gap: spacing.md }}>
             <PlanLine
               icon="debts"
               title="Elegir color"
@@ -676,7 +685,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
               onPress={() => setShowCard(!showCard)}
             />
             {showCard ? (
-              <>
+              <EnteringView key="debt-color-options" layout={{ gap: spacing.md }}>
                 {cutoffDay && paymentDay ? preview : null}
                 <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
                   {DEBT_CARD_PRESETS.map((preset) => (
@@ -688,9 +697,9 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                     />
                   ))}
                 </View>
-              </>
+              </EnteringView>
             ) : null}
-          </>
+          </EnteringView>
         ) : null}
         {existing ? (
           <View layout={{ gap: spacing.sm }}>

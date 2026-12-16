@@ -12,6 +12,8 @@ import { Icon } from '../../assets/icons'
 import {
   AdvancedOptions,
   Button,
+  EnteringView,
+  InlineNotice,
   SegmentedControl,
   SheetHeader,
   ToggleSwitch,
@@ -24,7 +26,7 @@ import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
 import { activePockets, maskedPocketAccountRef, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { PocketId } from '../../domain/types'
-import { hapticNotification } from '../../native/haptics'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -255,6 +257,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
   const ignoreAndClose = () => {
     if (item === undefined) return
+    hapticNotification('warning')
     ignore(item.id)
     close()
   }
@@ -339,6 +342,12 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const meta = [formatSpanishDate(dateISO, 'short'), category.trim()].filter(
     (value) => value !== '',
   )
+  const panelKey =
+    item.status === 'queued' || item.status === 'processing'
+      ? 'skeleton'
+      : item.status === 'review'
+        ? 'review-form'
+        : item.status
 
   const panelContent = (
     <>
@@ -394,14 +403,10 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
       {item.status === 'failed' ? (
         <View layout={{ gap: spacing.sm, paddingTop: spacing.sm }}>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodyMd.fontSize}
-            fontWeight={typography.bodyMd.fontWeight}
-            lineHeight={typography.bodyMd.lineHeight}
-          >
-            {item.error ?? 'La imagen no se pudo leer. Intenta con una foto más clara.'}
-          </Text>
+          <InlineNotice
+            message={item.error ?? 'La imagen no se pudo leer. Intenta con una foto más clara.'}
+            tone="error"
+          />
         </View>
       ) : null}
 
@@ -559,14 +564,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
           ) : null}
 
           {errors.confirm !== undefined ? (
-            <Text
-              color={colors.error}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-            >
-              {errors.confirm}
-            </Text>
+            <InlineNotice message={errors.confirm} tone="error" />
           ) : null}
         </>
       ) : null}
@@ -675,9 +673,13 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
               }}
             >
               {item.status === 'review' && showCalendar ? (
-                <ReviewCalendar review={review} today={todayISO} />
+                <EnteringView key="calendar" layout={{ gap: spacing.md }}>
+                  <ReviewCalendar review={review} today={todayISO} />
+                </EnteringView>
               ) : (
-                panelContent
+                <EnteringView key={panelKey} layout={{ gap: spacing.md }}>
+                  {panelContent}
+                </EnteringView>
               )}
             </ScrollViewContent>
           </ScrollView>
@@ -689,7 +691,9 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
               gap: spacing.md,
             }}
           >
-            {panelContent}
+            <EnteringView key={panelKey} layout={{ gap: spacing.md }}>
+              {panelContent}
+            </EnteringView>
           </View>
         )}
 
@@ -743,7 +747,10 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
                 title="Deshacer"
                 variant="secondary"
                 layout={{ flex: 1 }}
-                onPress={() => undo(item.id)}
+                onPress={() => {
+                  hapticSelection()
+                  undo(item.id)
+                }}
               />
               <Button title="Listo" variant="primary" layout={{ flex: 1 }} onPress={close} />
             </View>
@@ -766,7 +773,10 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
                 title="Reintentar"
                 variant="primary"
                 layout={{ flex: 2 }}
-                onPress={() => retry(item.id)}
+                onPress={() => {
+                  hapticSelection()
+                  retry(item.id)
+                }}
               />
               <Button
                 title="Ignorar"

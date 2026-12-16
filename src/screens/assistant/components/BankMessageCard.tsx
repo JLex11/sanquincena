@@ -7,6 +7,7 @@ import { captureDefaults, pocketForCapture } from '../../../domain/inbox/capture
 import { matchCreditCardForObservation } from '../../../domain/inbox/cardMatch'
 import type { EngineResult } from '../../../domain/inbox/types'
 import { pocketDisplayLabel } from '../../../domain/pockets'
+import { hapticNotification } from '../../../native/haptics'
 import { useFinancialState, useTodayISO } from '../../../state/financialSelectors'
 import { type InboxReceipt, useInboxActions } from '../../../state/inboxActions'
 import {
@@ -190,6 +191,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
             )
     if (!outcome.ok) {
       setError(outcome.error ?? 'No se pudo registrar el movimiento.')
+      hapticNotification('error')
       return
     }
     if (details.amount !== undefined && details.occurredAtISO !== undefined) {
@@ -207,6 +209,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     setDuplicate(null)
     setReceipt(outcome.receipt ?? null)
     setError('')
+    hapticNotification('success')
   }
 
   const handleUndo = () => {
@@ -214,6 +217,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     const reversed = undo(receipt)
     if (reversed && !reversed.ok) {
       setError(reversed.error ?? 'No se pudo deshacer el registro.')
+      hapticNotification('error')
       return
     }
     registered.current = false
@@ -221,6 +225,7 @@ export function BankMessageCard({ result, input, onOpenSheet }: BankMessageCardP
     setDuplicate(null)
     setReceipt(null)
     setError('')
+    hapticNotification('success')
   }
 
   const balanceReason =

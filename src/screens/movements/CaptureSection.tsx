@@ -1,7 +1,7 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { useMemo } from 'react'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useMemo, useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { AnimatedBadge, Button } from '../../components/ui'
+import { AnimatedBadge, Button, EnteringView, useDisclosureChevron } from '../../components/ui'
 import { IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -104,6 +104,8 @@ export function CaptureSection({
   onOpenBandeja,
 }: CaptureSectionProps) {
   const { colors, spacing } = useTheme()
+  const chevronRef = useRef<ViewRef | null>(null)
+  useDisclosureChevron(chevronRef, expanded)
 
   const rows = useMemo<CaptureRowData[]>(
     () => [
@@ -159,18 +161,22 @@ export function CaptureSection({
         onPress={onToggle}
         layout={{ paddingHorizontal: 0, justifyContent: 'space-between', minHeight: 44 }}
         rightIcon={
-          <Icon
-            name="arrow"
-            layout={{ width: spacing.md, height: spacing.md }}
-            style={{ tintColor: colors.primary, rotate: expanded ? -90 : 90 }}
-          />
+          <View ref={chevronRef} layout={{ width: spacing.md, height: spacing.md }}>
+            <Icon
+              name="arrow"
+              layout={{ width: spacing.md, height: spacing.md }}
+              style={{ tintColor: colors.primary }}
+            />
+          </View>
         }
       />
-      {expanded
-        ? optional.map((row, index) => (
+      {expanded && optional.length > 0 ? (
+        <EnteringView>
+          {optional.map((row, index) => (
             <CaptureRow key={row.key} row={row} isLast={index === optional.length - 1} />
-          ))
-        : null}
+          ))}
+        </EnteringView>
+      ) : null}
     </View>
   )
 }

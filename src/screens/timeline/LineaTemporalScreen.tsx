@@ -18,6 +18,7 @@ import {
   Badge,
   Button,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   type FloatingHeaderMenuItem,
   getFloatingBottomContentOffset,
@@ -29,6 +30,7 @@ import {
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatSpanishDate } from '../../domain/format'
 import { recordedBalances } from '../../domain/movementBalance'
 import { pocketDisplayLabelById } from '../../domain/pockets'
@@ -328,6 +330,11 @@ const TimelineEventRow = memo(function TimelineEventRow({
 
   const [activateToggle] = useState(() => () => onTogglePaidRef.current(dataRef.current))
   const [activateDetail] = useState(() => () => onOpenDetailRef.current(dataRef.current.eventKey))
+  const { viewRef: detailViewRef, gestureRecognizers: detailRecognizers } = usePressFeedback({
+    onPress: activateDetail,
+    viewRef: detailRef,
+    pressedScale: 0.985,
+  })
 
   useAccessibility(
     toggleRef,
@@ -376,24 +383,16 @@ const TimelineEventRow = memo(function TimelineEventRow({
           })
           .startAnimation(m.stateChange * 0.45)
       }
-      hapticImpact('medium')
       onTogglePaidRef.current(current)
     }
-    return [recognizer]
-  })
-
-  const [rowRecognizers] = useState(() => {
-    const recognizer = new TapGestureRecognizer()
-    recognizer.onTap = activateDetail
     return [recognizer]
   })
 
   useEffect(() => {
     return () => {
       toggleRecognizers[0]?.dispose()
-      rowRecognizers[0]?.dispose()
     }
-  }, [toggleRecognizers, rowRecognizers])
+  }, [toggleRecognizers])
 
   const dimmed = data.paid || data.skipped
   const targetOpacity = dimmed ? 0.62 : 1
@@ -530,8 +529,8 @@ const TimelineEventRow = memo(function TimelineEventRow({
           style={{ background: colors.outlineVariant }}
         />
         <View
-          ref={detailRef}
-          gestureRecognizers={rowRecognizers}
+          ref={detailViewRef}
+          gestureRecognizers={detailRecognizers}
           isUserInteractionEnabled
           layout={ROW_DETAIL_LAYOUT}
         >
@@ -775,6 +774,7 @@ export function LineaTemporalScreen({
 
   const handleOpenDetail = useCallback(
     (occurrenceKey: string) => {
+      hapticImpact('light')
       if (onSelectEvent) {
         onSelectEvent(occurrenceKey)
         return
@@ -793,8 +793,13 @@ export function LineaTemporalScreen({
       }
       if (item.source === 'debt' && item.debtId) {
         const result = payDebtInstallment(item.debtId, item.originalDateISO)
-        if (!result.ok) hapticNotification('error')
-        setPaymentError(result.ok ? null : (result.error ?? 'No se pudo registrar la cuota.'))
+        if (!result.ok) {
+          hapticNotification('error')
+          setPaymentError(result.error ?? 'No se pudo registrar la cuota.')
+          return
+        }
+        hapticImpact('medium')
+        setPaymentError(null)
         return
       }
       if (!item.ruleId) return
@@ -807,6 +812,7 @@ export function LineaTemporalScreen({
         return
       }
       if (event && event.kind === 'expense') {
+        hapticImpact('light')
         rootNavigation.navigate('MarcarPagoSheet', {
           occurrenceKey: origKey,
           fallbackTitle: event.title,
@@ -815,7 +821,14 @@ export function LineaTemporalScreen({
         })
         return
       }
-      toggleOccurrencePaid(origKey, true)
+      const result = toggleOccurrencePaid(origKey, true)
+      if (!result.ok) {
+        hapticNotification('error')
+        setPaymentError(result.error ?? 'No se pudo marcar como pagado.')
+        return
+      }
+      hapticImpact('medium')
+      setPaymentError(null)
     },
     [
       toggleOccurrencePaid,
@@ -1191,22 +1204,25 @@ export function LineaTemporalScreen({
             }}
           />
           {paymentError ? (
-            <View
+            <EnteringView
+              key={paymentError}
               layout={{
                 position: 'absolute',
                 bottom: getFloatingBottomContentOffset(insets.bottom, layout.adaptive),
                 left: spacing.pageMargin,
                 right: spacing.pageMargin,
-                padding: spacing.md,
-                gap: spacing.sm,
               }}
-              style={{ background: colors.errorContainer, cornerRadius: radii.md }}
             >
-              <Text color={colors.onErrorContainer} {...typography.bodyMd}>
-                {paymentError}
-              </Text>
-              <Button title="Cerrar" onPress={() => setPaymentError(null)} variant="secondary" />
-            </View>
+              <View
+                layout={{ padding: spacing.md, gap: spacing.sm }}
+                style={{ background: colors.errorContainer, cornerRadius: radii.md }}
+              >
+                <Text color={colors.onErrorContainer} {...typography.bodyMd}>
+                  {paymentError}
+                </Text>
+                <Button title="Cerrar" onPress={() => setPaymentError(null)} variant="secondary" />
+              </View>
+            </EnteringView>
           ) : null}
         </View>
       }

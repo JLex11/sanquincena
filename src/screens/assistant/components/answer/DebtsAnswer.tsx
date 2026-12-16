@@ -10,6 +10,7 @@ import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
 import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
+import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerPayDebtHandler } from './types'
 
 type DebtsAnswerData = Extract<ChatAnswer, { kind: 'debts' }>
@@ -184,8 +185,10 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
 export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
+  const amountRef = useRef<ViewRef | null>(null)
   const nextPaymentRef = useRef<ViewRef | null>(null)
   const impactRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
   const [simulatorOpen, setSimulatorOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [extraAmount, setExtraAmount] = useState<number>(EXTRA_PAYMENT_PRESETS[0])
@@ -208,7 +211,15 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
   const impactA11yLabel = impact
     ? `Abono extra de ${formatCOP(impact.extraAmount)}. Plazo: ${extraPaymentMonthsLabel(impact)}. Intereses: ${extraPaymentInterestLabel(impact)}. ${impact.estimated ? 'Cálculo aproximado; no modifica tus deudas.' : 'Cálculo estimado; no modifica tus deudas.'}`
     : undefined
+  const impactPulseValue = impact ? `${impact.monthsSaved}|${impact.interestSaved}` : undefined
 
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(amountRef, { value: totalLabel, enabled: pulseEnabled })
+  useValuePulse(impactRef, {
+    value: impactPulseValue,
+    enabled: pulseEnabled && impact !== null,
+  })
   useAccessibility(
     totalRef,
     `Total ${totalLabel}. ${answer.caption}`,
@@ -245,7 +256,9 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
           </Text>
           <MetaChip label={answer.caption} />
         </View>
-        <AnswerAmount label={totalLabel} negative={answer.total < 0} />
+        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+          <AnswerAmount label={totalLabel} negative={answer.total < 0} />
+        </View>
       </View>
 
       {visibleRows.length > 0 ? (

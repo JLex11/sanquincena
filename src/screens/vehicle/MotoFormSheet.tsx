@@ -11,6 +11,7 @@ import {
   TextField,
 } from '../../components/ui'
 import { normalizePlate } from '../../domain/vehicles'
+import { hapticNotification } from '../../native/haptics'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useActiveVehicle, useFinancialActions, useTodayISO } from '../../state/financialSelectors'
 import { deletePocketQrFile, pickPocketQrFileName } from '../../state/pocketQrFiles'
@@ -218,6 +219,7 @@ export function MotoFormSheet() {
       void deletePocketQrFile(existing.photoFileName)
     }
     savedRef.current = true
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }

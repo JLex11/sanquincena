@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import { Button, Card, SheetFormLayout } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { hapticNotification } from '../../native/haptics'
 import type { ResumenStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useFinancialActions,
@@ -64,11 +65,13 @@ export function EditarPisoSheet() {
 
   const handleSave = () => {
     if (empty) {
+      hapticNotification('warning')
       setSubmitted(true)
       floorRef.current?.focus()
       return
     }
     setLiquidityFloor(Math.max(0, Math.round(floorAmount)))
+    hapticNotification('success')
     clearDraft()
     navigation.goBack()
   }

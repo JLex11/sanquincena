@@ -32,6 +32,7 @@ import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import { collectionIdsForReceipt } from './availableCollectionLinks'
 import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
+import { type IgnoredInboxSnapshot, restoreIgnoredInboxItem } from './ignoredInboxUndo'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import { useLocalModel } from './LocalModelStore'
 import {
@@ -211,6 +212,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const itemsRef = useRef<InboxItem[]>(items)
   const settingsRef = useRef<InboxSettings>(settings)
   const lastSeenRef = useRef<string | undefined>(lastSeenAtISO)
+  const ignoredSnapshotsRef = useRef(new Map<string, IgnoredInboxSnapshot>())
+  const ignoredSnapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mountedRef = useRef(false)
   itemsRef.current = items
   settingsRef.current = settings
@@ -225,11 +228,16 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     setLoaded(true)
     return () => {
       mountedRef.current = false
+      if (ignoredSnapshotTimerRef.current !== null) clearTimeout(ignoredSnapshotTimerRef.current)
+      ignoredSnapshotsRef.current.clear()
     }
   }, [])
 
   const resetInbox = useCallback(() => {
     storeRef.current!.clearAll()
+    if (ignoredSnapshotTimerRef.current !== null) clearTimeout(ignoredSnapshotTimerRef.current)
+    ignoredSnapshotTimerRef.current = null
+    ignoredSnapshotsRef.current.clear()
     itemsRef.current = []
     settingsRef.current = createDefaultInboxSettings()
     lastSeenRef.current = undefined
@@ -585,6 +593,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
           collectionIds: collectionIdsForReceipt(outcome.receipt),
         })
       }
+      ignoredSnapshotsRef.current.delete(itemId)
       persist(
         itemsRef.current.map((entry) =>
           entry.id === itemId
@@ -624,6 +633,22 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (!item || !isOpenInboxItem(item)) return
+      // Keep the raw body only in memory so a quick Undo can restore the
+      // message without persisting it again for ignored items.
+      if (ignoredSnapshotTimerRef.current !== null) clearTimeout(ignoredSnapshotTimerRef.current)
+      ignoredSnapshotsRef.current.clear()
+      const resolvedAtISO = new Date().toISOString()
+      ignoredSnapshotsRef.current.set(itemId, {
+        ...(item.rawBody !== undefined ? { rawBody: item.rawBody } : {}),
+        status: item.status === 'review' ? 'review' : 'pending',
+        resolvedAtISO,
+      })
+      // The undo banner lasts eight seconds; keep a short grace period for
+      // its exit and then release the sensitive message body from memory.
+      ignoredSnapshotTimerRef.current = setTimeout(() => {
+        ignoredSnapshotsRef.current.clear()
+        ignoredSnapshotTimerRef.current = null
+      }, 9000)
       persist(
         itemsRef.current.map((entry) =>
           entry === item
@@ -631,7 +656,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
                 ...entry,
                 status: 'ignored',
                 rawBody: undefined,
-                resolvedAtISO: new Date().toISOString(),
+                resolvedAtISO,
                 error: undefined,
               }
             : entry,
@@ -649,7 +674,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     (itemId: string) => {
       reloadFromStorage()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
-      if (item === undefined || item.status !== 'registered') return
+      if (item === undefined) return
+      if (item.status === 'ignored') {
+        const snapshot = ignoredSnapshotsRef.current.get(itemId)
+        const restored = restoreIgnoredInboxItem(item, snapshot)
+        if (!restored) return false
+        persist(
+          itemsRef.current.map((entry) => (entry.id === itemId ? restored : entry)),
+          settingsRef.current,
+        )
+        if (ignoredSnapshotTimerRef.current !== null) clearTimeout(ignoredSnapshotTimerRef.current)
+        ignoredSnapshotTimerRef.current = null
+        ignoredSnapshotsRef.current.delete(itemId)
+        return true
+      }
+      if (item.status !== 'registered') return
       const registration = item.registration
       if (registration === undefined) return
 

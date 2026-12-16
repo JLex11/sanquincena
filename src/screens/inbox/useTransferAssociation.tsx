@@ -3,6 +3,7 @@ import { SelectField } from '../../components/ui'
 import { partyNames } from '../../domain/debtParties'
 import type { TransactionObservation } from '../../domain/inbox/types'
 import { normalizeDebtorKey } from '../../domain/receivable'
+import { hapticSelection } from '../../native/haptics'
 import { useFinancialState } from '../../state/financialSelectors'
 import { externalAccount, rememberedParty } from '../../state/transferAssociations'
 import { correctTransfer, subscribeTransfers } from '../../state/transferMemory'
@@ -27,6 +28,7 @@ export function useTransferAssociation(obs?: TransactionObservation) {
         options={[...options, { label: 'Olvidar asociación', value: '' }]}
         onChange={(value) => {
           if (value === normalizeDebtorKey(party)) return
+          hapticSelection()
           correctTransfer(account, options.find((o) => o.value === value)?.label)
         }}
       />

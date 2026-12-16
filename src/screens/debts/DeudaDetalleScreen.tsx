@@ -11,6 +11,7 @@ import {
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  InlineNotice,
   ProgressBar,
   SegmentedControl,
   SheetBackButton,
@@ -353,19 +354,14 @@ function DebtDetail({
               <DetailCard
                 hero
                 icon={icon}
-                label={
-                  isSettled
-                    ? 'Deuda pagada'
-                    : openInstallment
-                      ? 'Falta para completar la cuota'
-                      : nextInstallment
-                        ? 'Próxima cuota'
-                        : 'Saldo pendiente'
-                }
-                value={formatCOP(nextInstallment?.payment ?? debt.balance)}
+                label={isSettled ? 'Deuda pagada' : 'Saldo actual'}
+                value={formatCOP(debt.balance)}
                 hint={
                   nextInstallment
                     ? [
+                        openInstallment
+                          ? `Falta para completar cuota · ${formatCOP(nextInstallment.payment)}`
+                          : `Próxima cuota ${formatCOP(nextInstallment.payment)}`,
                         safeFormatSpanishDate(nextInstallment.dateISO),
                         hasStatementOverride
                           ? 'Según tu extracto'
@@ -430,267 +426,252 @@ function DebtDetail({
               </View>
             ) : null}
             {paymentOpen ? (
-              <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-                {nextInstallment ? (
-                  <>
-                    {isCreditCard && !openInstallment ? (
-                      <View layout={{ gap: spacing.sm }}>
-                        {editingStatement ? (
-                          <View layout={{ gap: spacing.xs }}>
-                            <MoneyInput
-                              label="Valor real del extracto de este mes"
-                              value={statementAmount}
-                              onChangeValue={setStatementAmount}
-                            />
+              <EnteringView key="payment-panel">
+                <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
+                  {nextInstallment ? (
+                    <>
+                      {isCreditCard && !openInstallment ? (
+                        <View layout={{ gap: spacing.sm }}>
+                          {editingStatement ? (
+                            <View layout={{ gap: spacing.xs }}>
+                              <MoneyInput
+                                label="Valor real del extracto de este mes"
+                                value={statementAmount}
+                                onChangeValue={setStatementAmount}
+                              />
+                              <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                                <Button
+                                  title="Guardar extracto"
+                                  variant="secondary"
+                                  size="sm"
+                                  layout={{ flex: 1 }}
+                                  onPress={() => {
+                                    const res = setDebtStatementOverride(debt.id, {
+                                      dueDateISO: nextInstallment.dateISO,
+                                      amount: statementAmount,
+                                    })
+                                    if (!res.ok) {
+                                      setOperationError(
+                                        res.error ?? 'No se pudo ajustar el extracto.',
+                                      )
+                                      return
+                                    }
+                                    setOperationError(null)
+                                    setOperationMessage('Extracto del mes ajustado.')
+                                    setEditingStatement(false)
+                                  }}
+                                />
+                                <Button
+                                  title="Cancelar"
+                                  variant="ghost"
+                                  size="sm"
+                                  onPress={() => setEditingStatement(false)}
+                                />
+                              </View>
+                            </View>
+                          ) : (
                             <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                               <Button
-                                title="Guardar extracto"
-                                variant="secondary"
-                                size="sm"
-                                layout={{ flex: 1 }}
-                                onPress={() => {
-                                  const res = setDebtStatementOverride(debt.id, {
-                                    dueDateISO: nextInstallment.dateISO,
-                                    amount: statementAmount,
-                                  })
-                                  if (!res.ok) {
-                                    setOperationError(
-                                      res.error ?? 'No se pudo ajustar el extracto.',
-                                    )
-                                    return
-                                  }
-                                  setOperationError(null)
-                                  setOperationMessage('Extracto del mes ajustado.')
-                                  setEditingStatement(false)
-                                }}
-                              />
-                              <Button
-                                title="Cancelar"
-                                variant="ghost"
-                                size="sm"
-                                onPress={() => setEditingStatement(false)}
-                              />
-                            </View>
-                          </View>
-                        ) : (
-                          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                            <Button
-                              title={
-                                hasStatementOverride
-                                  ? 'Cambiar extracto'
-                                  : 'Ajustar extracto del mes'
-                              }
-                              variant="tonal"
-                              size="sm"
-                              onPress={() => {
-                                setConfirmation(null)
-                                setStatementAmount(nextInstallment.payment)
-                                setEditingStatement(true)
-                              }}
-                            />
-                            {hasStatementOverride ? (
-                              <Button
-                                title="Restaurar cálculo"
-                                variant="ghost"
+                                title={
+                                  hasStatementOverride
+                                    ? 'Cambiar extracto'
+                                    : 'Ajustar extracto del mes'
+                                }
+                                variant="tonal"
                                 size="sm"
                                 onPress={() => {
                                   setConfirmation(null)
-                                  setDebtStatementOverride(debt.id, undefined)
-                                  setOperationMessage('Se restauró el cálculo estimado del mes.')
+                                  setStatementAmount(nextInstallment.payment)
+                                  setEditingStatement(true)
                                 }}
                               />
-                            ) : null}
-                          </View>
-                        )}
-                      </View>
-                    ) : null}
-                    <SegmentedControl<'scheduled' | 'full' | 'custom'>
-                      fullWidth
-                      options={[
-                        {
-                          value: 'scheduled',
-                          label: openInstallment ? 'Completar cuota' : 'Cuota del mes',
-                        },
-                        ...(isCreditCard ? [{ value: 'full' as const, label: 'Pago total' }] : []),
-                        { value: 'custom', label: isCreditCard ? 'Otro valor' : 'Abonar' },
-                      ]}
-                      value={payMode}
-                      onChange={(nextMode) => {
-                        setPayMode(nextMode)
-                        setConfirmation(null)
-                        if (isCreditCard && nextMode === 'custom' && customPayAmount <= 0) {
-                          setCustomPayAmount(nextInstallment.payment)
-                        }
-                      }}
-                    />
+                              {hasStatementOverride ? (
+                                <Button
+                                  title="Restaurar cálculo"
+                                  variant="ghost"
+                                  size="sm"
+                                  onPress={() => {
+                                    setConfirmation(null)
+                                    setDebtStatementOverride(debt.id, undefined)
+                                    setOperationMessage('Se restauró el cálculo estimado del mes.')
+                                  }}
+                                />
+                              ) : null}
+                            </View>
+                          )}
+                        </View>
+                      ) : null}
+                      <SegmentedControl<'scheduled' | 'full' | 'custom'>
+                        fullWidth
+                        variant="inset"
+                        options={[
+                          {
+                            value: 'scheduled',
+                            label: openInstallment ? 'Completar cuota' : 'Cuota del mes',
+                          },
+                          ...(isCreditCard
+                            ? [{ value: 'full' as const, label: 'Pago total' }]
+                            : []),
+                          { value: 'custom', label: isCreditCard ? 'Otro valor' : 'Abonar' },
+                        ]}
+                        value={payMode}
+                        onChange={(nextMode) => {
+                          setPayMode(nextMode)
+                          setConfirmation(null)
+                          if (isCreditCard && nextMode === 'custom' && customPayAmount <= 0) {
+                            setCustomPayAmount(nextInstallment.payment)
+                          }
+                        }}
+                      />
 
-                    {payMode === 'custom' ? (
-                      <MoneyInput
-                        label="Monto a pagar"
-                        error={
-                          customPayAmount > limit ? `El máximo es ${formatCOP(limit)}.` : undefined
-                        }
-                        value={customPayAmount}
-                        onChangeValue={(amount) => {
-                          setCustomPayAmount(amount)
+                      {payMode === 'custom' ? (
+                        <MoneyInput
+                          label="Monto a pagar"
+                          error={
+                            customPayAmount > limit
+                              ? `El máximo es ${formatCOP(limit)}.`
+                              : undefined
+                          }
+                          value={customPayAmount}
+                          onChangeValue={(amount) => {
+                            setCustomPayAmount(amount)
+                            setConfirmation(null)
+                          }}
+                        />
+                      ) : null}
+                      {!invalidAmount ? (
+                        <Text
+                          color={colors.onSurfaceVariant}
+                          fontSize={typography.bodySm.fontSize}
+                          fontWeight={typography.bodySm.fontWeight}
+                          lineHeight={typography.bodySm.lineHeight}
+                        >
+                          {remaining
+                            ? `${alreadyIncluded ? '' : `Desde ${account} · `}Quedarán ${formatCOP(remaining)} de la cuota del ${safeFormatSpanishDate(nextInstallment.dateISO)}.`
+                            : alreadyIncluded
+                              ? 'Solo se actualizará la deuda.'
+                              : `Se descontarán ${formatCOP(resolvedCustomPayAmount ?? nextInstallment.payment)} de ${account}.`}
+                        </Text>
+                      ) : null}
+                      <ToggleSwitch
+                        label="Ya desconté este pago de mi saldo"
+                        value={alreadyIncluded}
+                        onValueChange={(value) => {
+                          setAlreadyIncluded(value)
                           setConfirmation(null)
                         }}
                       />
-                    ) : null}
-                    {!invalidAmount ? (
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.bodySm.fontSize}
-                        fontWeight={typography.bodySm.fontWeight}
-                        lineHeight={typography.bodySm.lineHeight}
-                      >
-                        {remaining
-                          ? `${alreadyIncluded ? '' : `Desde ${account} · `}Quedarán ${formatCOP(remaining)} de la cuota del ${safeFormatSpanishDate(nextInstallment.dateISO)}.`
-                          : alreadyIncluded
-                            ? 'Solo se actualizará la deuda.'
-                            : `Se descontarán ${formatCOP(resolvedCustomPayAmount ?? nextInstallment.payment)} de ${account}.`}
-                      </Text>
-                    ) : null}
-                    <ToggleSwitch
-                      label="Ya desconté este pago de mi saldo"
-                      value={alreadyIncluded}
-                      onValueChange={(value) => {
-                        setAlreadyIncluded(value)
-                        setConfirmation(null)
-                      }}
-                    />
-                    <Button
-                      title={
-                        confirmation === 'pay'
-                          ? 'Confirmar pago'
-                          : remaining
-                            ? 'Registrar abono'
-                            : 'Registrar cuota'
-                      }
-                      disabled={invalidAmount}
-                      variant="primary"
-                      fullWidth
-                      onPress={() => {
-                        if (confirmation === 'pay') {
-                          // executePayment owns the result cue (success/error);
-                          // a confirm cue here would fire twice on Android.
-                          executePayment('pay')
-                          return
+                      <Button
+                        title={
+                          confirmation === 'pay'
+                            ? 'Confirmar pago'
+                            : remaining
+                              ? 'Registrar abono'
+                              : 'Registrar cuota'
                         }
-                        setOperationError(null)
-                        setOperationMessage(null)
-                        setConfirmation('pay')
-                      }}
-                    />
-                  </>
-                ) : (
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    fontWeight={typography.bodySm.fontWeight}
-                    lineHeight={typography.bodySm.lineHeight}
-                  >
-                    {isSettled
-                      ? 'No hay cuotas pendientes.'
-                      : 'Activa la deuda para registrar cuotas.'}
-                  </Text>
-                )}
-                {lastPayment ? (
-                  <>
-                    {groupId ? (
-                      <PlanLine
-                        icon="debts"
-                        title="Ver reparto"
-                        subtitle={`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
-                        value={formatCOP(lastPayment.payment)}
-                        onPress={splitAction(groupId)}
+                        disabled={invalidAmount}
+                        variant="primary"
+                        fullWidth
+                        onPress={() => {
+                          if (confirmation === 'pay') {
+                            // executePayment owns the result cue (success/error);
+                            // a confirm cue here would fire twice on Android.
+                            executePayment('pay')
+                            return
+                          }
+                          setOperationError(null)
+                          setOperationMessage(null)
+                          setConfirmation('pay')
+                        }}
                       />
-                    ) : (
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.bodySm.fontSize}
-                        fontWeight={typography.bodySm.fontWeight}
-                        lineHeight={typography.bodySm.lineHeight}
-                      >
-                        {`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${formatCOP(lastPayment.payment)} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
-                      </Text>
-                    )}
-                    <Button
-                      title={
-                        confirmation === 'undo'
-                          ? 'Confirmar deshacer pago'
-                          : groupId
-                            ? 'Deshacer transferencia'
-                            : 'Deshacer último pago'
-                      }
-                      variant="secondary"
-                      fullWidth
-                      onPress={() => {
-                        if (confirmation === 'undo') {
-                          executePayment('undo')
-                          return
+                    </>
+                  ) : (
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.bodySm.fontSize}
+                      fontWeight={typography.bodySm.fontWeight}
+                      lineHeight={typography.bodySm.lineHeight}
+                    >
+                      {isSettled
+                        ? 'No hay cuotas pendientes.'
+                        : 'Activa la deuda para registrar cuotas.'}
+                    </Text>
+                  )}
+                  {lastPayment ? (
+                    <>
+                      {groupId ? (
+                        <PlanLine
+                          icon="debts"
+                          title="Ver reparto"
+                          subtitle={`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
+                          value={formatCOP(lastPayment.payment)}
+                          onPress={splitAction(groupId)}
+                        />
+                      ) : (
+                        <Text
+                          color={colors.onSurfaceVariant}
+                          fontSize={typography.bodySm.fontSize}
+                          fontWeight={typography.bodySm.fontWeight}
+                          lineHeight={typography.bodySm.lineHeight}
+                        >
+                          {`${lastPayment.remainingInstallment ? 'Último abono' : 'Último pago'} · ${formatCOP(lastPayment.payment)} · ${safeFormatSpanishDate(lastPayment.paidDateISO)}`}
+                        </Text>
+                      )}
+                      <Button
+                        title={
+                          confirmation === 'undo'
+                            ? 'Confirmar deshacer pago'
+                            : groupId
+                              ? 'Deshacer transferencia'
+                              : 'Deshacer último pago'
                         }
-                        setOperationError(null)
-                        setOperationMessage(null)
-                        setConfirmation('undo')
-                      }}
-                    />
-                  </>
-                ) : null}
-                {confirmation === 'pay' || confirmation === 'undo' ? (
-                  <EnteringView key={confirmation} layout={{ gap: spacing.sm }}>
-                    {confirmation === 'undo' && lastPayment ? (
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.bodySm.fontSize}
-                        fontWeight={typography.bodySm.fontWeight}
-                        lineHeight={typography.bodySm.lineHeight}
-                      >
-                        {groupId
-                          ? `Se deshará la transferencia completa de ${formatCOP(transferTotal)}. ${lastPayment.cashDebited ? `El dinero volverá a ${paymentAccount(lastPayment.id)}.` : 'El saldo de tus cuentas no cambiará.'}`
-                          : lastPayment.cashDebited
-                            ? `Se restaurará la deuda y se devolverá el monto a ${paymentAccount(lastPayment.id)}.`
-                            : 'Se restaurará la deuda sin cambiar el saldo de tu cuenta.'}
-                      </Text>
-                    ) : null}
-                    <Button
-                      title="Cancelar"
-                      variant="ghost"
-                      fullWidth
-                      onPress={() => setConfirmation(null)}
-                    />
-                  </EnteringView>
-                ) : null}
-                {operationError ? (
-                  <EnteringView key={operationError}>
-                    <Text
-                      color={colors.error}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      fontWeight={typography.bodySm.fontWeight}
-                    >
-                      {operationError}
-                    </Text>
-                  </EnteringView>
-                ) : null}
-                {operationMessage ? (
-                  <EnteringView key={operationMessage}>
-                    <Text
-                      color={colors.primary}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      fontWeight={typography.bodySm.fontWeight}
-                    >
-                      {operationMessage}
-                    </Text>
-                  </EnteringView>
-                ) : null}
-              </View>
+                        variant="secondary"
+                        fullWidth
+                        onPress={() => {
+                          if (confirmation === 'undo') {
+                            executePayment('undo')
+                            return
+                          }
+                          setOperationError(null)
+                          setOperationMessage(null)
+                          setConfirmation('undo')
+                        }}
+                      />
+                    </>
+                  ) : null}
+                  {confirmation === 'pay' || confirmation === 'undo' ? (
+                    <EnteringView key={confirmation} layout={{ gap: spacing.sm }}>
+                      {confirmation === 'undo' && lastPayment ? (
+                        <Text
+                          color={colors.onSurfaceVariant}
+                          fontSize={typography.bodySm.fontSize}
+                          fontWeight={typography.bodySm.fontWeight}
+                          lineHeight={typography.bodySm.lineHeight}
+                        >
+                          {groupId
+                            ? `Se deshará la transferencia completa de ${formatCOP(transferTotal)}. ${lastPayment.cashDebited ? `El dinero volverá a ${paymentAccount(lastPayment.id)}.` : 'El saldo de tus cuentas no cambiará.'}`
+                            : lastPayment.cashDebited
+                              ? `Se restaurará la deuda y se devolverá el monto a ${paymentAccount(lastPayment.id)}.`
+                              : 'Se restaurará la deuda sin cambiar el saldo de tu cuenta.'}
+                        </Text>
+                      ) : null}
+                      <Button
+                        title="Cancelar"
+                        variant="ghost"
+                        fullWidth
+                        onPress={() => setConfirmation(null)}
+                      />
+                    </EnteringView>
+                  ) : null}
+                  {operationError ? <InlineNotice tone="error" message={operationError} /> : null}
+                  {operationMessage ? (
+                    <InlineNotice tone="success" message={operationMessage} />
+                  ) : null}
+                </View>
+              </EnteringView>
             ) : null}
             {!paymentOpen && operationError ? (
-              <Text {...typography.bodySm} color={colors.error}>
-                {operationError}
-              </Text>
+              <InlineNotice tone="error" message={operationError} />
             ) : null}
             {split ? null : (
               <>
@@ -713,82 +694,84 @@ function DebtDetail({
               />
             ) : null}
             {hasHistory && historyOpen ? (
-              <View layout={{ gap: spacing.sm }}>
-                {payments.map((payment) => (
-                  <PlanLine
-                    key={payment.id}
-                    title={`${payment.remainingInstallment ? 'Abono · ' : ''}${safeFormatSpanishDate(payment.paidDateISO)}`}
-                    subtitle={
-                      payment.bankGroupId
-                        ? 'Ver reparto'
-                        : payment.cashDebited
-                          ? paymentAccount(payment.id)
-                          : 'Incluido en el saldo'
-                    }
-                    onPress={splitAction(payment.bankGroupId)}
-                    value={formatCOP(payment.payment)}
-                    icon="checkCircle"
-                  />
-                ))}
-                {reversedExtraPayments.length ? (
-                  <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
-                    <Text {...typography.titleLg} color={colors.onSurface}>
-                      Abonos extra
-                    </Text>
-                    <Card variant="surface" padding={0}>
-                      {reversedExtraPayments.map((ep, idx) => (
-                        <View key={ep.id}>
-                          {idx > 0 ? (
+              <EnteringView key="payment-history">
+                <View layout={{ gap: spacing.sm }}>
+                  {payments.map((payment) => (
+                    <PlanLine
+                      key={payment.id}
+                      title={`${payment.remainingInstallment ? 'Abono · ' : ''}${safeFormatSpanishDate(payment.paidDateISO)}`}
+                      subtitle={
+                        payment.bankGroupId
+                          ? 'Ver reparto'
+                          : payment.cashDebited
+                            ? paymentAccount(payment.id)
+                            : 'Incluido en el saldo'
+                      }
+                      onPress={splitAction(payment.bankGroupId)}
+                      value={formatCOP(payment.payment)}
+                      icon="checkCircle"
+                    />
+                  ))}
+                  {reversedExtraPayments.length ? (
+                    <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
+                      <Text {...typography.titleLg} color={colors.onSurface}>
+                        Abonos extra
+                      </Text>
+                      <Card variant="surface" padding={0}>
+                        {reversedExtraPayments.map((ep, idx) => (
+                          <View key={ep.id}>
+                            {idx > 0 ? (
+                              <View
+                                layout={{ height: 1 }}
+                                style={{ background: colors.outlineVariant }}
+                              />
+                            ) : null}
                             <View
-                              layout={{ height: 1 }}
-                              style={{ background: colors.outlineVariant }}
-                            />
-                          ) : null}
-                          <View
-                            layout={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              paddingHorizontal: spacing.lg,
-                              paddingVertical: spacing.md,
-                              gap: spacing.md,
-                            }}
-                          >
-                            <View layout={{ flex: 1, gap: spacing.xxs }}>
+                              layout={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                paddingHorizontal: spacing.lg,
+                                paddingVertical: spacing.md,
+                                gap: spacing.md,
+                              }}
+                            >
+                              <View layout={{ flex: 1, gap: spacing.xxs }}>
+                                <Text
+                                  color={colors.onSurface}
+                                  fontSize={typography.titleMd.fontSize}
+                                  lineHeight={typography.titleMd.lineHeight}
+                                  fontWeight={typography.titleMd.fontWeight}
+                                >
+                                  {safeFormatSpanishDate(ep.dateISO)}
+                                </Text>
+                                <Text
+                                  color={colors.onSurfaceVariant}
+                                  fontSize={typography.bodySm.fontSize}
+                                  lineHeight={typography.bodySm.lineHeight}
+                                  fontWeight={typography.bodySm.fontWeight}
+                                >
+                                  {ep.deductFromOperating === false
+                                    ? 'Incluido en el saldo'
+                                    : `Descontado de ${account}`}
+                                </Text>
+                              </View>
                               <Text
-                                color={colors.onSurface}
+                                color={colors.primary}
+                                font={fonts.tabularBold}
                                 fontSize={typography.titleMd.fontSize}
                                 lineHeight={typography.titleMd.lineHeight}
-                                fontWeight={typography.titleMd.fontWeight}
                               >
-                                {safeFormatSpanishDate(ep.dateISO)}
-                              </Text>
-                              <Text
-                                color={colors.onSurfaceVariant}
-                                fontSize={typography.bodySm.fontSize}
-                                lineHeight={typography.bodySm.lineHeight}
-                                fontWeight={typography.bodySm.fontWeight}
-                              >
-                                {ep.deductFromOperating === false
-                                  ? 'Incluido en el saldo'
-                                  : `Descontado de ${account}`}
+                                {formatCOP(ep.amount)}
                               </Text>
                             </View>
-                            <Text
-                              color={colors.primary}
-                              font={fonts.tabularBold}
-                              fontSize={typography.titleMd.fontSize}
-                              lineHeight={typography.titleMd.lineHeight}
-                            >
-                              {formatCOP(ep.amount)}
-                            </Text>
                           </View>
-                        </View>
-                      ))}
-                    </Card>
-                  </View>
-                ) : null}
-              </View>
+                        ))}
+                      </Card>
+                    </View>
+                  ) : null}
+                </View>
+              </EnteringView>
             ) : null}
             {isCreditCard && activePlans.length > 0 ? (
               <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>

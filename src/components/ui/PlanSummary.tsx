@@ -1,9 +1,12 @@
-import { Text, View } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 import { IconTile } from './TabSurface'
 import { useAccessibility } from './useAccessibility'
+import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
+import { useValuePulse } from './useValuePulse'
 
 export function PlanAmount({
   label,
@@ -11,15 +14,26 @@ export function PlanAmount({
   icon,
   hint,
   hero = false,
+  pulse = false,
 }: {
   label: string
   value: string
   icon?: IconName
   hint?: string
   hero?: boolean
+  /** Pulses the value after a short debounce when it changes in place. */
+  pulse?: boolean
 }) {
   const { colors, fonts, fontScale, spacing, typography } = useTheme()
   const length = value.length * fontScale
+  const valueRef = useRef<ViewRef | null>(null)
+  const [pulseValue, setPulseValue] = useState(value)
+  useEffect(() => {
+    if (!pulse) return
+    const timer = setTimeout(() => setPulseValue(value), 180)
+    return () => clearTimeout(timer)
+  }, [pulse, value])
+  useValuePulse(valueRef, { value: pulseValue, enabled: pulse })
   return (
     <View layout={{ gap: spacing.xs, alignItems: 'center', paddingVertical: spacing.sm }}>
       <View layout={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
@@ -39,20 +53,22 @@ export function PlanAmount({
           {label}
         </Text>
       </View>
-      <Text
-        {...(length > 14
-          ? typography.headlineMd
-          : length > 11
-            ? typography.headlineLg
-            : hero
-              ? typography.displayLg
-              : typography.displayLgMobile)}
-        font={fonts.tabularBold}
-        color={hero ? colors.onSurface : colors.primary}
-        textAlign="center"
-      >
-        {value}
-      </Text>
+      <View ref={valueRef} layout={{ alignItems: 'center' }}>
+        <Text
+          {...(length > 14
+            ? typography.headlineMd
+            : length > 11
+              ? typography.headlineLg
+              : hero
+                ? typography.displayLg
+                : typography.displayLgMobile)}
+          font={fonts.tabularBold}
+          color={hero ? colors.onSurface : colors.primary}
+          textAlign="center"
+        >
+          {value}
+        </Text>
+      </View>
       {hint ? (
         <Text {...typography.bodyMd} textAlign="center" color={colors.onSurfaceVariant}>
           {hint}
@@ -80,6 +96,8 @@ export function PlanLine({
   expanded?: boolean
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const chevronRef = useRef<ViewRef | null>(null)
+  useDisclosureChevron(chevronRef, expanded ?? false)
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: () => onPress?.(),
     enabled: !!onPress,
@@ -147,9 +165,17 @@ export function PlanLine({
           {value}
         </Text>
       ) : null}
-      {onPress ? (
+      {expanded !== undefined ? (
+        <View ref={chevronRef} layout={{ width: 16, height: 16 }}>
+          <Icon
+            name="arrow"
+            layout={{ width: 16, height: 16 }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        </View>
+      ) : onPress ? (
         <Icon
-          name={expanded ? 'arrowUp' : 'arrow'}
+          name="arrow"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: colors.onSurfaceVariant }}
         />

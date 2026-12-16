@@ -1,8 +1,9 @@
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button } from '../../components/ui'
+import { Button, EnteringView } from '../../components/ui'
 import { AdaptiveContent, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
@@ -40,6 +41,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
         return
       }
       if (summary.duplicates > 0) {
+        hapticNotification('warning')
         setPhase('duplicate')
         return
       }
@@ -71,6 +73,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
         return
       }
       if (summary.duplicates > 0) {
+        hapticNotification('warning')
         setPhase('duplicate')
         return
       }
@@ -113,7 +116,8 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
       </View>
 
       {phase === 'opening' ? (
-        <View
+        <EnteringView
+          key="opening"
           layout={{
             ...(adaptive ? { flexGrow: 1 } : { flex: 1 }),
             alignItems: 'center',
@@ -151,9 +155,10 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
           >
             Apunta al comprobante. Puedes tomar hasta 10 fotos.
           </Text>
-        </View>
+        </EnteringView>
       ) : (
-        <View
+        <EnteringView
+          key={phase}
           layout={{
             ...(adaptive ? { flexGrow: 1 } : { flex: 1 }),
             alignItems: 'center',
@@ -170,7 +175,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
             }}
           >
             <Icon
-              name={phase === 'duplicate' ? 'check' : 'camera'}
+              name={phase === 'duplicate' ? 'alert' : 'camera'}
               resizeMode="contain"
               layout={{ width: 22, height: 22 }}
               style={{
@@ -220,7 +225,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
               onPress={() => navigation.goBack()}
             />
           </View>
-        </View>
+        </EnteringView>
       )}
     </>
   )

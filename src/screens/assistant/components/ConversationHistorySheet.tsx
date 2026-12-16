@@ -2,7 +2,13 @@ import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback, useState } from 'react'
 import { Icon } from '../../../assets/icons'
-import { Button, EmptyStateCard, FloatingIconButton, SheetFormLayout } from '../../../components/ui'
+import {
+  Button,
+  EmptyStateCard,
+  EnteringView,
+  FloatingIconButton,
+  SheetFormLayout,
+} from '../../../components/ui'
 import { useAccessibility } from '../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../components/ui/usePressFeedback'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
@@ -13,6 +19,10 @@ import type {
   StackNavigationProp,
 } from '../../../navigation/types'
 import { useTheme } from '../../../theme/tokens'
+
+declare const require: (specifier: string) => {
+  hapticNotification: (kind: 'warning' | 'success') => void
+}
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -128,31 +138,33 @@ export function ConversationHistoryPanel({
   const insets = useSafeAreaInsets()
   return (
     <View layout={{ width }} style={{ background: colors.surfaceContainerLow }}>
-      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent
-          layout={{
-            paddingTop: insets.top + spacing.lg,
-            paddingBottom: insets.bottom + spacing.lg,
-            paddingHorizontal: spacing.pageMargin,
-            gap: spacing.sm,
-          }}
-        >
-          <Text {...typography.titleLg} color={colors.onSurface}>
-            Historial
-          </Text>
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {entries.length
-              ? historyCountLabel(entries.length)
-              : 'Aquí aparecerán las conversaciones que cierres.'}
-          </Text>
-          {entries.map((entry) => (
-            <HistoryRow key={entry.id} entry={entry} onResume={onResume} />
-          ))}
-          {entries.length > 0 ? (
-            <Button variant="ghost" title="Gestionar historial" onPress={onManage} />
-          ) : null}
-        </ScrollViewContent>
-      </ScrollView>
+      <EnteringView layout={{ flex: 1 }}>
+        <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+          <ScrollViewContent
+            layout={{
+              paddingTop: insets.top + spacing.lg,
+              paddingBottom: insets.bottom + spacing.lg,
+              paddingHorizontal: spacing.pageMargin,
+              gap: spacing.sm,
+            }}
+          >
+            <Text {...typography.titleLg} color={colors.onSurface}>
+              Historial
+            </Text>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {entries.length
+                ? historyCountLabel(entries.length)
+                : 'Aquí aparecerán las conversaciones que cierres.'}
+            </Text>
+            {entries.map((entry) => (
+              <HistoryRow key={entry.id} entry={entry} onResume={onResume} />
+            ))}
+            {entries.length > 0 ? (
+              <Button variant="ghost" title="Gestionar historial" onPress={onManage} />
+            ) : null}
+          </ScrollViewContent>
+        </ScrollView>
+      </EnteringView>
     </View>
   )
 }
@@ -186,6 +198,7 @@ export function ConversationHistorySheet() {
   const handleClear = useCallback(() => {
     setSelected(undefined)
     setClearArmed(true)
+    require('../../../native/haptics').hapticNotification('warning')
   }, [])
 
   const handleConfirmClear = useCallback(() => {
@@ -194,10 +207,12 @@ export function ConversationHistorySheet() {
       params.onDelete?.(selected.id)
       setEntries((items) => items.filter((item) => item.id !== selected.id))
       setSelected(undefined)
+      require('../../../native/haptics').hapticNotification('success')
       return
     }
     params.onClearAll?.()
     setEntries([])
+    require('../../../native/haptics').hapticNotification('success')
   }, [params, selected])
 
   const empty = entries.length === 0
@@ -279,6 +294,7 @@ export function ConversationHistorySheet() {
                     ? () => {
                         setSelected(entry)
                         setClearArmed(true)
+                        require('../../../native/haptics').hapticNotification('warning')
                       }
                     : undefined
                 }

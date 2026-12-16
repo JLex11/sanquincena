@@ -1,4 +1,4 @@
-import { useNavigation, useRoute } from 'nitro-ui-navigation'
+import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   createListDataSource,
   List,
@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -60,6 +61,7 @@ type AnchorTarget = 'accounts' | 'surfaceTop'
 
 interface HeroItemData {
   debtor: string
+  sharedElementId: string
   hasPending: boolean
   pendingCount: number
   amountLabel: string
@@ -162,17 +164,19 @@ const HeroBlock = memo(function HeroBlock({
       >
         {data.hasPending ? `${data.debtor} te debe` : `${data.debtor} te pagó`}
       </Text>
-      <Text
-        {...typography.displayLg}
-        fontSize={fontSize}
-        lineHeight={lineHeight}
-        font={fonts.tabularBold}
-        color={colors.onSurface}
-        textAlign="center"
-        numberOfLines={1}
-      >
-        {data.amountLabel}
-      </Text>
+      <SharedElement id={data.sharedElementId}>
+        <Text
+          {...typography.displayLg}
+          fontSize={fontSize}
+          lineHeight={lineHeight}
+          font={fonts.tabularBold}
+          color={colors.onSurface}
+          textAlign="center"
+          numberOfLines={1}
+        >
+          {data.amountLabel}
+        </Text>
+      </SharedElement>
       <View
         layout={{
           flexDirection: 'row',
@@ -313,47 +317,49 @@ const SurfaceTopBlock = memo(function SurfaceTopBlock({
         style={{ background: colors.canvas, cornerRadius: data.radius }}
       >
         {data.noticeMessage ? (
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.sm + spacing.xxs,
-              paddingLeft: spacing.md + spacing.xxs,
-              paddingRight: spacing.sm - spacing.xxs,
-              paddingVertical: spacing.xs + spacing.xxs,
-              marginBottom: spacing.lg,
-            }}
-            style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
-          >
-            <Icon
-              name="check"
-              resizeMode="contain"
-              layout={{ width: 20, height: 20 }}
-              style={{ tintColor: colors.onPrimaryContainer }}
-            />
-            <Text
-              {...typography.bodyMd}
-              fontWeight="semibold"
-              color={colors.onPrimaryContainer}
-              layout={{ flex: 1 }}
+          <EnteringView key={data.noticeMessage}>
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.sm + spacing.xxs,
+                paddingLeft: spacing.md + spacing.xxs,
+                paddingRight: spacing.sm - spacing.xxs,
+                paddingVertical: spacing.xs + spacing.xxs,
+                marginBottom: spacing.lg,
+              }}
+              style={{ background: colors.primaryContainer, cornerRadius: radii.md }}
             >
-              {data.noticeMessage}
-            </Text>
-            <Button
-              variant="ghost"
-              accessibilityLabel="Cerrar aviso"
-              onPress={onDismissNotice}
-              layout={{ width: 44, height: 44, paddingHorizontal: 0 }}
-              leftIcon={
-                <Icon
-                  name="close"
-                  resizeMode="contain"
-                  layout={{ width: 18, height: 18 }}
-                  style={{ tintColor: colors.onPrimaryContainer }}
-                />
-              }
-            />
-          </View>
+              <Icon
+                name="check"
+                resizeMode="contain"
+                layout={{ width: 20, height: 20 }}
+                style={{ tintColor: colors.onPrimaryContainer }}
+              />
+              <Text
+                {...typography.bodyMd}
+                fontWeight="semibold"
+                color={colors.onPrimaryContainer}
+                layout={{ flex: 1 }}
+              >
+                {data.noticeMessage}
+              </Text>
+              <Button
+                variant="ghost"
+                accessibilityLabel="Cerrar aviso"
+                onPress={onDismissNotice}
+                layout={{ width: 44, height: 44, paddingHorizontal: 0 }}
+                leftIcon={
+                  <Icon
+                    name="close"
+                    resizeMode="contain"
+                    layout={{ width: 18, height: 18 }}
+                    style={{ tintColor: colors.onPrimaryContainer }}
+                  />
+                }
+              />
+            </View>
+          </EnteringView>
         ) : null}
       </View>
     </View>
@@ -783,9 +789,10 @@ function DebtorDetail({
         type: 'hero',
         data: {
           debtor: group.debtor,
+          sharedElementId: `receivable-${encodeURIComponent(group.key)}`,
           hasPending,
           pendingCount,
-          amountLabel: formatCOP(hasPending ? group.pendingTotal : group.heroTotal),
+          amountLabel: formatCOP(group.heroTotal),
           overduePending: group.hasOverduePending,
           overdueDateISO: group.hasOverduePending
             ? (group.pendingReceivables[0]?.expectedDateISO ?? null)

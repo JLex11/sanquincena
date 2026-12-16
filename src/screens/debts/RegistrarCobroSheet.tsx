@@ -3,7 +3,13 @@ import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
-import { Button, SelectField, SheetFormLayout } from '../../components/ui'
+import {
+  Button,
+  EnteringView,
+  InlineNotice,
+  SelectField,
+  SheetFormLayout,
+} from '../../components/ui'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { type CollectionSplit, suggestSplit } from '../../domain/collectionSplit'
@@ -183,22 +189,28 @@ export function RegistrarCobroSheet() {
   let resultTitle: string
   let resultDetail: string
   let resultTitleColor = colors.onSurface
+  let resultClass: 'empty' | 'over' | 'error' | 'complete' | 'partial'
   if (error) {
     if (amount <= 0) {
+      resultClass = 'empty'
       resultTitle = 'Ingresa un monto'
       resultDetail = 'Escribe cuánto cobras en este abono y el resultado se actualiza aquí.'
     } else if (amount > remaining) {
+      resultClass = 'over'
       resultTitle = `No puede superar el saldo de ${formatCOP(remaining)}`
       resultDetail = `El saldo por cobrar de ${selected.title} es ${formatCOP(remaining)}. Ajusta el monto para continuar.`
       resultTitleColor = colors.error
     } else {
+      resultClass = 'error'
       resultTitle = error
       resultDetail = 'Ajusta el monto para continuar.'
     }
   } else if (amount === remaining) {
+    resultClass = 'complete'
     resultTitle = 'La cuenta quedará cobrada'
     resultDetail = `Abonas los ${formatCOP(amount)} restantes. ${selected.title} pasa a Cobrado.`
   } else {
+    resultClass = 'partial'
     resultTitle = `Quedará por cobrar ${formatCOP(remaining - amount)}`
     resultDetail = `Abonas ${formatCOP(amount)} a ${selected.title}. El faltante baja de ${formatCOP(remaining)} a ${formatCOP(remaining - amount)}.`
   }
@@ -374,17 +386,19 @@ export function RegistrarCobroSheet() {
           }}
         />
       ) : (
-        <View
-          layout={{ gap: spacing.xxs, padding: spacing.lg }}
-          style={{ background: colors.surfaceContainerLow, cornerRadius: radii.lg }}
-        >
-          <Text {...typography.titleMd} color={resultTitleColor}>
-            {resultTitle}
-          </Text>
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {resultDetail}
-          </Text>
-        </View>
+        <EnteringView key={resultClass}>
+          <View
+            layout={{ gap: spacing.xxs, padding: spacing.lg }}
+            style={{ background: colors.surfaceContainerLow, cornerRadius: radii.lg }}
+          >
+            <Text {...typography.titleMd} color={resultTitleColor}>
+              {resultTitle}
+            </Text>
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {resultDetail}
+            </Text>
+          </View>
+        </EnteringView>
       )}
 
       <View layout={{ gap: spacing.xs }}>
@@ -433,11 +447,7 @@ export function RegistrarCobroSheet() {
         />
       </View>
 
-      {submitError ? (
-        <Text {...typography.bodySm} color={colors.error}>
-          {submitError}
-        </Text>
-      ) : null}
+      {submitError ? <InlineNotice tone="error" message={submitError} /> : null}
     </SheetFormLayout>
   )
 }

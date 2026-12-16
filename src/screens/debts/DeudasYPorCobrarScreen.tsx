@@ -6,6 +6,7 @@ import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
+  EnteringView,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -274,16 +275,18 @@ export function DeudasYPorCobrarScreen({
             onPress={() => setPaid(!paid)}
           />
         ) : null}
-        {paid
-          ? settled.map((debt) => (
+        {paid ? (
+          <EnteringView key="paid-debts">
+            {settled.map((debt) => (
               <PlanLine
                 key={debt.id}
                 title={debt.name}
                 icon="checkCircle"
                 onPress={() => open(debt.id)}
               />
-            ))
-          : null}
+            ))}
+          </EnteringView>
+        ) : null}
         {state.debts.length ? (
           <PlanLine
             title="Vista de tarjetas"
@@ -293,7 +296,7 @@ export function DeudasYPorCobrarScreen({
           />
         ) : null}
         {wallet && state.debts.length ? (
-          <>
+          <EnteringView key="debt-wallet">
             <DebtCardPager
               debts={state.debts}
               activeIndex={Math.min(active, state.debts.length - 1)}
@@ -320,7 +323,7 @@ export function DeudasYPorCobrarScreen({
                 ))}
               </View>
             ) : null}
-          </>
+          </EnteringView>
         ) : null}
       </View>
     ) : null

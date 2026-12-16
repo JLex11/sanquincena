@@ -7,6 +7,8 @@ import {
   Badge,
   Button,
   Card,
+  EnteringView,
+  InlineNotice,
   SegmentedControl,
   type SegmentedOption,
   SheetBackButton,
@@ -163,7 +165,7 @@ function ScenarioDateField({
         onPress={() => setCalendarOpen((v) => !v)}
       />
       {calendarOpen ? (
-        <>
+        <EnteringView layout={{ gap: spacing.xs }}>
           <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
             {[0, 1, 3].map((months) => (
               <Button
@@ -182,7 +184,7 @@ function ScenarioDateField({
             onSelect={select}
             onMonthChange={() => {}}
           />
-        </>
+        </EnteringView>
       ) : null}
     </View>
   )
@@ -903,6 +905,7 @@ export function WhatIfSheet() {
       return
     }
     saveScenario(scenarioNameRef.current, { ...latest, enabled: true })
+    hapticNotification('success')
     clearDraft()
     setBaseline(JSON.stringify([latest, scenarioNameRef.current]))
     setPanel('edit')
@@ -1301,33 +1304,35 @@ export function WhatIfSheet() {
                     </Text>
                   ) : null}
                   {confirmDeleteId === saved.id ? (
-                    <View layout={{ gap: spacing.xs }}>
-                      <Text
-                        color={colors.error}
-                        fontSize={typography.bodySm.fontSize}
-                        lineHeight={typography.bodySm.lineHeight}
-                      >
-                        Se eliminará este escenario guardado. Esta acción no se puede deshacer.
-                      </Text>
-                      <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-                        <Button
-                          title="Confirmar borrado"
-                          variant="destructive"
-                          size="sm"
-                          onPress={() => {
-                            deleteScenario(saved.id)
-                            setConfirmDeleteId(null)
-                            hapticNotification('success')
-                          }}
-                        />
-                        <Button
-                          title="Cancelar"
-                          variant="ghost"
-                          size="sm"
-                          onPress={() => setConfirmDeleteId(null)}
-                        />
+                    <EnteringView key={`delete-${saved.id}`}>
+                      <View layout={{ gap: spacing.xs }}>
+                        <Text
+                          color={colors.error}
+                          fontSize={typography.bodySm.fontSize}
+                          lineHeight={typography.bodySm.lineHeight}
+                        >
+                          Se eliminará este escenario guardado. Esta acción no se puede deshacer.
+                        </Text>
+                        <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                          <Button
+                            title="Confirmar borrado"
+                            variant="destructive"
+                            size="sm"
+                            onPress={() => {
+                              deleteScenario(saved.id)
+                              setConfirmDeleteId(null)
+                              hapticNotification('success')
+                            }}
+                          />
+                          <Button
+                            title="Cancelar"
+                            variant="ghost"
+                            size="sm"
+                            onPress={() => setConfirmDeleteId(null)}
+                          />
+                        </View>
                       </View>
-                    </View>
+                    </EnteringView>
                   ) : (
                     <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                       <Button
@@ -1394,9 +1399,11 @@ export function WhatIfSheet() {
           first={
             <>
               {preview.error || projection.error ? (
-                <Card variant="warning">
-                  <Text {...body}>{preview.error ?? projection.error}</Text>
-                </Card>
+                <EnteringView key={preview.error ?? projection.error}>
+                  <Card variant="warning">
+                    <Text {...body}>{preview.error ?? projection.error}</Text>
+                  </Card>
+                </EnteringView>
               ) : intent === 'custom' && !hasChanges ? (
                 <SectionTitle>Elige el primer cambio</SectionTitle>
               ) : (
@@ -1412,7 +1419,12 @@ export function WhatIfSheet() {
                   debtGoalMonths={debtMode === 'goal' && goalMet ? Number(debtMonths) : undefined}
                 />
               )}
-              {savedNotice ? <Text {...body}>{savedNotice}</Text> : null}
+              {savedNotice ? (
+                <InlineNotice
+                  message={savedNotice}
+                  tone={savedNotice.startsWith('Escenario guardado') ? 'success' : 'neutral'}
+                />
+              ) : null}
             </>
           }
           second={
@@ -1714,20 +1726,22 @@ export function WhatIfSheet() {
                       onPress={() => setFinanceEdit(financeEdit === 'purchase' ? null : 'purchase')}
                     />
                     {financeEdit === 'purchase' ? (
-                      <View layout={{ gap: spacing.sm }}>
-                        <MoneyInput
-                          label="Monto financiado"
-                          value={financing.principal}
-                          onChangeValue={(principal) =>
-                            update({ newDebt: { ...financing, principal } })
-                          }
-                        />
-                        <TextField
-                          label="Nombre"
-                          value={financing.name}
-                          onChangeText={(name) => update({ newDebt: { ...financing, name } })}
-                        />
-                      </View>
+                      <EnteringView key="finance-purchase-editor">
+                        <View layout={{ gap: spacing.sm }}>
+                          <MoneyInput
+                            label="Monto financiado"
+                            value={financing.principal}
+                            onChangeValue={(principal) =>
+                              update({ newDebt: { ...financing, principal } })
+                            }
+                          />
+                          <TextField
+                            label="Nombre"
+                            value={financing.name}
+                            onChangeText={(name) => update({ newDebt: { ...financing, name } })}
+                          />
+                        </View>
+                      </EnteringView>
                     ) : null}
                     <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                     <ScenarioRow
@@ -1738,25 +1752,27 @@ export function WhatIfSheet() {
                       onPress={() => setFinanceEdit(financeEdit === 'rate' ? null : 'rate')}
                     />
                     {financeEdit === 'rate' ? (
-                      <TextField
-                        label="Tasa E.A. (%)"
-                        value={
-                          newDebtRateText ??
-                          String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
-                        }
-                        keyboardType="decimal"
-                        onBeforeTextChange={(edit) =>
-                          sanitizeDecimalInput(edit.text, edit.proposedText)
-                        }
-                        onChangeText={(text) => {
-                          setNewDebtRateText(text)
-                          const parsed = Number(text.replace(',', '.'))
-                          const rate = Number.isFinite(parsed)
-                            ? Math.min(100, Math.max(0, parsed)) / 100
-                            : 0
-                          update({ newDebt: { ...financing, annualRateEA: rate } })
-                        }}
-                      />
+                      <EnteringView key="finance-rate-editor">
+                        <TextField
+                          label="Tasa E.A. (%)"
+                          value={
+                            newDebtRateText ??
+                            String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
+                          }
+                          keyboardType="decimal"
+                          onBeforeTextChange={(edit) =>
+                            sanitizeDecimalInput(edit.text, edit.proposedText)
+                          }
+                          onChangeText={(text) => {
+                            setNewDebtRateText(text)
+                            const parsed = Number(text.replace(',', '.'))
+                            const rate = Number.isFinite(parsed)
+                              ? Math.min(100, Math.max(0, parsed)) / 100
+                              : 0
+                            update({ newDebt: { ...financing, annualRateEA: rate } })
+                          }}
+                        />
+                      </EnteringView>
                     ) : null}
                     <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                     <ScenarioDateField

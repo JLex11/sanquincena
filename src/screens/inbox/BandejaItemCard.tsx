@@ -1,8 +1,8 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { Button, Card, EnteringView, ToggleSwitch } from '../../components/ui'
+import { Button, Card, EnteringView, InlineNotice, ToggleSwitch } from '../../components/ui'
 import { PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { useDisclosureChevron } from '../../components/ui/useDisclosureChevron'
@@ -16,6 +16,7 @@ import type { TransactionObservation } from '../../domain/inbox/types'
 import { pocketDisplayLabel } from '../../domain/pockets'
 import { receivableRemainingAmount, wasCollectionReversed } from '../../domain/receivable'
 import type { Debt, Pocket, Receivable } from '../../domain/types'
+import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import type { InboxConfirmOptions } from '../../state/InboxStore'
@@ -55,10 +56,48 @@ export interface BandejaItemCardProps {
   pockets: readonly Pocket[]
   /** Receivables for linking incoming transfers to pending accounts. */
   receivables: readonly Receivable[]
-  onConfirm: (itemId: string, options: InboxConfirmOptions) => void
+  onConfirm: (
+    itemId: string,
+    options: InboxConfirmOptions,
+  ) => { ok: boolean; error?: string } | undefined
   onEdit?: () => void
   onIgnore: (itemId: string) => void
   onUndo: (itemId: string) => void
+  /** Exiting snapshot mounted by the sheet while the card fades out. */
+  exiting?: boolean
+}
+
+function CardMotion({ exiting = false, children }: { exiting?: boolean; children: ReactNode }) {
+  const { motion, spacing } = useTheme()
+  const ref = useRef<ViewRef | null>(null)
+
+  useLayoutEffect(() => {
+    const view = ref.current
+    if (view === null) return
+    if (exiting) {
+      view
+        .animate(motion.surfaceExit, motion.curve, () => {
+          view.opacity = 0
+          view.setTranslation(0, spacing.md, 0)
+        })
+        .startAnimation()
+      return
+    }
+    view.opacity = 0
+    view.setTranslation(0, 6, 0)
+    view
+      .animate(motion.surfaceEnter, motion.curve, () => {
+        view.opacity = 1
+        view.setTranslation(0, 0, 0)
+      })
+      .startAnimation()
+  }, [exiting, motion.curve, motion.surfaceEnter, motion.surfaceExit, spacing.md])
+
+  return (
+    <View ref={ref} layout={{ width: '100%' }}>
+      {children}
+    </View>
+  )
 }
 
 function duplicateCopy(duplicate: NonNullable<InboxItem['duplicateOf']>): string {
@@ -231,6 +270,7 @@ export function BandejaItemCard({
   onEdit,
   onIgnore,
   onUndo,
+  exiting,
 }: BandejaItemCardProps) {
   const root = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors, radii, spacing, typography } = useTheme()
@@ -300,6 +340,30 @@ export function BandejaItemCard({
   )
   const needsChoice = pickerProps.needsChoice
   const installmentsTotal = observation?.installmentsCount ?? 1
+
+  const handleConfirm = (options: InboxConfirmOptions) => {
+    try {
+      const outcome = onConfirm(item.id, options)
+      if (outcome === undefined) return
+      if (outcome.ok) {
+        hapticNotification('success')
+      } else if (outcome.error?.includes('Registrar de todos modos')) {
+        hapticNotification('warning')
+      } else {
+        hapticNotification('error')
+      }
+    } catch {
+      hapticNotification('error')
+    }
+  }
+  const handleIgnore = () => {
+    hapticSelection()
+    onIgnore(item.id)
+  }
+  const handleUndo = () => {
+    hapticSelection()
+    onUndo(item.id)
+  }
 
   const title =
     draft?.title ??
@@ -396,14 +460,10 @@ export function BandejaItemCard({
           item.registration.collectionId,
         ))
     return (
-      <EnteringView key={item.status}>
+      <CardMotion key={item.status} exiting={exiting}>
         <Card variant="low" padding={spacing.md} layout={{ gap: spacing.sm }}>
           <ItemHeader observation={observation} icon={tileIcon} tone={tileTone} />
-          {item.error ? (
-            <Text {...typography.bodySm} color={colors.error}>
-              {item.error}
-            </Text>
-          ) : null}
+          {item.error ? <InlineNotice message={item.error} tone="error" /> : null}
 
           {splitReceipt ? (
             <PlanLine
@@ -506,11 +566,11 @@ export function BandejaItemCard({
                     ? `Desvincular ${title} sin cambiar el saldo`
                     : `Deshacer ${title}. ${registeredCashCopy(observation?.direction, item.registration?.affectsCash, item.registration?.kind, matchedPocket?.name)}`
               }
-              onPress={() => onUndo(item.id)}
+              onPress={handleUndo}
             />
           </View>
         </Card>
-      </EnteringView>
+      </CardMotion>
     )
   }
 
@@ -600,7 +660,7 @@ export function BandejaItemCard({
       : ''
 
   return (
-    <EnteringView key={item.status}>
+    <CardMotion key={item.status} exiting={exiting}>
       <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
         <ItemHeader observation={observation} icon={tileIcon} tone={tileTone} />
 
@@ -639,16 +699,7 @@ export function BandejaItemCard({
           />
         ) : null}
 
-        {item.error !== undefined ? (
-          <Text
-            color={colors.error}
-            fontSize={typography.bodySm.fontSize}
-            fontWeight={typography.bodySm.fontWeight}
-            lineHeight={typography.bodySm.lineHeight}
-          >
-            {item.error}
-          </Text>
-        ) : null}
+        {item.error !== undefined ? <InlineNotice message={item.error} tone="error" /> : null}
 
         {item.duplicateOf !== undefined ? (
           <View
@@ -689,16 +740,14 @@ export function BandejaItemCard({
               {...bank}
               onCashChange={setCashChoice}
               onConfirm={(match) =>
-                onConfirm(item.id, { displayedResult: result, bankMatch: match, affectsCash })
+                handleConfirm({ displayedResult: result, bankMatch: match, affectsCash })
               }
             />
           ) : canConfirm && links.length && !item.duplicateOf ? (
             <ExistingCollectionChoices
               links={links}
               onOther={dismissLinks}
-              onLink={(ids) =>
-                onConfirm(item.id, { displayedResult: result, linkedCollectionIds: ids })
-              }
+              onLink={(ids) => handleConfirm({ displayedResult: result, linkedCollectionIds: ids })}
             />
           ) : canConfirm && canLinkReceivable && observation !== undefined ? (
             <ReceivableLinkPicker {...pickerProps} />
@@ -757,7 +806,7 @@ export function BandejaItemCard({
                   ? undefined
                   : { flex: 1 }
               }
-              onPress={() => onIgnore(item.id)}
+              onPress={handleIgnore}
             />
             {canConfirm && !needsChoice && !bank && !links.length && !item.duplicateOf ? (
               <Button
@@ -767,7 +816,7 @@ export function BandejaItemCard({
                 size="sm"
                 layout={{ flex: 3 }}
                 disabled={invalidSplit}
-                onPress={() => onConfirm(item.id, confirmOptions(false))}
+                onPress={() => handleConfirm(confirmOptions(false))}
               />
             ) : null}
           </View>
@@ -790,11 +839,11 @@ export function BandejaItemCard({
               ])}
               amount={observation.amount}
               effect={effectLongCopy}
-              onConfirm={() => onConfirm(item.id, confirmOptions(true))}
+              onConfirm={() => handleConfirm(confirmOptions(true))}
             />
           ) : null}
         </View>
       </Card>
-    </EnteringView>
+    </CardMotion>
   )
 }

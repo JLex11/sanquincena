@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef } from 'react'
+import { createContext, useContext, useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -11,6 +11,13 @@ import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type MetricAnswerData = Extract<ChatAnswer, { kind: 'metric' }>
+
+/** Archived/historical turns render read-only, so live value pulses stay off. */
+export const AnswerPulseContext = createContext(true)
+
+export function useAnswerPulseEnabled(): boolean {
+  return useContext(AnswerPulseContext)
+}
 
 export interface MetricAnswerProps extends AnswerHandlers {
   answer: MetricAnswerData
@@ -201,6 +208,8 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
+  const amountRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
 
   const { detail } = answer
   const { heading, amount, caption } = metricSummary(answer)
@@ -213,6 +222,9 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
       ? { label: 'Comparar con el período anterior', patch: { compare: 'previous_period' } }
       : undefined
 
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(amountRef, { value: amountLabel, enabled: pulseEnabled })
   useAccessibility(
     summaryRef,
     [heading, !detail && answer.title, amountLabel, scope, caption].filter(Boolean).join('. '),
@@ -268,7 +280,9 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
             {answer.title}
           </Text>
         ) : null}
-        <AnswerAmount label={amountLabel} negative={amount < 0} />
+        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+          <AnswerAmount label={amountLabel} negative={amount < 0} />
+        </View>
         {caption ? (
           <Text
             color={colors.onSurfaceVariant}

@@ -24,8 +24,13 @@ export interface QuickActionRowProps {
 /** One row of a field's quick-action menu, staggered in after the panel. */
 export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const disabled = Boolean(action.disabled)
+  const select = () => {
+    if (!disabled) onSelect(action)
+  }
   const { viewRef, gestureRecognizers } = usePressFeedback({
-    onPress: () => onSelect(action),
+    onPress: select,
+    enabled: !disabled,
     pressedScale: 0.985,
   })
   useMenuRowEntrance(viewRef, index)
@@ -35,16 +40,16 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
       .filter(Boolean)
       .join(', '),
     'button',
-    true,
+    !disabled,
     action.active ?? false,
-    () => onSelect(action),
+    select,
   )
 
   return (
     <View
       ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
+      gestureRecognizers={disabled ? undefined : gestureRecognizers}
+      isUserInteractionEnabled={!disabled}
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -54,11 +59,11 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
         paddingVertical: 6,
       }}
       // Same row radius as the other anchored menus: 16 panel − 4 padding = 12.
-      style={{ cornerRadius: radii.md }}
+      style={{ cornerRadius: radii.md, opacity: disabled ? 0.45 : 1 }}
     >
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text
-          color={colors.onSurface}
+          color={disabled ? colors.onSurfaceVariant : colors.onSurface}
           fontSize={typography.labelMd.fontSize}
           lineHeight={typography.labelMd.lineHeight}
           fontWeight={action.active ? 'semibold' : typography.labelMd.fontWeight}
@@ -78,7 +83,7 @@ export function QuickActionRow({ action, index, onSelect }: QuickActionRowProps)
           </Text>
         ) : null}
       </View>
-      {action.active ? (
+      {action.active && !disabled ? (
         <Icon
           name="check"
           resizeMode="contain"
