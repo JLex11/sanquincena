@@ -793,9 +793,13 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   test('compact bar height and assistant keyboard preserve safe positioning', () => {
     const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
     const bar = readProjectFile('src/navigation/MainTabBar.tsx')
-    expect(header).toMatch(/export const TAB_BAR_HEIGHT\s*=\s*64\b/)
-    expect(bar).toMatch(/height:\s*TAB_BAR_HEIGHT\s*\+\s*bottom/)
-    expect(bar).toMatch(/paddingBottom:\s*bottom/)
+    expect(header).toMatch(/export const TAB_BAR_HEIGHT\s*=\s*72\b/)
+    expect(header).toMatch(/export const TAB_BAR_DOCK_HEIGHT\s*=\s*56\b/)
+    expect(header).toMatch(/export const TAB_BAR_FAB_GAP\s*=\s*10\b/)
+    expect(bar).toContain('<MenuSurface')
+    expect(bar).toContain('blurSourceRef={blurSourceRef}')
+    expect(bar).toContain('bottom: bottom + TAB_BAR_BOTTOM_PADDING')
+    expect(bar).toContain('accessibilityIdentifier="tab-bar-expand"')
     expect(bar).toContain('useKeyboardInset()')
     expect(bar).toContain('useAppKeyboardInset()')
     expect(bar).toMatch(/keyboardInset > 0 && tabs\.some\(.*AsistenteTab.*selected/)
@@ -804,15 +808,39 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(bar).toContain('renderRail=')
     expect(header).toMatch(/TAB_BAR_BOTTOM_PADDING\s*=\s*spacing\.sm/)
     expect(header).toMatch(/TAB_BAR_ITEM_HEIGHT\s*=\s*TAB_BAR_HEIGHT\s*-\s*TAB_BAR_BOTTOM_PADDING/)
-    expect(bar).toContain('paddingBottom: bottom + TAB_BAR_BOTTOM_PADDING')
-    expect(bar).toContain("justifyContent: 'center'")
-    expect(bar).toContain('gap: spacing.sm')
-    expect(bar).toContain('maxWidth: TAB_ITEM_MAX_WIDTH')
-    expect(bar).toContain("width: '100%'")
-    expect(bar).toContain('height: TAB_BAR_ITEM_HEIGHT')
+    expect(bar).toContain('flex: 1')
+    expect(bar).toContain('height: dockHeight')
     const fab = readProjectFile('src/components/ui/QuickAddFab.tsx')
-    expect(fab).toContain(
-      'insets.bottom + TAB_BAR_BOTTOM_PADDING + (TAB_BAR_ITEM_HEIGHT - size) / 2',
+    expect(fab).toContain('insets.bottom + TAB_BAR_BOTTOM_PADDING')
+    expect(fab).toContain('right: spacing.md')
+  })
+
+  test('compact tab bar slides a shared active pill between equal columns', () => {
+    const bar = readProjectFile('src/navigation/MainTabBar.tsx')
+    expect(bar).toContain(
+      'indicator.setTranslation(columnX(previous.index) - columnX(activeIndex), 0, 0)',
+    )
+    expect(bar).toContain('.animateSpring(motion.selectionSlide, 0.85')
+    expect(readProjectFile('src/theme/tokens.ts')).toContain('selectionSlide: 0.3')
+    expect(bar).toContain('ref={indicatorRef}')
+    expect(bar).toContain('isUserInteractionEnabled={false}')
+    expect(bar).toContain('background: colors.surfaceContainer')
+    expect(bar).not.toContain('background: selected ? colors.surfaceContainer : colors.canvas')
+    const widthEffect = bar.slice(
+      bar.indexOf('// Width belongs to the layout'),
+      bar.indexOf('// Snap dock width immediately'),
+    )
+    expect(widthEffect).toContain('rowWidthRef.current = width')
+    expect(widthEffect).not.toContain('activeIndex')
+    const selectionStart = bar.indexOf('// Yoga owns the pill')
+    const selectionEffect = bar.slice(
+      selectionStart,
+      bar.indexOf('if (layout.adaptive) {', selectionStart),
+    )
+    expect(selectionEffect).toContain('const width = rowWidthRef.current')
+    expect(selectionEffect).not.toContain('getFrame')
+    expect(selectionEffect).not.toContain(
+      '[activeIndex, layout.adaptive, motion.stateChange, tabs]',
     )
   })
 

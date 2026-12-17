@@ -44,6 +44,8 @@ export {
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   TAB_BAR_BOTTOM_PADDING,
+  TAB_BAR_DOCK_HEIGHT,
+  TAB_BAR_FAB_GAP,
   TAB_BAR_HEIGHT,
   TAB_BAR_ITEM_HEIGHT,
   useScrollingHeader,

@@ -24,6 +24,7 @@ import {
 import { Icon, type IconName } from '../../assets/icons'
 import type { ThemeMode } from '../../domain/types'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
+import { useTabBarScrollReporter } from '../../navigation/TabBarScrollContext'
 import { isPeerPageRoute } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -51,7 +52,9 @@ export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
 // Chevron trailing the dropdown title (see the spacer mirroring it in the title row).
 const TITLE_MENU_ICON_SIZE = 12
-export const TAB_BAR_HEIGHT = 64
+export const TAB_BAR_HEIGHT = 72
+export const TAB_BAR_DOCK_HEIGHT = 56
+export const TAB_BAR_FAB_GAP = 10
 export const TAB_BAR_BOTTOM_PADDING = spacing.sm
 export const TAB_BAR_ITEM_HEIGHT = TAB_BAR_HEIGHT - TAB_BAR_BOTTOM_PADDING
 
@@ -496,6 +499,8 @@ export function useScrollingHeader() {
   const veil = useRef<ViewRef | null>(null)
   const sidebarSurface = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
+  const navigation = useNavigation()
+  const tabBarScroll = useTabBarScrollReporter()
   const setSidebarSurface = useCallback((view: ViewRef | null) => {
     sidebarSurface.current = view
     if (view) view.opacity = opacity.current
@@ -503,13 +508,24 @@ export function useScrollingHeader() {
   useLayoutEffect(() => {
     if (veil.current) veil.current.opacity = opacity.current
   }, [])
-  const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
-    const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
-    if (next === opacity.current) return
-    opacity.current = next
-    if (veil.current) veil.current.opacity = next
-    if (sidebarSurface.current) sidebarSurface.current.opacity = next
-  }, [])
+  useEffect(() => {
+    return navigation.addListener('focus', () => {
+      tabBarScroll.reset()
+    })
+  }, [navigation, tabBarScroll])
+  const onScroll = useCallback(
+    ({ contentOffset }: ScrollEvent) => {
+      if (navigation.isFocused()) {
+        tabBarScroll.reportScroll(contentOffset.y)
+      }
+      const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
+      if (next === opacity.current) return
+      opacity.current = next
+      if (veil.current) veil.current.opacity = next
+      if (sidebarSurface.current) sidebarSurface.current.opacity = next
+    },
+    [navigation, tabBarScroll],
+  )
   return { veil, onScroll, setSidebarSurface }
 }
 

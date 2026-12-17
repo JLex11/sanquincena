@@ -23,6 +23,7 @@ import { ShortcutSync } from '../state/ShortcutSync'
 import { TextShareSync } from '../state/TextShareSync'
 import { radii } from '../theme/tokens'
 import { MainTabBar } from './MainTabBar'
+import { TabBarScrollProvider } from './TabBarScrollContext'
 import { tabHomeTarget } from './tabReset'
 import type {
   AssistantStackParamList,
@@ -519,7 +520,7 @@ function MainTabs() {
     <Tab.Navigator
       nativeTabBar={false}
       layout={({ state, descriptors, children }) => (
-        <>
+        <TabBarScrollProvider activeTabKey={state.routes[state.index]?.key}>
           <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
           <MainTabBar
             blurSourceRef={backdropRef}
@@ -537,7 +538,7 @@ function MainTabs() {
               }
             })}
           />
-        </>
+        </TabBarScrollProvider>
       )}
     >
       <Tab.Screen

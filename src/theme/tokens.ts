@@ -173,6 +173,8 @@ export const typography = {
 
 export const motion = {
   stateChange: 0.12,
+  /** Sliding selection pill between tabs or equal segments. */
+  selectionSlide: 0.3,
   surfaceEnter: 0.24,
   surfaceExit: 0.16,
   /** Travel of a card that changes surface, such as the chat preview becoming a receipt. */
