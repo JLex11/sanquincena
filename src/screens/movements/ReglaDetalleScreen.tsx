@@ -94,7 +94,7 @@ export function ReglaDetalleScreen({
                   <View
                     key={entry.id}
                     style={{
-                      background: entry.id === ruleId ? colors.primaryContainer : colors.surface,
+                      background: entry.id === ruleId ? colors.primaryContainer : colors.canvas,
                     }}
                   >
                     <RuleRow

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
   FloatingHeader,
+  type FloatingHeaderSearch,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SheetBackButton,
@@ -19,12 +20,14 @@ export function MovementPage({
   onBack,
   standalone = false,
   hero,
+  headerSearch,
   children,
 }: {
   title: string
   onBack: () => void
   standalone?: boolean
   hero?: ReactNode
+  headerSearch?: FloatingHeaderSearch
   children: ReactNode
 }) {
   const header = useScrollingHeader()
@@ -70,6 +73,7 @@ export function MovementPage({
         showAvatarMenu={false}
         showSidebarButton={false}
         leftContent={<SheetBackButton label="Volver" onPress={onBack} />}
+        search={headerSearch}
       />
     </View>
   )

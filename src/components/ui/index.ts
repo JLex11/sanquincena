@@ -34,6 +34,7 @@ export {
   FloatingHeader,
   type FloatingHeaderMenuItem,
   type FloatingHeaderProps,
+  type FloatingHeaderSearch,
   type FloatingHeaderTitleMenu,
   FloatingIconButton,
   type FloatingIconButtonProps,

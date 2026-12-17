@@ -6,6 +6,7 @@ import {
   ScrollView,
   ScrollViewContent,
   Text,
+  type TextInputRef,
   useSafeAreaInsets,
   View,
   type ViewRef,
@@ -37,6 +38,8 @@ import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
 import { MenuSurface } from './MenuSurface'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
+import { SheetBackButton } from './SheetHeader'
+import { TextField } from './TextField'
 import { useAccessibility } from './useAccessibility'
 import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
@@ -681,6 +684,67 @@ function AnimatedUnseenDot({ visible, pulseValue }: AnimatedUnseenDotProps) {
   )
 }
 
+export interface FloatingHeaderSearch {
+  value: string
+  onChangeText: (text: string) => void
+  /** Accessible name for the trigger and the field. */
+  accessibilityLabel?: string
+  placeholder?: string
+  clearAccessibilityLabel?: string
+  closeAccessibilityLabel?: string
+}
+
+interface HeaderSearchFieldProps extends FloatingHeaderSearch {
+  inputRef: RefObject<TextInputRef | null>
+  onClose: () => void
+}
+
+function HeaderSearchField({
+  inputRef,
+  value,
+  onChangeText,
+  accessibilityLabel,
+  placeholder,
+  clearAccessibilityLabel,
+  closeAccessibilityLabel,
+  onClose,
+}: HeaderSearchFieldProps) {
+  const { spacing } = useTheme()
+  const label = accessibilityLabel ?? 'Buscar'
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => inputRef.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [inputRef])
+
+  return (
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+      <SheetBackButton label={closeAccessibilityLabel ?? 'Cerrar búsqueda'} onPress={onClose} />
+      <TextField
+        layout={{ flex: 1 }}
+        inputRef={inputRef}
+        value={value}
+        syncFromProp={false}
+        onChangeText={onChangeText}
+        placeholder={placeholder ?? 'Buscar'}
+        accessibilityLabel={label}
+      />
+      {value !== '' ? (
+        <FloatingIconButton
+          icon="close"
+          surface={false}
+          accessibilityLabel={clearAccessibilityLabel ?? 'Limpiar búsqueda'}
+          onPress={() => {
+            inputRef.current?.setText('')
+            onChangeText('')
+            requestAnimationFrame(() => inputRef.current?.focus())
+          }}
+        />
+      ) : null}
+    </View>
+  )
+}
+
 export interface FloatingHeaderProps {
   scroll?: ReturnType<typeof useScrollingHeader>
   title: string
@@ -693,6 +757,8 @@ export interface FloatingHeaderProps {
   showSidebarButton?: boolean
   /** Turns the centered title into a dropdown trigger. */
   titleMenu?: FloatingHeaderTitleMenu
+  /** Adds a header magnifier that overlays a search field on the header row. */
+  search?: FloatingHeaderSearch
 }
 
 export function FloatingHeader({
@@ -704,6 +770,7 @@ export function FloatingHeader({
   showAvatarMenu = true,
   showSidebarButton = true,
   titleMenu,
+  search,
 }: FloatingHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const profileName = useProfileName()
@@ -731,16 +798,33 @@ export function FloatingHeader({
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [titleMenuOpen, setTitleMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
   const backdropTokenRef = useRef(0)
   const pendingThemeRef = useRef<ThemeMode | null>(null)
   const titleMenuChevronRef = useRef<ViewRef | null>(null)
+  const searchInputRef = useRef<TextInputRef | null>(null)
+  const hasSearch = search !== undefined
   useDisclosureChevron(titleMenuChevronRef, titleMenuOpen)
 
-  const openHeaderMenu = useCallback((kind: 'profile' | 'title') => {
+  const dismissMenus = useCallback(() => {
+    searchInputRef.current?.blur()
+    setMenuOpen(false)
+    setTitleMenuOpen(false)
+    setSearchOpen(false)
+  }, [])
+
+  const closeSearch = useCallback(() => {
+    backdropTokenRef.current++
+    searchInputRef.current?.blur()
+    setSearchOpen(false)
+  }, [])
+
+  const openHeaderMenu = useCallback((kind: 'profile' | 'title' | 'search') => {
     const show = () => {
       if (kind === 'profile') setMenuOpen(true)
-      else setTitleMenuOpen(true)
+      else if (kind === 'title') setTitleMenuOpen(true)
+      else setSearchOpen(true)
     }
     if (Platform.OS !== 'android' || isLiquidGlassSupported) {
       show()
@@ -773,11 +857,10 @@ export function FloatingHeader({
   useEffect(() => {
     const unsubscribe = navigation.addListener('blur', () => {
       backdropTokenRef.current++
-      setMenuOpen(false)
-      setTitleMenuOpen(false)
+      dismissMenus()
     })
     return unsubscribe
-  }, [navigation])
+  }, [navigation, dismissMenus])
 
   // Track peer pages for tab switches, even though they only expose Back.
   useEffect(() => {
@@ -800,10 +883,20 @@ export function FloatingHeader({
   useEffect(() => {
     if (sidebarOpen) {
       backdropTokenRef.current++
-      setMenuOpen(false)
-      setTitleMenuOpen(false)
+      dismissMenus()
     }
-  }, [sidebarOpen])
+  }, [sidebarOpen, dismissMenus])
+
+  useEffect(() => {
+    if (!hasSearch && searchOpen) dismissMenus()
+  }, [hasSearch, searchOpen, dismissMenus])
+
+  // With the search field open over the header, Android Back closes it before leaving.
+  useLayoutEffect(() => {
+    if (!hasSearch || !searchOpen) return
+    navigation.setOptions({ onAndroidBackPress: closeSearch })
+    return () => navigation.setOptions({ onAndroidBackPress: undefined })
+  }, [closeSearch, hasSearch, navigation, searchOpen])
 
   const handleOpenProfile = () => {
     backdropTokenRef.current++
@@ -828,6 +921,7 @@ export function FloatingHeader({
 
   const handleToggleAvatarMenu = () => {
     setTitleMenuOpen(false)
+    if (searchOpen) closeSearch()
     const mode = pendingThemeRef.current
     if (!menuOpen && mode) {
       pendingThemeRef.current = null
@@ -843,12 +937,23 @@ export function FloatingHeader({
 
   const handleToggleTitleMenu = () => {
     setMenuOpen(false)
+    if (searchOpen) closeSearch()
     if (titleMenuOpen) {
       backdropTokenRef.current++
       setTitleMenuOpen(false)
       return
     }
     openHeaderMenu('title')
+  }
+
+  const handleToggleSearch = () => {
+    setMenuOpen(false)
+    setTitleMenuOpen(false)
+    if (searchOpen) {
+      closeSearch()
+      return
+    }
+    openHeaderMenu('search')
   }
 
   const handleSelectTitleMenuItem = (id: string) => {
@@ -867,13 +972,16 @@ export function FloatingHeader({
     ? `${titleMenu.accessibilityLabel}, ${titleMenuOpen ? 'menú abierto' : 'menú cerrado'}`
     : undefined
 
-  const hasRightActions = Boolean(rightContent) || showAvatarMenu
+  const searchActive = (search?.value.trim() ?? '') !== ''
+  const searchTriggerLabel = `${search?.accessibilityLabel ?? 'Buscar'}, búsqueda ${searchOpen ? 'abierta' : 'cerrada'}${searchActive ? ', filtro activo' : ''}`
+  const hasRightActions = Boolean(rightContent) || hasSearch || showAvatarMenu
 
   // The title has no surface of its own and stays centered on the screen:
   // both sides reserve the larger action cluster's inset, so adding a button
   // to either side never shifts it (see floatingHeaderLayout).
   const leftActions = (hasSidebarButton ? 1 : 0) + countFloatingHeaderActions(leftContent)
-  const rightActions = (showAvatarMenu ? 1 : 0) + countFloatingHeaderActions(rightContent)
+  const rightActions =
+    (showAvatarMenu ? 1 : 0) + (hasSearch ? 1 : 0) + countFloatingHeaderActions(rightContent)
   const { sideInset, leftInset, rightInset } = getFloatingHeaderTitleInsets({
     leftActions,
     rightActions,
@@ -887,7 +995,7 @@ export function FloatingHeader({
       <FloatingHeaderFade headerHeight={headerHeight} veil={scroll?.veil} />
       <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: headerHeight }}>
         {/* Sidebar button and any left actions (top-left) */}
-        {hasSidebarButton || leftContent ? (
+        {!searchOpen && (hasSidebarButton || leftContent) ? (
           <View
             layout={{
               position: 'absolute',
@@ -934,73 +1042,75 @@ export function FloatingHeader({
           grows with flex: 1 (no percent widths, which do not resolve along
           this chain) so the text truncates against the real available width
           between the side insets instead of a measured-content width. */}
-        <View
-          layout={{
-            position: 'absolute',
-            top: topY,
-            left: adaptive ? leftInset : sideInset,
-            right: adaptive ? rightInset : sideInset,
-            height: FLOATING_HEADER_BAR_HEIGHT,
-            justifyContent: 'center',
-          }}
-        >
-          <FloatingPill
-            onPress={titleMenu ? handleToggleTitleMenu : undefined}
-            accessibilityLabel={titleMenuLabel}
-            surface={false}
-            shadow={false}
-            layout={{ alignSelf: 'stretch' }}
+        {!searchOpen ? (
+          <View
+            layout={{
+              position: 'absolute',
+              top: topY,
+              left: adaptive ? leftInset : sideInset,
+              right: adaptive ? rightInset : sideInset,
+              height: FLOATING_HEADER_BAR_HEIGHT,
+              justifyContent: 'center',
+            }}
           >
-            <View
-              layout={{
-                flex: 1,
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: adaptive ? 'flex-start' : 'center',
-                paddingHorizontal: adaptive ? 0 : spacing.md,
-                gap: spacing.sm,
-              }}
+            <FloatingPill
+              onPress={titleMenu ? handleToggleTitleMenu : undefined}
+              accessibilityLabel={titleMenuLabel}
+              surface={false}
+              shadow={false}
+              layout={{ alignSelf: 'stretch' }}
             >
-              {/* Optical centering: the row centers text + chevron as a group, but
+              <View
+                layout={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: adaptive ? 'flex-start' : 'center',
+                  paddingHorizontal: adaptive ? 0 : spacing.md,
+                  gap: spacing.sm,
+                }}
+              >
+                {/* Optical centering: the row centers text + chevron as a group, but
                 the thin, muted chevron carries almost no visual weight, so the
                 text reads shifted left of screen center. This invisible spacer
                 mirrors the chevron (width + the row's gap on both sides), which
                 shifts the group right until the text itself sits on center. */}
-              {titleMenu && !adaptive ? (
-                <View
-                  isUserInteractionEnabled={false}
-                  layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                />
-              ) : null}
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                fontWeight={typography.titleLg.fontWeight}
-                numberOfLines={1}
-                layout={{ flexShrink: 1 }}
-              >
-                {title}
-              </Text>
-              {titleMenu ? (
-                <View
-                  ref={titleMenuChevronRef}
-                  layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                >
-                  <Icon
-                    name="arrow"
-                    resizeMode="contain"
+                {titleMenu && !adaptive ? (
+                  <View
+                    isUserInteractionEnabled={false}
                     layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                    style={{ tintColor: colors.onSurfaceVariant }}
                   />
-                </View>
-              ) : null}
-            </View>
-          </FloatingPill>
-        </View>
+                ) : null}
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleLg.fontSize}
+                  lineHeight={typography.titleLg.lineHeight}
+                  fontWeight={typography.titleLg.fontWeight}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 1 }}
+                >
+                  {title}
+                </Text>
+                {titleMenu ? (
+                  <View
+                    ref={titleMenuChevronRef}
+                    layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
+                  >
+                    <Icon
+                      name="arrow"
+                      resizeMode="contain"
+                      layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
+                      style={{ tintColor: colors.onSurfaceVariant }}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            </FloatingPill>
+          </View>
+        ) : null}
 
         {/* Floating actions (top-right) */}
-        {hasRightActions ? (
+        {!searchOpen && hasRightActions ? (
           <View
             layout={{
               position: 'absolute',
@@ -1012,6 +1122,15 @@ export function FloatingHeader({
             }}
           >
             {rightContent}
+            {search ? (
+              <FloatingIconButton
+                icon="search"
+                surface={false}
+                tintColor={searchActive ? colors.primary : colors.onSurface}
+                accessibilityLabel={searchTriggerLabel}
+                onPress={handleToggleSearch}
+              />
+            ) : null}
             {showAvatarMenu ? (
               <FloatingPill
                 onPress={handleToggleAvatarMenu}
@@ -1041,13 +1160,7 @@ export function FloatingHeader({
         ) : null}
       </View>
       {/* Shared scrim: dismisses whichever dropdown is open */}
-      <PopupScrim
-        active={menuOpen || titleMenuOpen}
-        onDismiss={() => {
-          setMenuOpen(false)
-          setTitleMenuOpen(false)
-        }}
-      />
+      <PopupScrim active={menuOpen || titleMenuOpen || searchOpen} onDismiss={dismissMenus} />
 
       {/* Title dropdown (e.g. timeline filter) */}
       {titleMenu ? (
@@ -1094,6 +1207,33 @@ export function FloatingHeader({
                 />
               ))}
             </HeaderMenuContent>
+          </MenuSurface>
+        </PopupMenu>
+      ) : null}
+
+      {/* Search field overlays the header row, like the FAB menu over its trigger */}
+      {search ? (
+        <PopupMenu
+          open={searchOpen}
+          origin="top-right"
+          translateZ={12}
+          layout={{
+            position: 'absolute',
+            top: topY - spacing.xs,
+            left: spacing.pageMargin,
+            right: spacing.pageMargin,
+          }}
+        >
+          <MenuSurface
+            layout={{}}
+            cornerRadius={radii.lg}
+            snapshotBackdrop={backdropImage}
+            contentLayout={{
+              paddingHorizontal: spacing.xs,
+              paddingVertical: spacing.xxs,
+            }}
+          >
+            <HeaderSearchField inputRef={searchInputRef} onClose={closeSearch} {...search} />
           </MenuSurface>
         </PopupMenu>
       ) : null}

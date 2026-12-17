@@ -98,7 +98,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
           paddingHorizontal: spacing.pageMargin,
           paddingVertical: spacing.md,
         }}
-        style={{ background: colors.surface }}
+        style={{ background: colors.canvas }}
       >
         {thumbnail !== undefined ? (
           <View

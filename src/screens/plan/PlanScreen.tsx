@@ -673,6 +673,34 @@ function PlanScreenContent() {
       onPress: () => rootNavigation.navigate('HorasExtraSheet'),
     },
   ] as const
+  const inactiveTools = tools.filter((tool) => !tool.active)
+  const showPlanPaymentAction = !advanced && count > 0
+  const showCreditSimulatorAction = !advanced || !count
+  const extraToolsCount =
+    (showPlanPaymentAction ? 1 : 0) + (showCreditSimulatorAction ? 1 : 0) + inactiveTools.length
+  const extraTools = (
+    <>
+      {showPlanPaymentAction ? (
+        <PlanLink
+          icon="loan"
+          title="Plan de pago"
+          subtitle="Calcula cuándo terminarías de pagar"
+          onPress={() => navigation.navigate('DeudaPlanSheet')}
+        />
+      ) : null}
+      {showCreditSimulatorAction ? (
+        <PlanLink
+          icon="compare"
+          title="Simular crédito"
+          subtitle="Compara dos ofertas antes de pedir dinero"
+          onPress={() => navigation.navigate('CreditSimulatorSheet')}
+        />
+      ) : null}
+      {inactiveTools.map((tool) => (
+        <PlanLink key={tool.icon} {...tool} />
+      ))}
+    </>
+  )
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
@@ -757,38 +785,21 @@ function PlanScreenContent() {
               .map((tool) => (
                 <PlanLink key={tool.icon} {...tool} />
               ))}
-            <Button
-              title={moreTools ? 'Mostrar menos' : 'Más herramientas'}
-              accessibilityLabel={
-                moreTools ? 'Ocultar herramientas adicionales' : 'Mostrar herramientas adicionales'
-              }
-              variant="ghost"
-              layout={{ minHeight: 44 }}
-              onPress={() => setMoreTools((value) => !value)}
-            />
-            {moreTools ? (
+            {extraToolsCount === 1 ? extraTools : null}
+            {extraToolsCount >= 2 ? (
               <>
-                {!advanced && count > 0 ? (
-                  <PlanLink
-                    icon="loan"
-                    title="Plan de pago"
-                    subtitle="Calcula cuándo terminarías de pagar"
-                    onPress={() => navigation.navigate('DeudaPlanSheet')}
-                  />
-                ) : null}
-                {!advanced || !count ? (
-                  <PlanLink
-                    icon="compare"
-                    title="Simular crédito"
-                    subtitle="Compara dos ofertas antes de pedir dinero"
-                    onPress={() => navigation.navigate('CreditSimulatorSheet')}
-                  />
-                ) : null}
-                {tools
-                  .filter((tool) => !tool.active)
-                  .map((tool) => (
-                    <PlanLink key={tool.icon} {...tool} />
-                  ))}
+                <Button
+                  title={moreTools ? 'Mostrar menos' : 'Más herramientas'}
+                  accessibilityLabel={
+                    moreTools
+                      ? 'Ocultar herramientas adicionales'
+                      : 'Mostrar herramientas adicionales'
+                  }
+                  variant="ghost"
+                  layout={{ minHeight: 44 }}
+                  onPress={() => setMoreTools((value) => !value)}
+                />
+                {moreTools ? extraTools : null}
               </>
             ) : null}
           </ConnectedSurface>

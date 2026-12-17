@@ -58,6 +58,8 @@ import list_bullets_fill from './list-bullets-fill.svg'
 import list_bullets_regular from './list-bullets-regular.svg'
 import list_fill from './list-fill.svg'
 import list_regular from './list-regular.svg'
+import magnifying_glass_fill from './magnifying-glass-fill.svg'
+import magnifying_glass_regular from './magnifying-glass-regular.svg'
 import money_fill from './money-fill.svg'
 import money_regular from './money-regular.svg'
 import monitor_fill from './monitor-fill.svg'
@@ -159,6 +161,7 @@ export const phosphorImages = {
   receivable: money_regular,
   repeat: repeat_regular,
   resumen: trend_up_regular,
+  search: magnifying_glass_regular,
   shield: shield_regular,
   shoppingBag: shopping_bag_regular,
   sliders: sliders_horizontal_regular,
@@ -222,6 +225,7 @@ export const phosphorFilledImages = {
   receivable: money_fill,
   repeat: repeat_fill,
   resumen: trend_up_fill,
+  search: magnifying_glass_fill,
   shield: shield_fill,
   shoppingBag: shopping_bag_fill,
   sliders: sliders_horizontal_fill,

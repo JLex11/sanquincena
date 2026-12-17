@@ -1,15 +1,12 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
-import { useMemo, useRef, useState } from 'react'
+import { Text, View } from 'nitro-ui-renderer'
+import { useMemo, useState } from 'react'
 import {
   Button,
   EmptyStateCard,
   EnteringView,
-  FLOATING_HEADER_BAR_HEIGHT,
-  FloatingIconButton,
   SegmentedControl,
   SelectField,
-  TextField,
 } from '../../components/ui'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
@@ -52,7 +49,6 @@ export function HistorialScreen() {
   const cycle = usePayCycle()
   const { timelineEvents } = useProjection('year')
   const { colors, spacing, typography, fontScale } = useTheme()
-  const input = useRef<TextInputRef | null>(null)
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [expandedId, setExpandedId] = useState<string>()
@@ -114,6 +110,20 @@ export function HistorialScreen() {
       standalone
       title="Historial"
       onBack={() => navigation.goBack()}
+      headerSearch={
+        history.rows.length > 0
+          ? {
+              value: query,
+              onChangeText: (value) => {
+                setQuery(value)
+                resetList()
+              },
+              placeholder: 'Nombre o monto',
+              accessibilityLabel: 'Buscar en el historial',
+              clearAccessibilityLabel: 'Limpiar búsqueda',
+            }
+          : undefined
+      }
       hero={
         <>
           {options.length > 1 ? (
@@ -153,40 +163,6 @@ export function HistorialScreen() {
       }
     >
       <View layout={{ gap: spacing.md }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-          <TextField
-            layout={{ flex: 1 }}
-            inputRef={input}
-            value={query}
-            syncFromProp={false}
-            placeholder="Nombre o monto"
-            accessibilityLabel="Buscar en el historial"
-            onChangeText={(value) => {
-              setQuery(value)
-              resetList()
-            }}
-          />
-          <View
-            layout={{
-              width: FLOATING_HEADER_BAR_HEIGHT,
-              height: FLOATING_HEADER_BAR_HEIGHT,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {query ? (
-              <FloatingIconButton
-                icon="close"
-                accessibilityLabel="Limpiar búsqueda"
-                onPress={() => {
-                  input.current?.setText('')
-                  setQuery('')
-                  resetList()
-                }}
-              />
-            ) : null}
-          </View>
-        </View>
         {expenses > 0 ? (
           <SegmentedControl
             fullWidth

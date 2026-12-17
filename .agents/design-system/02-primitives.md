@@ -541,6 +541,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 | `showAvatarMenu` | `boolean` (default `true`) |
 | `showSidebarButton` | `boolean` (default `true`) |
 | `titleMenu` | `{ accessibilityLabel; sectionLabel?; items: { id; label; icon?; selected? }[]; onSelect(id) }` |
+| `search` | `{ value; onChangeText; accessibilityLabel?; placeholder?; clearAccessibilityLabel?; closeAccessibilityLabel? }` — lupa en la acción derecha y campo superpuesto en la fila del header |
 
 **Reglas**
 
@@ -549,6 +550,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 - El botón de sidebar (izquierda, «Abrir menú de páginas») solo aparece con `showSidebarButton` **y** con provider montado (`useAppSidebar() !== null`); sin provider se oculta entero.
 - Con el botón visible, el header reporta foco/pérdida de foco de ruta al sidebar: el gesto de apertura solo se arma en raíces con `FloatingHeader`; los detalles conservan el back nativo.
 - `titleMenu` convierte el título en dropdown anclado (radio `radii.lg`, `MenuSurface` con `snapshotBackdrop`: cristal en iOS 26 y captura desenfocada de la pantalla con velo `${colors.surface}B8` en Android, fallback `${colors.surface}E6` si la captura falla, sin sombra; `PopupMenu` exterior para la entrada y chevron ±90°). El menú de avatar (perfil + modo de color) usa el mismo tratamiento. Usar cuando hay varias vistas de la misma lista; el filtro activo va en la etiqueta del disparador y visible en la `secondaryRow`, sin chips nuevos.
+- `search` añade una lupa en la acción derecha (cuenta en el inset del título) que, al abrir, oculta el título y las acciones del header y superpone en la misma fila un `MenuSurface` a ancho completo entre `pageMargin` con el mismo `PopupMenu`/`PopupScrim` y snapshot de blur; se muestra solo cuando el llamante pasa la prop. La fila lleva `SheetBackButton` (cierra), `TextField` y `×` solo cuando hay texto (sin hueco reservado), abre con foco automático, cierra con la flecha, el velo, `blur` de navegación o Back de Android (si está abierto), conserva el valor al cerrar y tiñe la lupa de `primary` con filtro activo. No se abre a la vez que `titleMenu` ni el menú de avatar.
 - El asistente lo reutiliza con `showSidebarButton={false}` + `showAvatarMenu={false}` (verificado en `ChatHeader.tsx`).
 
 ### QuickAddFab

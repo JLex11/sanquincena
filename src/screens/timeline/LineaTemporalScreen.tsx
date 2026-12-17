@@ -214,8 +214,8 @@ interface TimelineRowStyleSet {
 function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
   const { colors } = getThemeTokens(scheme)
   return {
-    cardActive: { background: colors.surface, opacity: 1 },
-    cardDimmed: { background: colors.surface, opacity: 0.62 },
+    cardActive: { background: colors.canvas, opacity: 1 },
+    cardDimmed: { background: colors.canvas, opacity: 0.62 },
     checkPaid: { background: colors.primary, cornerRadius: radii.md + spacing.xs },
     unchecked: {
       background: colors.surface,

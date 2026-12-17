@@ -321,7 +321,7 @@ En Plata, el límite se elige por categoría con el gasto del mes en el mismo se
 
 ### Plan y Plata
 
-Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse.
+Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse; si solo queda una herramienta u opción pendiente, se muestra directamente sin botón «Más herramientas».
 
 Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agrupa la captura al final. Los filtros requieren ambos tipos de movimiento. Los límites del mes muestran el gasto y priorizan cualquier categoría excedida. Sin límites, queda una entrada para crearlos.
 
@@ -445,6 +445,6 @@ En Hoy, `SpendingHero` presenta saldo si falta la fecha, disponible si el ciclo 
 
 El ingreso previsto hoy se confirma desde la agenda. La actividad sigue la fecha efectiva y la agenda la fecha prevista. Las metas aparecen cuando están activas.
 
-Historial se abre desde Hoy en el último mes con movimientos. El período y la búsqueda filtran filas y totales juntos. En pagos únicos, Editar conserva la fecha y Repetir abre un borrador de hoy. La barra ofrece Deshacer por ocho segundos tras el alta o la corrección, mientras el estado financiero siga intacto.
+Historial se abre desde Hoy en el último mes con movimientos. El período y la búsqueda filtran filas y totales juntos. La búsqueda vive en una lupa del `FloatingHeader` (`search`): aparece si hay historial y, al abrir, superpone sobre la fila del header un `MenuSurface` con flecha para cerrar, `TextField` y `×` solo si hay texto (sin espacio reservado vacío). Enfoca al abrir, cierra con la flecha, el velo, el gesto de volver o al perder foco la pantalla y conserva el filtro (lupa en `primary`) al cerrarse. En pagos únicos, Editar conserva la fecha y Repetir abre un borrador de hoy. La barra ofrece Deshacer por ocho segundos tras el alta o la corrección, mientras el estado financiero siga intacto.
 
 «Saldo actual» suma los bolsillos activos. El disponible descuenta metas, reserva y pagos pendientes del ciclo. El importe por día se redondea hacia abajo. En la línea temporal y el detalle, los pagos registrados muestran el saldo al registrarlos solo cuando existe un asiento fiable. Los pendientes muestran la proyección.

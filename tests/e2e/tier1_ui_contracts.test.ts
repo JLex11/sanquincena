@@ -1099,6 +1099,27 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     )
   })
 
+  test('header search overlays the header row with dismiss and conditional clear controls', () => {
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    expect(header).toContain('<SheetBackButton label={closeAccessibilityLabel')
+    expect(header).toMatch(/\{value !== '' \? \(\s*<FloatingIconButton/)
+    expect(header).toContain('syncFromProp={false}')
+    expect(header).toContain("inputRef.current?.setText('')")
+    const overlay = header.slice(
+      header.indexOf('Search field overlays the header row'),
+      header.indexOf('Avatar dropdown menu overlay'),
+    )
+    expect(overlay).toContain('top: topY - spacing.xs')
+    expect(overlay).toContain('left: spacing.pageMargin')
+    expect(overlay).toContain('right: spacing.pageMargin')
+    expect(overlay).toContain(
+      '<HeaderSearchField inputRef={searchInputRef} onClose={closeSearch} {...search} />',
+    )
+    const historial = readProjectFile('src/screens/hoy/HistorialScreen.tsx')
+    expect(historial).toContain('headerSearch={')
+    expect(historial).not.toContain('<TextField')
+  })
+
   test('F17-T1-05: Screens & sheets integrate useSafeAreaInsets() and useKeyboardInset()', () => {
     const screenFiles = listTsFiles('src/screens')
     expect(screenFiles.length).toBeGreaterThan(0)

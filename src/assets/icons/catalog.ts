@@ -195,6 +195,11 @@ export const iconCatalog = {
     phosphor: 'receipt',
     weight: 'regular',
   },
+  search: {
+    sfSymbol: 'magnifyingglass',
+    phosphor: 'magnifying-glass',
+    weight: 'regular',
+  },
   receivable: {
     sfSymbol: 'banknote',
     filledSfSymbol: 'banknote.fill',
