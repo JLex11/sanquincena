@@ -31,7 +31,7 @@ import {
   useProfileName,
 } from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
-import { type LayoutProps, safeBoxShadow, useTheme } from '../../theme/tokens'
+import { type LayoutProps, safeBoxShadow, spacing, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
@@ -49,6 +49,8 @@ export const FLOATING_HEADER_SECONDARY_GAP = 8
 // Chevron trailing the dropdown title (see the spacer mirroring it in the title row).
 const TITLE_MENU_ICON_SIZE = 12
 export const TAB_BAR_HEIGHT = 64
+export const TAB_BAR_BOTTOM_PADDING = spacing.sm
+export const TAB_BAR_ITEM_HEIGHT = TAB_BAR_HEIGHT - TAB_BAR_BOTTOM_PADDING
 
 export function getFloatingHeaderContentOffset(
   insetTop: number,
@@ -375,6 +377,7 @@ function DropdownMenuRow({
         {icon ? (
           <Icon
             name={icon}
+            filled={selected}
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
             style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
@@ -488,7 +491,12 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
 
 export function useScrollingHeader() {
   const veil = useRef<ViewRef | null>(null)
+  const sidebarSurface = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
+  const setSidebarSurface = useCallback((view: ViewRef | null) => {
+    sidebarSurface.current = view
+    if (view) view.opacity = opacity.current
+  }, [])
   useLayoutEffect(() => {
     if (veil.current) veil.current.opacity = opacity.current
   }, [])
@@ -497,8 +505,9 @@ export function useScrollingHeader() {
     if (next === opacity.current) return
     opacity.current = next
     if (veil.current) veil.current.opacity = next
+    if (sidebarSurface.current) sidebarSurface.current.opacity = next
   }, [])
-  return { veil, onScroll }
+  return { veil, onScroll, setSidebarSurface }
 }
 
 interface FloatingHeaderFadeProps {
@@ -897,6 +906,16 @@ export function FloatingHeader({
                   height: FLOATING_HEADER_BAR_HEIGHT,
                 }}
               >
+                <View
+                  ref={scroll?.setSidebarSurface}
+                  isUserInteractionEnabled={false}
+                  layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+                  style={{
+                    background: colors.surfaceContainer,
+                    cornerRadius: radii.full,
+                    opacity: 0,
+                  }}
+                />
                 <FloatingIconButton
                   icon="menu"
                   surface={false}

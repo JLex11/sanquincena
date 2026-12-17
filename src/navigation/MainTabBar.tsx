@@ -12,7 +12,9 @@ import { Icon, type IconName } from '../assets/icons'
 import {
   FloatingPill,
   QuickAddFab,
+  TAB_BAR_BOTTOM_PADDING,
   TAB_BAR_HEIGHT,
+  TAB_BAR_ITEM_HEIGHT,
   TransientNotice,
   useAppKeyboardInset,
 } from '../components/ui'
@@ -73,6 +75,8 @@ const tabIcons: Record<TabName, IconName> = {
   PlataTab: 'plataTab',
   AsistenteTab: 'sparkle',
 }
+const TAB_ITEM_MAX_WIDTH = 60
+const TAB_CENTER_GAP = 50
 
 export function MainTabBar({
   tabs,
@@ -188,6 +192,7 @@ export function MainTabBar({
                           >
                             <Icon
                               name={tabIcons[name]}
+                              filled={selected}
                               layout={{ width: 22, height: 22 }}
                               resizeMode="contain"
                               style={{ tintColor: color }}
@@ -229,40 +234,62 @@ export function MainTabBar({
           right: 0,
           bottom: 0,
           height: TAB_BAR_HEIGHT + bottom,
-          paddingBottom: bottom,
-          paddingHorizontal: spacing.sm,
+          paddingBottom: bottom + TAB_BAR_BOTTOM_PADDING,
+          paddingHorizontal: spacing.md,
           flexDirection: 'row',
           alignItems: 'center',
+          justifyContent: 'center',
+          gap: spacing.sm,
         }}
         style={{ background: colors.canvas }}
       >
         {tabs.map(({ name, label, selected, onPress }) => {
           const color = selected ? colors.onSurface : colors.onSurfaceVariant
           return (
-            <FloatingPill
-              key={name}
-              surface={false}
-              shadow={false}
-              layout={{ flex: 1, height: TAB_BAR_HEIGHT, marginLeft: name === 'PlataTab' ? 50 : 0 }}
-              onPress={onPress}
-              accessibilityLabel={selected ? `${label}, seleccionada` : label}
-              accessibilityIdentifier={name}
-            >
-              <View
-                layout={{ width: 60, height: 44, alignItems: 'center', justifyContent: 'center' }}
-                style={{
-                  background: selected ? colors.surfaceContainer : colors.canvas,
-                  cornerRadius: radii.full,
-                }}
-              >
-                <Icon
-                  name={tabIcons[name]}
-                  layout={{ width: 22, height: 22 }}
-                  resizeMode="contain"
-                  style={{ tintColor: color }}
+            <Fragment key={name}>
+              {name === 'PlataTab' ? (
+                <View
+                  layout={{
+                    width: TAB_CENTER_GAP,
+                    height: TAB_BAR_ITEM_HEIGHT,
+                    flexShrink: 0,
+                  }}
                 />
-              </View>
-            </FloatingPill>
+              ) : null}
+              <FloatingPill
+                surface={false}
+                shadow={false}
+                layout={{
+                  flex: 1,
+                  maxWidth: TAB_ITEM_MAX_WIDTH,
+                  height: TAB_BAR_ITEM_HEIGHT,
+                }}
+                onPress={onPress}
+                accessibilityLabel={selected ? `${label}, seleccionada` : label}
+                accessibilityIdentifier={name}
+              >
+                <View
+                  layout={{
+                    width: '100%',
+                    height: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  style={{
+                    background: selected ? colors.surfaceContainer : colors.canvas,
+                    cornerRadius: radii.full,
+                  }}
+                >
+                  <Icon
+                    name={tabIcons[name]}
+                    filled={selected}
+                    layout={{ width: 22, height: 22 }}
+                    resizeMode="contain"
+                    style={{ tintColor: color }}
+                  />
+                </View>
+              </FloatingPill>
+            </Fragment>
           )
         })}
       </View>

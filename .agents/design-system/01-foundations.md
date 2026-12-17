@@ -200,19 +200,22 @@ El borde estándar junta ambos helpers: `hairlineBorderLayout(1)` en layout + `h
 
 Catálogo cerrado en `src/assets/icons/`: `catalog.ts` define los nombres como `as const satisfies Record<string, IconDefinition>` y exporta `IconName = keyof typeof iconCatalog`. `index.ts` reexporta `Icon`, `getTabIcon`, `IconProps` e `IconName`. `Icon.tsx` resuelve la plataforma:
 
-- **iOS:** SF Symbol (`image` desde `ImageFactory.loadFromSymbol(sfSymbol)`), con fallback: si la carga falla, `questionmark.circle` (`Icon.tsx:17-18`).
-- **Android:** imagen Phosphor desde `phosphorImages[name]` (`src/assets/icons/generated/index.ts`, generado por `bun run icons:sync`; su cabecera dice «Edit ../catalog.ts instead»).
+- **iOS:** SF Symbol (`image` desde `ImageFactory.loadFromSymbol(sfSymbol)`), con fallback: si la carga falla, `questionmark.circle` (`Icon.tsx:17-18`). Con `filled` usa `filledSfSymbol` si existe para iOS 16; si no, conserva el glifo normal.
+- **Android:** imagen Phosphor desde `phosphorImages[name]` o `phosphorFilledImages[name]` (`src/assets/icons/generated/index.ts`, generado por `bun run icons:sync`; su cabecera dice «Edit ../catalog.ts instead»). Ambos mapas se generan para todo el catálogo: Phosphor tiene variante `fill` de cada icono.
 
-Cada entrada empareja `sfSymbol` ↔ nombre Phosphor ↔ `weight`. Ejemplos (la lista completa vive en `catalog.ts`, no se duplica aquí):
+Cada entrada empareja `sfSymbol` ↔ `filledSfSymbol` opcional ↔ nombre Phosphor ↔ `weight`. Ejemplos (la lista completa vive en `catalog.ts`, no se duplica aquí):
 
-| Nombre | SF Symbols (iOS) | Phosphor (Android) | Nota |
-| --- | --- | --- | --- |
-| `alert` | `exclamationmark.triangle` | `warning` | — |
-| `menu` | `line.3.horizontal` | `list` | — |
-| `movements` | `arrow.left.arrow.right` | `swap` | — |
-| `check` | `checkmark` | `check` | — |
-| `wallet` / `plataTab` | `wallet.pass` | `wallet` | Mismo par, dos nombres de dominio |
-| `moto` | `bicycle` | `motorcycle` | `motorcycle` de Phosphor exige iOS 17 en SF; con target iOS 16 el glifo SF disponible es `bicycle` (comentario en `catalog.ts`) |
+| Nombre | SF Symbols (iOS) | Relleno iOS | Phosphor (Android) | Nota |
+| --- | --- | --- | --- | --- |
+| `alert` | `exclamationmark.triangle` | `exclamationmark.triangle.fill` | `warning` | — |
+| `menu` | `line.3.horizontal` | — | `list` | Acción: sin relleno SF en iOS 16 |
+| `movements` | `arrow.left.arrow.right` | — | `swap` | Acción: sin relleno SF en iOS 16 |
+| `check` | `checkmark` | — | `check` | Acción: sin relleno SF en iOS 16 |
+| `wallet` / `plataTab` | `wallet.pass` | `wallet.pass.fill` | `wallet` | Mismo par, dos nombres de dominio |
+| `hoyTab` / `sun` | `sun.max` | `sun.max.fill` | `sun` | Pestaña Hoy |
+| `planTab` / `calendar` | `calendar` | — | `calendar` | Sin relleno SF en iOS 16; Android sí rellena |
+| `sparkle` | `sparkles` | — | `sparkle` | Sin relleno SF en iOS 16; Android sí rellena |
+| `moto` | `bicycle` | — | `motorcycle` | `motorcycle` de Phosphor exige iOS 17 en SF; con target iOS 16 el glifo SF disponible es `bicycle` (comentario en `catalog.ts`) |
 
 ### Elegir el tratamiento
 
@@ -226,12 +229,14 @@ Cada entrada empareja `sfSymbol` ↔ nombre Phosphor ↔ `weight`. Ejemplos (la 
 
 Mantén el vocabulario del catálogo. `edit` edita, `plus` añade, `compare` compara, `bookmark` guarda o abre guardados, `calendar` consulta fechas y `arrow` abre el detalle o gira al desplegar opciones. `shield` identifica seguros y `wrench` mantenimiento. Usa `alert` junto a una explicación del riesgo. Evita emojis e iconos sin función.
 
-Uso: `<Icon name={...} />` en pantallas y primitivas; `getTabIcon(name)` para la tab bar (en iOS devuelve `{ sfSymbol }`, en Android la imagen Phosphor, `Icon.tsx:38-43`). Nunca importar un SVG/SF Symbol/Phosphor suelto en una pantalla.
+Uso: `<Icon name={...} />` en pantallas y primitivas; `getTabIcon(name, filled?)` para la tab bar nativa (en iOS devuelve `{ sfSymbol }`, en Android la imagen Phosphor). Nunca importar un SVG/SF Symbol/Phosphor suelto en una pantalla.
+
+**Estados activos con `filled`:** pasa `filled={selected}` (o el booleano equivalente) solo en controles de selección —pestaña activa de la barra inferior/rail, opción activa de `SegmentedControl`, fila seleccionada del sidebar o de menús, atajo activo de campo y asignación incluida—. Los iconos de acción (flechas, cerrar, editar, menú, más) permanecen outline: no tienen `filledSfSymbol` y no deben recibir `filled`. En Android el glifo relleno siempre existe; en iOS 16 solo para las entradas con `filledSfSymbol`. El estado activo nunca depende solo del relleno: mantén además el fondo, el tinte y el estado accesible del control.
 
 Proceso mínimo para un icono nuevo:
 
-1. Añadir la entrada `{ sfSymbol, phosphor, weight }` a `src/assets/icons/catalog.ts`, con un SF Symbol disponible desde iOS 16 (target del proyecto).
-2. Ejecutar `bun run icons:sync` y versionar los archivos generados en `src/assets/icons/generated/`.
+1. Añadir la entrada `{ sfSymbol, phosphor, weight }` a `src/assets/icons/catalog.ts`, con un SF Symbol disponible desde iOS 16 (target del proyecto). Si el icono puede representar un estado activo y existe un SF Symbol relleno en iOS 16, añade también `filledSfSymbol`.
+2. Ejecutar `bun run icons:sync` y versionar los archivos generados en `src/assets/icons/generated/` (incluye las variantes `fill`).
 3. Consumirlo solo vía `Icon` o `getTabIcon`. Si cambia un SVG empaquetado, reconstruir la app nativa (recargar solo JS deja el recurso viejo).
 
 Los tamaños de la tabla son pautas de composición. Declara las dimensiones del glifo en `layout`, toma el peso de `catalog.ts` y deriva `tintColor` del tema.

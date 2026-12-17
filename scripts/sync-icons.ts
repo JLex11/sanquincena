@@ -8,18 +8,16 @@ const outputDirectory = join(import.meta.dir, '../src/assets/icons/generated')
 const files = new Map<string, string>()
 const imports = new Map<string, string>()
 const entries: string[] = []
+const filledEntries: string[] = []
 
-for (const [name, { phosphor, weight }] of Object.entries(iconCatalog).sort(([a], [b]) =>
-  a.localeCompare(b),
-)) {
-  if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(name) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(phosphor)) {
-    throw new Error(`Invalid icon name: ${name} (${phosphor})`)
-  }
+function registerSvg(name: string, phosphor: string, weight: string): string {
   const asset = `${phosphor}-${weight}`
   const filename = `${asset}.svg`
   if (!files.has(filename)) {
-    const source = join(coreDirectory, 'assets', weight, `${phosphor}.svg`)
-    if (!existsSync(source)) throw new Error(`Unknown Phosphor icon for ${name}: ${source}`)
+    const sourceFile = weight === 'fill' ? `${phosphor}-fill.svg` : `${phosphor}.svg`
+    const source = join(coreDirectory, 'assets', weight, sourceFile)
+    if (!existsSync(source))
+      throw new Error(`Unknown Phosphor ${weight} icon for ${name}: ${source}`)
     const svg = readFileSync(source, 'utf8').trim()
     if (!/^<svg\b[^>]*\bviewBox="/.test(svg)) {
       throw new Error(`Expected an SVG with a viewBox for ${name}`)
@@ -34,7 +32,17 @@ for (const [name, { phosphor, weight }] of Object.entries(iconCatalog).sort(([a]
     files.set(filename, `${normalized}\n`)
     imports.set(asset, `import ${asset.replaceAll('-', '_')} from './${filename}'`)
   }
-  entries.push(`  ${name}: ${asset.replaceAll('-', '_')},`)
+  return asset.replaceAll('-', '_')
+}
+
+for (const [name, { phosphor, weight }] of Object.entries(iconCatalog).sort(([a], [b]) =>
+  a.localeCompare(b),
+)) {
+  if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(name) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(phosphor)) {
+    throw new Error(`Invalid icon name: ${name} (${phosphor})`)
+  }
+  entries.push(`  ${name}: ${registerSvg(name, phosphor, weight)},`)
+  filledEntries.push(`  ${name}: ${registerSvg(name, phosphor, 'fill')},`)
 }
 
 files.set(
@@ -48,6 +56,10 @@ files.set(
     '',
     'export const phosphorImages = {',
     ...entries,
+    '} satisfies Record<IconName, ImageLoader>',
+    '',
+    'export const phosphorFilledImages = {',
+    ...filledEntries,
     '} satisfies Record<IconName, ImageLoader>',
     '',
   ].join('\n'),

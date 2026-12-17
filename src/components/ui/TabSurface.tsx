@@ -33,7 +33,15 @@ export function ConnectedSurface({
   )
 }
 
-export function IconTile({ icon, warning = false }: { icon: IconName; warning?: boolean }) {
+export function IconTile({
+  icon,
+  warning = false,
+  filled = false,
+}: {
+  icon: IconName
+  warning?: boolean
+  filled?: boolean
+}) {
   const { colors, radii, spacing } = useTheme()
   return (
     <View
@@ -45,6 +53,7 @@ export function IconTile({ icon, warning = false }: { icon: IconName; warning?: 
     >
       <Icon
         name={icon}
+        filled={filled}
         resizeMode="contain"
         layout={{ width: 20, height: 20 }}
         style={{ tintColor: warning ? colors.onWarningContainer : colors.primary }}

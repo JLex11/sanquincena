@@ -129,6 +129,7 @@ function SegmentItem<T extends string>({
       {option.icon ? (
         <Icon
           name={option.icon}
+          filled={selected}
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}

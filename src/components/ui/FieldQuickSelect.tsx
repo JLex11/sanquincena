@@ -88,6 +88,7 @@ export function QuickActionTrigger({
       {icon ? (
         <Icon
           name={icon}
+          filled={highlighted}
           resizeMode="contain"
           layout={{ width: 16, height: 16 }}
           style={{ tintColor: highlighted ? colors.onPrimaryContainer : colors.onSurfaceVariant }}

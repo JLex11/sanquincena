@@ -1542,6 +1542,7 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
     >
       <Icon
         name={destination.icon}
+        filled={selected}
         resizeMode="contain"
         layout={permanent ? { width: 22, height: 22 } : { width: 26, height: 26 }}
         style={{ tintColor: isProfile ? colors.onPrimaryContainer : colors.primary }}

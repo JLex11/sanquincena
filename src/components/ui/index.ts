@@ -42,7 +42,9 @@ export {
   getAvatarInitials,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  TAB_BAR_BOTTOM_PADDING,
   TAB_BAR_HEIGHT,
+  TAB_BAR_ITEM_HEIGHT,
   useScrollingHeader,
 } from './FloatingHeader'
 export { DangerAction, FormChapter, useDiscardGuard } from './FormActions'

@@ -25,7 +25,11 @@ import { type LayoutProps, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { Button } from './Button'
-import { getFloatingBottomContentOffset, TAB_BAR_HEIGHT } from './FloatingHeader'
+import {
+  getFloatingBottomContentOffset,
+  TAB_BAR_BOTTOM_PADDING,
+  TAB_BAR_ITEM_HEIGHT,
+} from './FloatingHeader'
 import { MenuSurface } from './MenuSurface'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
@@ -346,7 +350,7 @@ export function QuickAddFab({
 
   const size = renderRail ? 44 : docked ? 50 : QUICK_ADD_FAB_SIZE
   const fabBottom = docked
-    ? insets.bottom + (TAB_BAR_HEIGHT - size) / 2
+    ? insets.bottom + TAB_BAR_BOTTOM_PADDING + (TAB_BAR_ITEM_HEIGHT - size) / 2
     : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) - spacing.lg
   const rows = QUICK_ADD_FAB_ACTIONS.map((action, index) => (
     <Fragment key={action.id}>

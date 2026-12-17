@@ -736,6 +736,28 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
   // ---------------------------------------------------------------------------
   // F17: 4-Tab Native Navigation, Stacks, Predictive Back, Safe Area & Keyboard
   // ---------------------------------------------------------------------------
+  test('F17-T1-01a: active controls use filled icons with an iOS outline fallback', () => {
+    const catalog = readProjectFile('src/assets/icons/catalog.ts')
+    const icon = readProjectFile('src/assets/icons/Icon.tsx')
+    const generated = readProjectFile('src/assets/icons/generated/index.ts')
+    const bar = readProjectFile('src/navigation/MainTabBar.tsx')
+    const segmented = readProjectFile('src/components/ui/SegmentedControl.tsx')
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    const sidebar = readProjectFile('src/components/ui/AppSidebar.tsx')
+
+    expect(catalog).toContain("filledSfSymbol: 'sun.max.fill'")
+    expect(catalog).toContain("filledSfSymbol: 'wallet.pass.fill'")
+    expect(catalog).toContain("filledSfSymbol: 'doc.text.fill'")
+    expect(icon).toContain('filled?: boolean')
+    expect(icon).toContain('definition.filledSfSymbol ?? definition.sfSymbol')
+    expect(icon).toContain('filled ? phosphorFilledImages[name] : phosphorImages[name]')
+    expect(generated).toContain('export const phosphorFilledImages = {')
+    expect(bar.match(/<Icon\b[\s\S]{0,180}?filled=\{selected\}/g)?.length).toBeGreaterThanOrEqual(2)
+    expect(segmented).toMatch(/<Icon\b[\s\S]{0,120}?filled=\{selected\}/)
+    expect(header).toMatch(/<Icon\b[\s\S]{0,160}?filled=\{selected\}/)
+    expect(sidebar).toMatch(/<Icon\b[\s\S]{0,160}?filled=\{selected\}/)
+  })
+
   test('F17-T1-01: RootNavigator.tsx renders 4 primary tabs inside NavigationContainer', () => {
     const code = readProjectFile('src/navigation/RootNavigator.tsx')
     const imports = scanImports('src/navigation/RootNavigator.tsx').map((i) => i.path)
@@ -780,6 +802,28 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(bar).toMatch(/return <RecordingNotice keyboardInset=\{keyboardInset\} \/>/)
     expect(bar).toContain('if (layout.adaptive)')
     expect(bar).toContain('renderRail=')
+    expect(header).toMatch(/TAB_BAR_BOTTOM_PADDING\s*=\s*spacing\.sm/)
+    expect(header).toMatch(/TAB_BAR_ITEM_HEIGHT\s*=\s*TAB_BAR_HEIGHT\s*-\s*TAB_BAR_BOTTOM_PADDING/)
+    expect(bar).toContain('paddingBottom: bottom + TAB_BAR_BOTTOM_PADDING')
+    expect(bar).toContain("justifyContent: 'center'")
+    expect(bar).toContain('gap: spacing.sm')
+    expect(bar).toContain('maxWidth: TAB_ITEM_MAX_WIDTH')
+    expect(bar).toContain("width: '100%'")
+    expect(bar).toContain('height: TAB_BAR_ITEM_HEIGHT')
+    const fab = readProjectFile('src/components/ui/QuickAddFab.tsx')
+    expect(fab).toContain(
+      'insets.bottom + TAB_BAR_BOTTOM_PADDING + (TAB_BAR_ITEM_HEIGHT - size) / 2',
+    )
+  })
+
+  test('sidebar button surface follows header scroll without blocking the button', () => {
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    expect(header).toContain('if (sidebarSurface.current) sidebarSurface.current.opacity = next')
+    expect(header).toContain('if (view) view.opacity = opacity.current')
+    expect(header).toMatch(
+      /ref=\{scroll\?\.setSidebarSurface\}[\s\S]*?isUserInteractionEnabled=\{false\}[\s\S]*?background: colors\.surfaceContainer,[\s\S]*?cornerRadius: radii\.full,[\s\S]*?opacity: 0/,
+    )
+    expect(header).toContain('accessibilityLabel={sidebarButtonLabel}')
   })
 
   test('each registered screen has an adaptive acceptance scenario', () => {

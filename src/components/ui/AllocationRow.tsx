@@ -69,7 +69,7 @@ export function AllocationRow({
             minHeight: 44,
           }}
         >
-          <IconTile icon={selected ? icon : 'plus'} />
+          <IconTile icon={selected ? icon : 'plus'} filled={selected} />
           <Text
             layout={{ flex: 1 }}
             {...typography.titleMd}

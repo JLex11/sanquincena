@@ -1861,8 +1861,10 @@ describe('Tier 2 — F17: Native Navigation & Sheet Layout Boundaries', () => {
     expect(navSrc).toContain("tabBarIcon: getTabIcon('planTab')")
     expect(navSrc).toContain("tabBarIcon: getTabIcon('plataTab')")
     const tabResolver = iconSrc.slice(iconSrc.indexOf('export function getTabIcon'))
-    expect(tabResolver).toContain('ios: { sfSymbol: iconCatalog[name].sfSymbol }')
-    expect(tabResolver).toContain('android: phosphorImages[name]')
+    expect(tabResolver).toContain('ios: { sfSymbol: resolveSymbol(name, filled) }')
+    expect(tabResolver).toContain(
+      'android: filled ? phosphorFilledImages[name] : phosphorImages[name]',
+    )
   })
 
   test('F17-T2-04: Modal form sheets use ScrollView + useKeyboardInset() + useSafeAreaInsets()', () => {

@@ -2,61 +2,117 @@
 
 import type { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { IconName } from '../catalog'
+import arrow_right_fill from './arrow-right-fill.svg'
 import arrow_right_regular from './arrow-right-regular.svg'
+import arrow_up_fill from './arrow-up-fill.svg'
 import arrow_up_regular from './arrow-up-regular.svg'
+import arrows_left_right_fill from './arrows-left-right-fill.svg'
 import arrows_left_right_regular from './arrows-left-right-regular.svg'
+import bank_fill from './bank-fill.svg'
 import bank_regular from './bank-regular.svg'
+import bell_fill from './bell-fill.svg'
 import bell_regular from './bell-regular.svg'
+import bookmark_simple_fill from './bookmark-simple-fill.svg'
 import bookmark_simple_regular from './bookmark-simple-regular.svg'
+import briefcase_fill from './briefcase-fill.svg'
 import briefcase_regular from './briefcase-regular.svg'
+import calendar_check_fill from './calendar-check-fill.svg'
 import calendar_check_regular from './calendar-check-regular.svg'
+import calendar_dots_fill from './calendar-dots-fill.svg'
 import calendar_dots_regular from './calendar-dots-regular.svg'
+import calendar_fill from './calendar-fill.svg'
 import calendar_regular from './calendar-regular.svg'
+import camera_fill from './camera-fill.svg'
 import camera_regular from './camera-regular.svg'
+import car_fill from './car-fill.svg'
 import car_regular from './car-regular.svg'
+import caret_right_fill from './caret-right-fill.svg'
 import caret_right_regular from './caret-right-regular.svg'
+import chart_bar_fill from './chart-bar-fill.svg'
 import chart_bar_regular from './chart-bar-regular.svg'
+import chart_pie_fill from './chart-pie-fill.svg'
 import chart_pie_regular from './chart-pie-regular.svg'
+import chat_circle_fill from './chat-circle-fill.svg'
 import chat_circle_regular from './chat-circle-regular.svg'
+import check_circle_fill from './check-circle-fill.svg'
 import check_circle_regular from './check-circle-regular.svg'
+import check_fill from './check-fill.svg'
 import check_regular from './check-regular.svg'
+import clipboard_fill from './clipboard-fill.svg'
 import clipboard_regular from './clipboard-regular.svg'
+import clock_fill from './clock-fill.svg'
 import clock_regular from './clock-regular.svg'
+import credit_card_fill from './credit-card-fill.svg'
 import credit_card_regular from './credit-card-regular.svg'
+import envelope_fill from './envelope-fill.svg'
 import envelope_regular from './envelope-regular.svg'
+import gas_can_fill from './gas-can-fill.svg'
 import gas_can_regular from './gas-can-regular.svg'
+import hand_coins_fill from './hand-coins-fill.svg'
 import hand_coins_regular from './hand-coins-regular.svg'
+import house_fill from './house-fill.svg'
 import house_regular from './house-regular.svg'
+import image_fill from './image-fill.svg'
 import image_regular from './image-regular.svg'
+import list_bullets_fill from './list-bullets-fill.svg'
 import list_bullets_regular from './list-bullets-regular.svg'
+import list_fill from './list-fill.svg'
 import list_regular from './list-regular.svg'
+import money_fill from './money-fill.svg'
 import money_regular from './money-regular.svg'
+import monitor_fill from './monitor-fill.svg'
 import monitor_regular from './monitor-regular.svg'
+import moon_fill from './moon-fill.svg'
 import moon_regular from './moon-regular.svg'
+import motorcycle_fill from './motorcycle-fill.svg'
 import motorcycle_regular from './motorcycle-regular.svg'
+import pencil_fill from './pencil-fill.svg'
 import pencil_regular from './pencil-regular.svg'
+import percent_fill from './percent-fill.svg'
 import percent_regular from './percent-regular.svg'
+import piggy_bank_fill from './piggy-bank-fill.svg'
 import piggy_bank_regular from './piggy-bank-regular.svg'
+import plus_fill from './plus-fill.svg'
 import plus_regular from './plus-regular.svg'
+import receipt_fill from './receipt-fill.svg'
 import receipt_regular from './receipt-regular.svg'
+import repeat_fill from './repeat-fill.svg'
 import repeat_regular from './repeat-regular.svg'
+import shield_fill from './shield-fill.svg'
 import shield_regular from './shield-regular.svg'
+import shopping_bag_fill from './shopping-bag-fill.svg'
 import shopping_bag_regular from './shopping-bag-regular.svg'
+import sliders_horizontal_fill from './sliders-horizontal-fill.svg'
 import sliders_horizontal_regular from './sliders-horizontal-regular.svg'
+import sparkle_fill from './sparkle-fill.svg'
 import sparkle_regular from './sparkle-regular.svg'
+import stack_fill from './stack-fill.svg'
 import stack_regular from './stack-regular.svg'
+import sun_fill from './sun-fill.svg'
 import sun_regular from './sun-regular.svg'
+import swap_fill from './swap-fill.svg'
 import swap_regular from './swap-regular.svg'
+import target_fill from './target-fill.svg'
 import target_regular from './target-regular.svg'
+import television_fill from './television-fill.svg'
 import television_regular from './television-regular.svg'
+import trash_fill from './trash-fill.svg'
 import trash_regular from './trash-regular.svg'
+import trend_down_fill from './trend-down-fill.svg'
 import trend_down_regular from './trend-down-regular.svg'
+import trend_up_fill from './trend-up-fill.svg'
 import trend_up_regular from './trend-up-regular.svg'
+import user_fill from './user-fill.svg'
 import user_regular from './user-regular.svg'
+import wallet_fill from './wallet-fill.svg'
 import wallet_regular from './wallet-regular.svg'
+import warning_fill from './warning-fill.svg'
 import warning_regular from './warning-regular.svg'
+import wifi_high_fill from './wifi-high-fill.svg'
 import wifi_high_regular from './wifi-high-regular.svg'
+import wrench_fill from './wrench-fill.svg'
 import wrench_regular from './wrench-regular.svg'
+import x_fill from './x-fill.svg'
 import x_regular from './x-regular.svg'
 
 export const phosphorImages = {
@@ -120,4 +176,67 @@ export const phosphorImages = {
   wallet: wallet_regular,
   wifi: wifi_high_regular,
   wrench: wrench_regular,
+} satisfies Record<IconName, ImageLoader>
+
+export const phosphorFilledImages = {
+  alert: warning_fill,
+  arrow: caret_right_fill,
+  arrowRight: arrow_right_fill,
+  arrowUp: arrow_up_fill,
+  bank: bank_fill,
+  bell: bell_fill,
+  bookmark: bookmark_simple_fill,
+  briefcase: briefcase_fill,
+  calendar: calendar_fill,
+  calendarCheck: calendar_check_fill,
+  calendarClock: calendar_dots_fill,
+  camera: camera_fill,
+  car: car_fill,
+  chart: chart_pie_fill,
+  chat: chat_circle_fill,
+  check: check_fill,
+  checkCircle: check_circle_fill,
+  clipboard: clipboard_fill,
+  clock: clock_fill,
+  close: x_fill,
+  compare: chart_bar_fill,
+  debts: credit_card_fill,
+  edit: pencil_fill,
+  fuel: gas_can_fill,
+  house: house_fill,
+  hoyTab: sun_fill,
+  image: image_fill,
+  layers: stack_fill,
+  loan: hand_coins_fill,
+  mail: envelope_fill,
+  menu: list_fill,
+  moon: moon_fill,
+  moto: motorcycle_fill,
+  movements: swap_fill,
+  percent: percent_fill,
+  piggyBank: piggy_bank_fill,
+  planTab: calendar_fill,
+  plataTab: wallet_fill,
+  plus: plus_fill,
+  receipt: receipt_fill,
+  receivable: money_fill,
+  repeat: repeat_fill,
+  resumen: trend_up_fill,
+  shield: shield_fill,
+  shoppingBag: shopping_bag_fill,
+  sliders: sliders_horizontal_fill,
+  sparkle: sparkle_fill,
+  sun: sun_fill,
+  system: monitor_fill,
+  target: target_fill,
+  timeline: list_bullets_fill,
+  transfer: arrows_left_right_fill,
+  trash: trash_fill,
+  trendDown: trend_down_fill,
+  trendUp: trend_up_fill,
+  tv: television_fill,
+  user: user_fill,
+  wallet: wallet_fill,
+  wifi: wifi_high_fill,
+  wrench: wrench_fill,
 } satisfies Record<IconName, ImageLoader>

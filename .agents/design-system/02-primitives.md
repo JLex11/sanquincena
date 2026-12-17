@@ -168,7 +168,7 @@
 - **Sin `disabled`** en la firma: hoy no se puede deshabilitar un control ni una opción.
 - La variante compacta `pill` usa pista `surfaceContainer`, radio `full`, padding 3, gap `xs` y segmento de altura mínima 38. Mantén esta excepción en sus usos existentes.
 - Con `fullWidth` y varias opciones, un indicador se desliza entre segmentos. La primera colocación es inmediata. Sin `fullWidth`, el segmento seleccionado pinta su propio fondo. La variante `inset` delimita la selección con borde fino.
-- Cada opción se anuncia con su estado (`«{label}, seleccionado»`, rol `button`); no añadir check manual. Cambio de valor emite `hapticSelection`.
+- Cada opción se anuncia con su estado (`«{label}, seleccionado»`, rol `button`); no añadir check manual. Cambio de valor emite `hapticSelection`. Si una opción lleva `icon`, se pinta con `filled={selected}` (con fallback outline en iOS cuando no hay SF Symbol relleno).
 - Sin límite de cardinalidad en tipos ni en código (nada de “2–4” impuesto); no inventar un máximo en el llamante.
 - **Realidad de uso (verificado 2026-12-11): 27 JSX** en `src/` (formularios, filtros, asistente, onboarding). Discrepa del encargo inicial de este documento (~3): manda la fuente.
 

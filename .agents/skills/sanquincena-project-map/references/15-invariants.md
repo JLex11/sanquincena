@@ -13,7 +13,7 @@
 6. **Tokens y primitivas.** Sin hex, tamaños, sombras ni duraciones hardcodeadas; sin
    `react-native`, `expo`, DOM, Tailwind ni `StyleSheet`.
 7. **Montos:** `formatCOP` para mostrar, `MoneyInput` para editar, fuente tabular para cifras.
-8. **Iconos:** usa `Icon` con un `IconName` de `src/assets/icons`, o `getTabIcon` para pestañas nativas. iOS carga SF Symbols del sistema y Android compila los SVG generados de Phosphor como `VectorDrawable`. Conserva las proporciones con `resizeMode="contain"` y usa el tinte del tema.
+8. **Iconos:** usa `Icon` con un `IconName` de `src/assets/icons`, o `getTabIcon` para pestañas nativas. iOS carga SF Symbols del sistema y Android compila los SVG generados de Phosphor como `VectorDrawable`. Conserva las proporciones con `resizeMode="contain"` y usa el tinte del tema. Para estados activos/seleccionados pasa `filled` (variante Phosphor `fill` en Android; `filledSfSymbol` en iOS 16 si existe, si no outline); los iconos de acción siguen outline.
 9. **Formularios de alta rápida en la pila raíz.** El FAB depende de eso.
 10. **No editar `.nitro/`.** Ejecuta `bun run nitro-ui prepare`.
 11. **Parches intactos.** No actualices NitroUI sin leer `docs/patches.md`.
