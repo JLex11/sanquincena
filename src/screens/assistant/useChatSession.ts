@@ -25,8 +25,12 @@ import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
-import { applyChatFallback, shouldFallbackChat } from '../../domain/localModel'
 import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
+import {
+  applySemanticCategoryRoute,
+  applySemanticQueryRoute,
+  semanticNeedFor,
+} from '../../domain/semanticRouter'
 import type { PocketId } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -667,7 +671,7 @@ export function useChatSession(options?: {
       const top = fallback.candidates[0]
       if (isExecutableChatCandidate(top)) {
         setLocalPreviewState({ text, interpretation: fallback })
-        focusInput()
+        inputRef.current?.blur()
         return true
       }
 
@@ -675,7 +679,7 @@ export function useChatSession(options?: {
         appendAnswerPair(text, fallback.answer, fallback.query, fallback.reference)
         setInput('')
         setInterpretation(null)
-        focusInput()
+        inputRef.current?.blur()
         return true
       }
 
@@ -683,24 +687,23 @@ export function useChatSession(options?: {
       // Debt, receivable and transfer handoffs render the same HandoffCard
       // as lexical ones, so the form prefill and destination pickers apply.
       setLocalPreviewState({ text, interpretation: fallback })
-      focusInput()
+      inputRef.current?.blur()
       return true
     },
-    [appendAnswerPair, focusInput, setInput, setLocalPreviewState],
+    [appendAnswerPair, setInput, setLocalPreviewState],
   )
   /**
-   * Opt-in last resort: asks the on-device model only when the lexical engine
-   * produced nothing executable, and only on send. Never on keystrokes.
+   * Opt-in offline semantic router: uses on-device embeddings only when the
+   * lexical engine could not classify a query paraphrase or infer a category
+   * on an amount-backed draft. Never generates text, amounts, or dates.
    */
   const startLocalFallback = useCallback(
     (text: string, current: Interpretation, onLexicalFallback: () => void): boolean => {
       const model = localModelRef.current
       if (text === '' || !model.enabled || !model.status.installed) return false
-      // A foreign-currency amount must never become a COP movement draft.
       if (detectForeignCurrency(text)) return false
-      if (!shouldFallbackChat(current)) return false
-      // Deduplicate rapid double-taps on Send while an inference for the same
-      // text is already queued/running on the single native FIFO thread.
+      const need = semanticNeedFor(current)
+      if (need === null) return false
       if (localPendingTextRef.current === text) return true
 
       const requestId = localRequestRef.current + 1
@@ -708,11 +711,10 @@ export function useChatSession(options?: {
       localPendingTextRef.current = text
       setLocalPreviewState(null)
       setLocalInferring(true)
-      const pocketNames = activePockets(stateRef.current).map((pocket) => pocket.name)
 
-      let request: Promise<string | null>
+      let request: ReturnType<typeof model.routeText>
       try {
-        request = model.inferChat(text, todayISORef.current, pocketNames)
+        request = model.routeText(text, need)
       } catch {
         localPendingTextRef.current = null
         setLocalInferring(false)
@@ -720,36 +722,44 @@ export function useChatSession(options?: {
       }
 
       void request
-        .then((rawJson) => {
+        .then((route) => {
           if (requestId === localRequestRef.current) {
             localPendingTextRef.current = null
             if (mountedRef.current) setLocalInferring(false)
           }
           if (!mountedRef.current || requestId !== localRequestRef.current) return
-          // The user edited or cleared the message: the live preview belongs
-          // to the new text, so a stale answer must not land in the chat.
           if (inputValueRef.current.trim() !== text) return
-          const fallback =
-            rawJson === null || rawJson.trim() === ''
-              ? null
-              : applyChatFallback(rawJson, current, {
+
+          const routed =
+            need === 'query' && route?.query
+              ? applySemanticQueryRoute(current, route.query, {
                   rawText: text,
                   state: stateRef.current,
                   todayISO: todayISORef.current,
                   projection: fullYearProjectionRef.current,
+                  budgets: preferencesRef.current.budgets,
+                  triage: triageRef.current,
+                  payCycleDays: preferencesRef.current.payCycleDays,
                 })
-          if (fallback === null || !isUsefulLocalInterpretation(fallback)) {
+              : need === 'category' && route?.category
+                ? applySemanticCategoryRoute(current, route.category, {
+                    state: stateRef.current,
+                    todayISO: todayISORef.current,
+                  })
+                : null
+
+          if (routed === null || !isUsefulLocalInterpretation(routed)) {
             model.recordMiss({
               task: 'CHAT',
               text,
               lexicalIntent: current.parsed.intent,
-              modelOutput: rawJson ?? 'null',
+              modelOutput: JSON.stringify(route ?? null),
               todayISO: todayISORef.current,
             })
             onLexicalFallback()
             return
           }
-          if (!applyLocalInterpretation(text, fallback)) onLexicalFallback()
+          if (!applyLocalInterpretation(text, routed)) onLexicalFallback()
         })
         .catch(() => {
           if (requestId === localRequestRef.current) {
@@ -907,7 +917,6 @@ export function useChatSession(options?: {
           title: 'Otra moneda',
           body: 'Escribe el monto en pesos colombianos.',
         })
-        focusInput()
         return
       }
       if (text !== '' && committedTextRef.current === text) return
@@ -924,7 +933,7 @@ export function useChatSession(options?: {
         if (kind === 'duplicate') armedGateKeysRef.current.add(key)
         hapticNotification('warning')
         setGateNotice(noticeForGate(kind, item))
-        focusInput()
+        inputRef.current?.blur()
         return
       }
       armedGateKeysRef.current.clear()
@@ -1019,9 +1028,9 @@ export function useChatSession(options?: {
       } else if (anyError) {
         hapticNotification('error')
       }
-      focusInput()
+      inputRef.current?.blur()
     },
-    [appendNote, execute, focusInput, nextTurnId, rememberQuery, setLocalPreviewState],
+    [appendNote, execute, nextTurnId, rememberQuery, setLocalPreviewState],
   )
 
   const commit = useCallback(
@@ -1091,7 +1100,7 @@ export function useChatSession(options?: {
           appendAnswerPair(text, current.answer, current.query, current.reference)
           setInput('')
           setInterpretation(null)
-          focusInput()
+          inputRef.current?.blur()
           return
         }
 
@@ -1118,7 +1127,7 @@ export function useChatSession(options?: {
           }))
           setInput('')
           setInterpretation(null)
-          focusInput()
+          inputRef.current?.blur()
         }
         // Sending is the only inference point: the opt-in local model gets a
         // chance when the lexical engine understood nothing usable.
@@ -1195,7 +1204,7 @@ export function useChatSession(options?: {
           if (kind === 'duplicate') armedGateKeysRef.current.add(key)
           hapticNotification('warning')
           setGateNotice(noticeForGate(kind, executableChosen))
-          focusInput()
+          inputRef.current?.blur()
           return
         }
         armedGateKeysRef.current.delete(key)
@@ -1232,7 +1241,7 @@ export function useChatSession(options?: {
         alternativeRef.current = undefined
         amountPicksRef.current = {}
         armedGateKeysRef.current.clear()
-        focusInput()
+        inputRef.current?.blur()
         return
       }
 
@@ -1252,7 +1261,7 @@ export function useChatSession(options?: {
         executableChosen,
       )
       hapticNotification('error')
-      focusInput()
+      inputRef.current?.blur()
     },
     [
       appendAnswerPair,
@@ -1359,9 +1368,9 @@ export function useChatSession(options?: {
       appendAnswerPair(label, answer, query)
       setInput('')
       setInterpretation(null)
-      focusInput()
+      inputRef.current?.blur()
     },
-    [appendAnswerPair, buildAnswerWithBudgets, focusInput, setInput],
+    [appendAnswerPair, buildAnswerWithBudgets, setInput],
   )
 
   /**

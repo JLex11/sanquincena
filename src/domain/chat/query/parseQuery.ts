@@ -107,6 +107,29 @@ const BREAKDOWN_MARKERS = [
   'por categorias',
 ] as const
 
+const EVENT_MARKERS = [
+  'lista de gastos',
+  'lista de ingresos',
+  'lista de movimientos',
+  'detalle de gastos',
+  'detalle de ingresos',
+  'detalle de movimientos',
+  'muestrame los gastos',
+  'muestrame mis gastos',
+  'muestrame los movimientos',
+  'muestrame mis movimientos',
+  'muestrame los ingresos',
+  'muestrame mis ingresos',
+  'ver movimientos',
+  'ver mis movimientos',
+  'ver los movimientos',
+  'ver gastos',
+  'ver mis gastos',
+  'que gastos tuve',
+  'que compras hice',
+  'que movimientos tuve',
+] as const
+
 const BALANCE_MARKERS = [
   'cuanto tengo',
   'cuanto hay',
@@ -408,6 +431,7 @@ const QUERY_SIGNALS = [
   'cual fue',
   'muestrame',
   'muestra mis',
+  ...EVENT_MARKERS,
 ] as const
 
 const STRICT_QUERY_MARKERS = [
@@ -565,9 +589,10 @@ function detectKind(text: string): QueryKind {
   // the balance marker "cuanto me queda").
   if (hasAnyPhrase(text, SAFE_TO_SPEND_MARKERS)) return 'safe_to_spend'
   if (hasAnyPhrase(text, PAYDAY_MARKERS)) return 'upcoming'
+  if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
   if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
   if (hasAnyPhrase(text, YIELD_MARKERS)) return 'yields'
-  if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
+  if (hasAnyPhrase(text, EVENT_MARKERS)) return 'events'
   if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) return 'receivables'
   if (hasAnyPhrase(text, DEBT_MARKERS)) return 'debts'
   if (hasAnyPhrase(text, UPCOMING_MARKERS)) return 'upcoming'
@@ -905,9 +930,19 @@ export function parseQuerySpec(
     // interrogative ("cuánto tengo que pagar") turns it into one.
     if (isBarePaymentCommitment(normalized)) return null
 
-    // A sentence that carries an amount and no query marker is a registration.
+    // A sentence that carries an amount and no query marker is a registration,
+    // unless the only numbers belong to a parsed period on an explicit query noun
+    // ("gastos del 5 al 12", "gastos últimos 15 días").
+    const hasPeriodOnlyNumbers =
+      hasAnyPhrase(normalized, QUERY_SIGNALS) &&
+      parseQueryPeriod(normalized, todayISO, 'current', true) !== null &&
+      entities.amounts.every(
+        (amount) => amount.value <= 31 || (amount.value >= 2000 && amount.value <= 2100),
+      ) &&
+      !/\b(?:mil|k|millon(?:es)?|lucas?|pesos?|\$)\b/.test(normalized)
     if (
       entities.amounts.length > 0 &&
+      !hasPeriodOnlyNumbers &&
       !hasAnyPhrase(normalized, STRICT_QUERY_MARKERS) &&
       !hasAnyPhrase(normalized, EXTRA_QUERY_SIGNALS)
     ) {

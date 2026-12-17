@@ -628,10 +628,10 @@ function AssistantSession() {
       setComposerPlaceholder(undefined)
       setFormSavedNote(false)
       setHandoffDestination(undefined)
+      inputRef.current?.blur()
       setInput(prompt)
-      focusInput()
     },
-    [focusInput, setInput],
+    [inputRef, setInput],
   )
 
   const handleChangeText = useCallback(
@@ -1143,7 +1143,7 @@ function AssistantSession() {
       return {
         type: 'turn' as const,
         key: latestTurn.id,
-        alignment: latestTurn.kind === 'user' ? 1 : 0,
+        alignment: 1,
       }
     }
     return undefined

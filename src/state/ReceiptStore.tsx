@@ -13,15 +13,12 @@ import { validateDraft } from '../domain/chat/draft'
 import type { MovementDraft } from '../domain/chat/types'
 import { daysBetweenISO } from '../domain/format'
 import type { InboxItem } from '../domain/inbox/inboxItem'
-import { applyReceiptFallback, shouldFallbackReceipt } from '../domain/localModel/receiptFallback'
 import { withConfirmedDraft } from '../domain/receipt/confirm'
-import { isFutureDate } from '../domain/receipt/dates'
 import { findLedgerDuplicate } from '../domain/receipt/identity'
 import { analyzeReceipt } from '../domain/receipt/pipeline'
 import { merchantKey } from '../domain/receipt/text'
 import type { ReceiptAnalysis, ReceiptObservation } from '../domain/receipt/types'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
-import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import {
   createDefaultReceiptSettings,
   isOpenReceipt,
@@ -36,7 +33,6 @@ import { afterFirstPaint } from './afterFirstPaint'
 import { useAnchorDateISO, useLedger, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
-import { useLocalModel } from './LocalModelStore'
 import {
   clearRegisteredMovementsByKind,
   recordRegisteredMovement,
@@ -110,7 +106,6 @@ const OCR_TIMEOUT_MS = 20_000
  * guard a lost bridge promise (app backgrounded mid-inference) would leave
  * the item in `processing` forever and stall the whole queue behind it.
  */
-const RECEIPT_MODEL_TIMEOUT_MS = 30_000
 const QUEUE_WATCHDOG_MS = 10_000
 
 function delay(ms: number): Promise<void> {
@@ -249,7 +244,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const anchorDateISO = useAnchorDateISO()
   const ledger = useLedger()
   const { items: inboxItems } = useInbox()
-  const localModel = useLocalModel()
   const {
     confirm: confirmDraft,
     confirmCardPurchase,
@@ -276,7 +270,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const inboxItemsRef = useRef(inboxItems)
   const ledgerRef = useRef(ledger)
   const confirmDraftRef = useRef(confirmDraft)
-  const localModelRef = useRef(localModel)
 
   itemsRef.current = items
   settingsRef.current = settings
@@ -285,7 +278,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   inboxItemsRef.current = inboxItems
   ledgerRef.current = ledger
   confirmDraftRef.current = confirmDraft
-  localModelRef.current = localModel
 
   const persist = useCallback((nextItems: ReceiptItem[], nextSettings: ReceiptSettings) => {
     const pruned = pruneReceiptItems(nextItems, new Date().toISOString())
@@ -455,69 +447,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         }
         const lexical = analyzeReceipt(input)
         let analysis = lexical
-        let duplicate = findDuplicate(item, lexical)
-        const model = localModelRef.current
-        if (
-          duplicate === undefined &&
-          lexical.status === 'review' &&
-          shouldFallbackReceipt(lexical) &&
-          model.enabled &&
-          model.status.installed
-        ) {
-          let rawJson: string | null
-          try {
-            rawJson = await withTimeout(
-              model.inferReceipt(text, input.todayISO),
-              RECEIPT_MODEL_TIMEOUT_MS,
-            )
-          } catch {
-            rawJson = 'error'
-          }
-          if (!isCurrent()) return
-          duplicate = findDuplicate(item, lexical)
-          if (
-            duplicate === undefined &&
-            localModelRef.current.enabled &&
-            localModelRef.current.status.installed
-          ) {
-            const fallback = rawJson === null ? null : applyReceiptFallback(rawJson, input, lexical)
-            const base = lexical.observation
-            const observation = fallback?.status === 'review' ? fallback.observation : undefined
-            if (
-              fallback?.status === 'review' &&
-              fallback.draft !== undefined &&
-              observation !== undefined &&
-              observation.currency === 'COP' &&
-              !isFutureDate(observation.occurredAtISO, input.todayISO) &&
-              (lexical.reason !== 'merchant_missing' || observation.merchant !== undefined) &&
-              (base === undefined || base.currency === 'COP') &&
-              ((base?.kind !== 'card_payment' && base?.kind !== 'transfer_out') ||
-                base.kind === observation.kind)
-            ) {
-              analysis = fallback
-              duplicate = findDuplicate(item, fallback)
-              if (duplicate === undefined && rawJson !== null) {
-                rememberModelReview(fallback, {
-                  task: 'RECEIPT',
-                  lexicalIntent: lexical.reason,
-                  modelOutput: rawJson,
-                })
-              }
-            } else {
-              try {
-                model.recordMiss({
-                  task: 'RECEIPT',
-                  text,
-                  lexicalIntent: lexical.reason,
-                  modelOutput: rawJson ?? 'null',
-                  todayISO: input.todayISO,
-                })
-              } catch {
-                // A collector write failure must not retry OCR or discard its result.
-              }
-            }
-          }
-        }
+        const duplicate = findDuplicate(item, lexical)
 
         if (duplicate !== undefined) {
           analysis = duplicateAnalysis(analysis)
@@ -825,12 +755,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         duplicateOf: undefined,
         error: undefined,
       })
-      if (item.analysis?.status === 'review' && item.analysis.draft && !item.duplicateOf) {
-        finishModelReview(item.analysis, item.ocrText, todayRef.current, localModelRef.current, {
-          suggested: item.analysis.draft,
-          confirmed: draft,
-        })
-      }
       return outcome
     },
     [confirmCardPayment, confirmCardPurchase, confirmDraft, patchItem],
@@ -859,15 +783,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         error: undefined,
         resolvedAtISO: new Date().toISOString(),
       })
-      if (isOpenReceipt(item) && !item.duplicateOf) {
-        finishModelReview(
-          item.analysis,
-          item.ocrText,
-          todayRef.current,
-          localModelRef.current,
-          'ignored',
-        )
-      }
     },
     [deleteFiles, patchItem],
   )

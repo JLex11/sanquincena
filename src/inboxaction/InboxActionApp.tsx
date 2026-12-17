@@ -4,7 +4,6 @@ import { AdaptiveLayoutProvider } from '../components/ui/Adaptive'
 import { type InboxActionRequest, InboxActionSheet } from '../screens/inbox/InboxActionSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { InboxProvider } from '../state/InboxStore'
-import { LocalModelProvider } from '../state/LocalModelStore'
 import { ApplyTheme } from '../theme/ApplyTheme'
 
 function parseRequest(control: MessageInbox): InboxActionRequest {
@@ -31,14 +30,12 @@ export function InboxActionApp() {
 
   return (
     <FinancialStoreProvider computeProjections={false}>
-      <LocalModelProvider>
-        <InboxProvider>
-          <ApplyTheme />
-          <AdaptiveLayoutProvider>
-            <InboxActionSheet control={control} request={request} />
-          </AdaptiveLayoutProvider>
-        </InboxProvider>
-      </LocalModelProvider>
+      <InboxProvider>
+        <ApplyTheme />
+        <AdaptiveLayoutProvider>
+          <InboxActionSheet control={control} request={request} />
+        </AdaptiveLayoutProvider>
+      </InboxProvider>
     </FinancialStoreProvider>
   )
 }

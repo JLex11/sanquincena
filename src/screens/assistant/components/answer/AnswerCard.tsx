@@ -37,18 +37,45 @@ export function AnswerCard({
   switch (answer.kind) {
     case 'metric':
       return (
-        <MetricAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
+        <MetricAnswer
+          answer={answer}
+          todayISO={todayISO}
+          onSuggestion={onSuggestion}
+          onOpenFilter={onOpenFilter}
+        />
       )
     case 'breakdown':
-      return <BreakdownAnswer answer={answer} onOpenFilter={onOpenFilter} />
+      return (
+        <BreakdownAnswer
+          answer={answer}
+          todayISO={todayISO}
+          onSuggestion={onSuggestion}
+          onOpenFilter={onOpenFilter}
+        />
+      )
     case 'trend':
-      return <TrendAnswer answer={answer} onOpenFilter={onOpenFilter} />
+      return (
+        <TrendAnswer
+          answer={answer}
+          todayISO={todayISO}
+          onSuggestion={onSuggestion}
+          onOpenFilter={onOpenFilter}
+        />
+      )
     case 'comparison':
       return (
         <ComparisonAnswer answer={answer} onSuggestion={onSuggestion} onOpenFilter={onOpenFilter} />
       )
     case 'events':
-      return <EventsAnswer answer={answer} onOpenFilter={onOpenFilter} onMarkPaid={onMarkPaid} />
+      return (
+        <EventsAnswer
+          answer={answer}
+          todayISO={todayISO}
+          onSuggestion={onSuggestion}
+          onOpenFilter={onOpenFilter}
+          onMarkPaid={onMarkPaid}
+        />
+      )
     case 'projection':
       return <ProjectionAnswer answer={answer} />
     case 'debts':

@@ -24,7 +24,7 @@ export const DEBT_CARD_SWIPE_PROGRESS_THRESHOLD = 0.35
 /** Release velocity (px/s) that commits to the neighbour regardless of drag. */
 export const DEBT_CARD_SWIPE_VELOCITY_THRESHOLD = 400
 
-// Mirrors shouldBeginTabSwipe in perfilTabs.ts: Android asks
+// Mirrors the swipe-start thresholds of the other manual pagers: Android asks
 // 'gestureRecognizerShouldBegin' once, when the touch crosses slop
 // (~8dp), so the distance bar sits below that and the velocity path needs
 // real agreeing translation before it can claim the gesture.

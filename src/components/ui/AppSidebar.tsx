@@ -338,7 +338,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     for (const ref of [panelAnimatorRef, hostAnimatorRef, backdropAnimatorRef]) {
       try {
         // withoutFinishing: freeze at the current state instead of jumping
-        // to the animation's end state (matches DebtCardPager/PerfilPager).
+        // to the animation's end state (matches DebtCardPager).
         ref.current?.stopAnimation(true)
       } catch {
         // Already released by the renderer.

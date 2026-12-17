@@ -32,16 +32,13 @@ export interface LocalModelDownloadProgress {
   progress: number
 }
 
-/** One structured inference result from the native llama.cpp engine. */
-export interface LocalInferenceResult {
+/** One L2-normalized embedding vector from the native llama.cpp engine. */
+export interface LocalEmbeddingResult {
   ok: boolean
-  /** Raw JSON string produced by the model (constrained by GBNF grammar). */
-  json: string
+  /** Unit-length embedding vector produced by the installed GGUF embedding model. */
+  vector: number[]
+  dimensions: number
   durationMs: number
-  prefillMs: number
-  decodeMs: number
-  tokensGenerated: number
-  prefixCacheHit: boolean
   /** Empty when ok is true; diagnostic code/message otherwise. */
   error: string
 }
@@ -82,21 +79,16 @@ export declare class LocalAssistantModel extends HybridObject {
   deleteModel(): Promise<boolean>
 
   /**
-   * Lazy-load the GGUF model with mmap (no mlock), n_ctx=512, KV q8_0,
-   * flash_attn and prefill+cache the fixed `systemPrompt` KV prefix.
+   * Lazy-load the GGUF embedding model with mmap (no mlock) and n_ctx=512.
+   * The optional argument is kept for bridge compatibility and ignored in embedding mode.
    */
   warmup(systemPrompt: string): Promise<boolean>
 
-  /** Immediately release the native model and KV cache from RAM. */
+  /** Immediately release the native model and context from RAM. */
   unload(): void
 
   /**
-   * Run one FIFO-queued inference with greedy decoding, GBNF JSON grammar,
-   * KV-prefix reuse for `systemPrompt`, and hard `maxTokens` cap (<= 96).
+   * Compute one FIFO-queued L2-normalized embedding vector for `text`.
    */
-  infer(
-    systemPrompt: string,
-    userPrompt: string,
-    maxTokens: number,
-  ): Promise<LocalInferenceResult>
+  embed(text: string): Promise<LocalEmbeddingResult>
 }

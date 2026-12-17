@@ -226,7 +226,49 @@ function parseExplicitRange(
 
   const startMonth = monthNumberFromName(match[2])
   const endMonth = monthNumberFromName(match[5])
-  if (startMonth === null && endMonth === null) return NO_MATCH
+  if (startMonth === null && endMonth === null) {
+    // If either number was followed by a non-month word ("entre 5 y 10 mil",
+    // "de 3 a 6 cuotas"), it is not a day range.
+    if (match[2] || match[5]) return NO_MATCH
+    // Allow monthless current-month day ranges only with an explicit range
+    // preposition ("del 5 al 12", "entre el 3 y el 10") and no unit/currency
+    // word right after the second number.
+    const matchedText = match[0] ?? ''
+    if (!/^(?:del|desde el|desde|entre el|entre)\b/.test(matchedText)) return NO_MATCH
+    const afterMatch = text.slice(match.index + matchedText.length)
+    if (
+      /^\s*(?:mil|k|millon(?:es)?|lucas?|pesos?|cop|usd|cuotas?|dias?|semanas?|mes(?:es)?|anos?|%)\b/.test(
+        afterMatch,
+      )
+    ) {
+      return NO_MATCH
+    }
+    const startDay = Number.parseInt(match[1] ?? '', 10)
+    const endDay = Number.parseInt(match[4] ?? '', 10)
+    const maxDay = daysInMonth(today.year, today.month)
+    if (
+      !Number.isInteger(startDay) ||
+      !Number.isInteger(endDay) ||
+      startDay < 1 ||
+      endDay > maxDay ||
+      startDay > endDay
+    ) {
+      return NO_MATCH
+    }
+    const startISO = makeISO(today.year, today.month, startDay)
+    const endISO = makeISO(today.year, today.month, endDay)
+    if (!startISO || !endISO) return NO_MATCH
+    return {
+      matched: true,
+      period: buildPeriod(
+        'custom',
+        startISO,
+        endISO,
+        explicitRangeLabel(startISO, endISO, todayISO),
+        endISO < todayISO ? 'past' : defaultDirection,
+      ),
+    }
+  }
 
   const firstMonth = startMonth ?? endMonth
   const lastMonth = endMonth ?? startMonth
@@ -339,6 +381,34 @@ function parseNumberedDays(text: string, todayISO: string): PeriodMatch {
     }
     const startISO = addDaysISO(todayISO, -(days - 1))
     const label = days === 1 ? 'Último 1 día' : `Últimos ${days} días`
+    return { matched: true, period: buildPeriod('custom', startISO, todayISO, label, 'past') }
+  }
+
+  const lastWeeksMatch = /\b(?:ultimas|ultimos)\s+(\d{1,2})\s+semanas\b/.exec(text)
+  if (lastWeeksMatch) {
+    const weeks = Number.parseInt(lastWeeksMatch[1] ?? '', 10)
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52) {
+      return { matched: true, period: null }
+    }
+    const startISO = addDaysISO(todayISO, -(weeks * 7 - 1))
+    const label = weeks === 1 ? 'Última semana' : `Últimas ${weeks} semanas`
+    return { matched: true, period: buildPeriod('custom', startISO, todayISO, label, 'past') }
+  }
+
+  const lastMonthsMatch = /\b(?:ultimos|ultimas)\s+(\d{1,2})\s+meses\b/.exec(text)
+  if (lastMonthsMatch) {
+    const months = Number.parseInt(lastMonthsMatch[1] ?? '', 10)
+    if (!Number.isInteger(months) || months < 1 || months > 24) {
+      return { matched: true, period: null }
+    }
+    const todayParts = parseISODate(todayISO)
+    if (!todayParts) return { matched: true, period: null }
+    const totalMonths = todayParts.year * 12 + (todayParts.month - 1) - (months - 1)
+    const startYear = Math.floor(totalMonths / 12)
+    const startMonth = (totalMonths % 12) + 1
+    const startISO = makeISO(startYear, startMonth, 1)
+    if (!startISO) return { matched: true, period: null }
+    const label = months === 1 ? 'Último mes' : `Últimos ${months} meses`
     return { matched: true, period: buildPeriod('custom', startISO, todayISO, label, 'past') }
   }
 
@@ -548,6 +618,30 @@ function parseFixedPeriod(
       period: buildPeriod('next_week', startISO, endISO, 'Próxima semana', 'future'),
     }
   }
+  if (/\b(?:anteayer|antier)\b/.test(text)) {
+    const dayBeforeYesterdayISO = addDaysISO(todayISO, -2)
+    return {
+      matched: true,
+      period: buildPeriod(
+        'custom',
+        dayBeforeYesterdayISO,
+        dayBeforeYesterdayISO,
+        'Anteayer',
+        'past',
+      ),
+    }
+  }
+
+  if (/\bsemana\s+antepasada\b/.test(text) || /\bhace\s+(?:dos|2)\s+semanas\b/.test(text)) {
+    const mondayISO = startOfWeekISO(todayISO)
+    const startISO = addDaysISO(mondayISO, -14)
+    const endISO = addDaysISO(mondayISO, -8)
+    return {
+      matched: true,
+      period: buildPeriod('custom', startISO, endISO, 'Semana antepasada', 'past'),
+    }
+  }
+
   if (/\bayer\b/.test(text)) {
     const yesterdayISO = addDaysISO(todayISO, -1)
     return {

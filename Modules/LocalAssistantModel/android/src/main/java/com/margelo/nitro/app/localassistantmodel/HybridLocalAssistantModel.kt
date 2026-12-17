@@ -9,7 +9,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
-import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
 import java.io.File
 import java.util.concurrent.Executors
@@ -31,10 +30,8 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
 
   companion object : HybridLocalAssistantModelSpec.Companion {
     private const val TAG = "LocalAssistantModel"
-    private const val INFERENCE_MIN_MIB = 512
-    // Reserve the native working set in addition to the normal inference floor.
-    // The mapped weights are reclaimable, the context and repacked CPU buffers aren't.
-    private const val WARMUP_RESERVE_MIB = 192
+    private const val INFERENCE_MIN_MIB = 256
+    private const val WARMUP_RESERVE_MIB = 96
 
     override fun constructor() = HybridLocalAssistantModel()
 
@@ -235,8 +232,8 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     manager.getMemoryInfo(memoryInfo)
     val totalRamMb = memoryInfo.totalMem.toDouble() / (1024.0 * 1024.0)
     val availableRamMb = memoryInfo.availMem.toDouble() / (1024.0 * 1024.0)
-    // Android reports usable memory after hardware reservations on nominal 3 GB devices.
-    val supported = totalRamMb >= 2560.0
+    // Compact GGUF embedding models (~126 MiB) fit comfortably on 2 GB+ devices.
+    val supported = totalRamMb >= 1536.0
     return LocalModelDeviceProfile(
       totalRamMb = totalRamMb,
       availableRamMb = availableRamMb,
@@ -247,7 +244,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
         if (supported) {
           ""
         } else {
-          "RAM insuficiente: se requieren al menos 2560 MiB disponibles para el sistema."
+          "RAM insuficiente: se requieren al menos 1536 MiB disponibles para el sistema."
         },
     )
   }
@@ -302,7 +299,9 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
         downloadExecutor.execute {
           val outcome = runCatching {
             downloader.download(url, expectedSha256) { progress ->
-              progressCallback?.callAndForget(progress)
+              @Suppress("UNCHECKED_CAST")
+              (progressCallback as? Callback.Arity1<LocalModelDownloadProgress, Unit>)
+                ?.callAndForget(progress)
             }
           }
           synchronized(downloadLock) {
@@ -431,7 +430,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     val profile = getDeviceProfile()
     if (!profile.supported || constrained(context)) return false
     val lowRam = profile.totalRamMb < 4096
-    if (lowRam && file.name != ModelDownloader.V31_FILE_NAME) return false
+    if (lowRam && file.name != ModelDownloader.EMBEDDING_FILE_NAME) return false
     val started = SystemClock.elapsedRealtime()
     val status = LlamaNativeBridge.nativeGetStatus()
     if (lowRam && !status.loaded && profile.availableRamMb < INFERENCE_MIN_MIB + WARMUP_RESERVE_MIB) {
@@ -462,26 +461,22 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     enqueueUnload()
   }
 
-  override fun infer(
-    systemPrompt: String,
-    userPrompt: String,
-    maxTokens: Double,
-  ): Promise<LocalInferenceResult> {
-    val promise = Promise<LocalInferenceResult>()
+  override fun embed(text: String): Promise<LocalEmbeddingResult> {
+    val promise = Promise<LocalEmbeddingResult>()
     val context = appContextOrNull()
     val queuedAt = SystemClock.elapsedRealtime()
     try {
       engineExecutor.execute {
         val result =
           try {
-            inferOnEngineThread(context, systemPrompt, userPrompt, maxTokens, queuedAt)
+            embedOnEngineThread(context, text, queuedAt)
           } catch (_: Throwable) {
-            inferenceFailure("native_infer_failed")
+            embeddingFailure("native_embed_failed")
           }
         promise.resolve(result)
       }
-    } catch (error: Throwable) {
-      promise.resolve(inferenceFailure("native_infer_failed"))
+    } catch (_: Throwable) {
+      promise.resolve(embeddingFailure("native_embed_failed"))
     }
     return promise
   }
@@ -503,8 +498,7 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
   private fun prefillThreads(profile: LocalModelDeviceProfile, file: File): Int {
     val cores = profile.cpuCores.toInt()
     if (profile.totalRamMb < 4096) {
-      // The A20 benefits from parallel prompt evaluation but decodes with two workers.
-      return if (cores >= 8 && file.name == ModelDownloader.V31_FILE_NAME) 6 else 2
+      return if (cores >= 8 && file.name == ModelDownloader.EMBEDDING_FILE_NAME) 4 else 2
     }
     return minOf(6, cores, estimateBigCores(cores) + 1)
   }
@@ -558,85 +552,63 @@ class HybridLocalAssistantModel : HybridLocalAssistantModelSpec() {
     return ok
   }
 
-  private fun inferenceFailure(error: String): LocalInferenceResult =
-    LocalInferenceResult(
+  private fun embeddingFailure(error: String): LocalEmbeddingResult =
+    LocalEmbeddingResult(
       ok = false,
-      json = "",
+      vector = DoubleArray(0),
+      dimensions = 0.0,
       durationMs = 0.0,
-      prefillMs = 0.0,
-      decodeMs = 0.0,
-      tokensGenerated = 0.0,
-      prefixCacheHit = false,
       error = error,
     )
 
-  private fun inferOnEngineThread(
+  private fun embedOnEngineThread(
     context: Context?,
-    systemPrompt: String,
-    userPrompt: String,
-    maxTokens: Double,
+    text: String,
     queuedAt: Long,
-  ): LocalInferenceResult {
-    if (context == null) {
-      return inferenceFailure("context_unavailable")
-    }
+  ): LocalEmbeddingResult {
+    if (context == null) return embeddingFailure("context_unavailable")
     val started = SystemClock.elapsedRealtime()
     val warm = LlamaNativeBridge.nativeGetStatus().loaded
-    val deadline = queuedAt + if (warm && queuedAt > lastColdWarmupEndMs) 4500L else 12000L
-    if (started >= deadline) return inferenceFailure("queue_timeout")
+    val deadline = queuedAt + if (warm && queuedAt > lastColdWarmupEndMs) 2500L else 8000L
+    if (started >= deadline) return embeddingFailure("queue_timeout")
     val profile = getDeviceProfile()
-    if (!profile.supported) return inferenceFailure("unsupported_device")
+    if (!profile.supported) return embeddingFailure("unsupported_device")
+    if (profile.availableRamMb < INFERENCE_MIN_MIB) return embeddingFailure("memory_pressure")
     val limited = constrained(context)
-    if (limited && !userPrompt.startsWith("[CHAT]")) return inferenceFailure("resource_pressure")
-    if (profile.availableRamMb < INFERENCE_MIN_MIB) return inferenceFailure("memory_pressure")
-    val maxThreads = profile.recommendedThreads.toInt()
-    val threads = if (limited) 2 else tuning.select(maxThreads)
-    val file = ModelDownloader.installedModelFile(context) ?: return inferenceFailure("model_not_found")
+    val threads = if (limited) 2 else profile.recommendedThreads.toInt()
+    val file = ModelDownloader.installedModelFile(context) ?: return embeddingFailure("model_not_found")
     val batchThreads = if (limited) 2 else prefillThreads(profile, file)
     if (!ensureLoadedOnEngineThread(file, threads)) {
       val loadErr = nativeErrorOr("model_load_failed")
-      android.util.Log.e("LocalAssistantModel", "load failed: $loadErr")
-      return inferenceFailure(loadErr)
+      android.util.Log.e(TAG, "load failed: $loadErr")
+      return embeddingFailure(loadErr)
     }
 
     val ready = SystemClock.elapsedRealtime()
-    if (ready >= deadline) return inferenceFailure("load_timeout")
+    if (ready >= deadline) return embeddingFailure("load_timeout")
     val native =
       try {
-        LlamaNativeBridge.nativeInfer(
-          systemPrompt,
-          userPrompt,
-          maxTokens.toInt(),
-          deadline - ready,
-          batchThreads,
-        )
+        LlamaNativeBridge.nativeEmbed(text, deadline - ready, batchThreads)
       } catch (error: Throwable) {
-        return inferenceFailure(
-          error.message?.takeIf { it.isNotBlank() } ?: "native_infer_failed")
+        return embeddingFailure(
+          error.message?.takeIf { it.isNotBlank() } ?: "native_embed_failed")
       }
-    if (!limited && native.ok && native.prefixCacheHit && native.tokensGenerated >= 16) {
-      tuning.observe(threads, native.decodeMs / (native.tokensGenerated - 1))
-    }
     android.util.Log.i(
-      "LocalAssistantModel",
-      "queue=${started - queuedAt}ms setup=${ready - started}ms threads=$threads batch=$batchThreads " +
-        "infer ok=${native.ok} dur=${native.durationMs.toInt()}ms prefill=${native.prefillMs.toInt()}ms decode=${native.decodeMs.toInt()}ms tok=${native.tokensGenerated} cacheHit=${native.prefixCacheHit} err=${native.error}",
+      TAG,
+      "embed ok=${native.ok} dim=${native.dimensions} dur=${native.durationMs.toInt()}ms err=${native.error}",
     )
-    return LocalInferenceResult(
+    return LocalEmbeddingResult(
       ok = native.ok,
-      json = native.json,
+      vector = native.vector,
+      dimensions = native.dimensions.toDouble(),
       durationMs = native.durationMs,
-      prefillMs = native.prefillMs,
-      decodeMs = native.decodeMs,
-      tokensGenerated = native.tokensGenerated.toDouble(),
-      prefixCacheHit = native.prefixCacheHit,
       error =
         if (native.ok) {
           ""
         } else if (native.error.isNotBlank()) {
           native.error
         } else {
-          "inference_failed"
+          "embed_failed"
         },
     )
   }

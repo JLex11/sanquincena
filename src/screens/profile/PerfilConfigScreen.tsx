@@ -52,17 +52,9 @@ import {
 import { useTheme } from '../../theme/tokens'
 import { CapturaTab } from './CapturaTab'
 import { summarizeBanks, summarizeMessaging } from './captureSources'
-import { PerfilPager } from './PerfilPager'
 import { PerfilTab } from './PerfilTab'
 import { PreferenciasTab } from './PreferenciasTab'
-import {
-  PERFIL_TABS,
-  paydaySetting,
-  perfilTabIndex,
-  profilePanels,
-  TAB_OPTIONS,
-  tabFromRouteParam,
-} from './perfilTabs'
+import { paydaySetting, profileLayout, TAB_OPTIONS, tabFromRouteParam } from './perfilTabs'
 
 function formatModelMegabytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 MiB'
@@ -172,7 +164,8 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        Ayuda a interpretar mensajes del Asistente, avisos del Buzón y comprobantes en tu teléfono.
+        Enrutador semántico 100 % sin conexión: ayuda al Asistente a entender paráfrasis coloquiales
+        y categorías sin inventar montos ni fechas.
       </Text>
 
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -182,7 +175,11 @@ function LocalAssistantSection() {
         />
         <Badge
           label={
-            currentInstalled ? 'v3.1 instalado' : status.installed ? 'Instalado' : 'No instalado'
+            currentInstalled
+              ? 'Embeddings instalado'
+              : status.installed
+                ? 'Instalado'
+                : 'No instalado'
           }
           tone={status.installed ? 'primary' : 'neutral'}
         />
@@ -251,8 +248,8 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        En el Asistente se usa al enviar. En Buzón y Comprobantes puede completar sugerencias que
-        requieren revisión.
+        Solo se usa en el Asistente al enviar cuando una frase no coincide con las reglas rápidas.
+        Buzón y Comprobantes funcionan 100 % con el motor determinista.
       </Text>
 
       <TextField
@@ -264,7 +261,7 @@ function LocalAssistantSection() {
           !trimmedUrl
             ? 'Escribe la URL del modelo para habilitar la descarga.'
             : defaultSelected
-              ? 'v3.1 · 146 MiB. Se verificará el SHA-256 del archivo.'
+              ? 'multilingual-e5-small Q8 · ~126 MiB (licencia MIT).'
               : trimmedSha !== ''
                 ? 'Se verificará el SHA-256 del archivo.'
                 : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
@@ -301,8 +298,7 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        La descarga puede tardar unos minutos. Después funciona sin conexión. El modelo v3.1 está
-        sujeto a los Términos de uso de Gemma en gemma.ai/resources/terms.
+        La descarga puede tardar unos minutos. Después funciona completamente sin conexión.
       </Text>
 
       <View layout={{ gap: spacing.xs }}>
@@ -353,8 +349,8 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     setTab(tabFromRouteParam(routeTabParam))
   }, [routeTabParam])
 
-  // MainActivity does not set adjustResize, so the IME inset stays 0 here and
-  // cannot guard the pager: changing tab dismisses the keyboard instead.
+  // MainActivity does not set adjustResize, so the IME inset stays 0 here:
+  // changing tab dismisses the keyboard explicitly instead.
   const nameInputRef = useRef<TextInputRef | null>(null)
   const handleTabChange = useCallback((next: PerfilTabId) => {
     try {
@@ -459,7 +455,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const layout = useAdaptiveLayout()
   const split = layout.supportsColumns
   const compact = layout.headerMode === 'compact'
-  const { gutter, menuWidth, panelWidth } = profilePanels(layout.contentWidth, split)
+  const { gutter, menuWidth } = profileLayout(layout.contentWidth, split)
   const profile = (
     <View
       layout={{
@@ -531,6 +527,84 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       </View>
     </View>
   )
+  const tabContent =
+    tab === 'preferencias' ? (
+      <View key="preferencias" layout={{ gap: spacing.lg }}>
+        <PreferenciasTab
+          onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
+          onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
+          themeMode={preferences.themeMode}
+          onThemeChange={setThemeMode}
+          horizonDays={preferences.defaultHorizonDays}
+          onHorizonChange={setHorizonDays}
+          experience={preferences.experience}
+          onExperienceChange={setExperienceMode}
+          remindersEnabled={preferences.remindersEnabled ?? false}
+          onRemindersToggle={(value) => {
+            setReminderSettings({ enabled: value })
+            if (value) reminderPermission.request()
+          }}
+          reminderPermissionMissing={
+            (preferences.remindersEnabled ?? false) && !reminderPermission.permission
+          }
+          onRequestReminderPermission={reminderPermission.request}
+          onOpenRecordatorios={() => navigation.navigate('RecordatoriosSheet')}
+          payday={payday}
+          onOpenDiasPago={() =>
+            payday.ruleId
+              ? navigation.navigate('MovimientoFormSheet', { ruleId: payday.ruleId })
+              : navigation.navigate('DiasPagoSheet')
+          }
+          showOverlay={Platform.OS === 'android'}
+          overlayEnabled={overlayEnabled}
+          overlaySubtitle={overlaySubtitle}
+          overlayPermission={overlayPermission}
+          onOverlayToggle={handleOverlayToggle}
+          onOverlayGrantPermission={handleOverlayGrantPermission}
+        />
+      </View>
+    ) : tab === 'captura' ? (
+      <View key="captura" layout={{ gap: spacing.lg }}>
+        <CapturaTab
+          inboxSupported={capturePermissions.supported}
+          captureEnabled={inboxSettings.captureEnabled}
+          onCaptureToggle={handleCaptureToggle}
+          hasNotificationAccess={capturePermissions.hasNotificationAccess}
+          pendingAccessRequest={capturePermissions.pendingAccessRequest}
+          onOpenNotificationAccess={capturePermissions.openNotificationAccessSettings}
+          promptOnCapture={inboxSettings.promptOnCapture}
+          onPromptOnCaptureChange={setPromptOnCapture}
+          canPrompt={capturePermissions.canPrompt}
+          promptsBlocked={capturePermissions.promptsBlocked}
+          onRequestPromptPermission={capturePermissions.requestPromptPermission}
+          banksValue={summarizeBanks(inboxSettings.allowedPackages)}
+          onOpenBancos={() => navigation.navigate('BancosSheet')}
+          messagingValue={summarizeMessaging(
+            inboxSettings.smsCaptureEnabled,
+            inboxSettings.allowedPackages,
+            capturePermissions.messagingApps,
+          )}
+          onOpenMensajes={() => navigation.navigate('MensajesSheet')}
+          autoRegister={receiptSettings.autoRegister}
+          onAutoRegisterChange={setAutoRegister}
+          imageRetentionDays={receiptSettings.imageRetentionDays}
+        />
+        <LocalAssistantSection />
+      </View>
+    ) : (
+      <PerfilTab
+        key="perfil"
+        recoveryRawJson={recoveryRawJson}
+        onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
+        onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
+      />
+    )
+  const bottomInset = Math.max(insets.bottom, 20) + keyboardInset + spacing.xl
+  const contentPadding = {
+    paddingTop: split ? insets.top + spacing.lg : spacing.lg,
+    paddingHorizontal: spacing.pageMargin,
+    paddingBottom: bottomInset,
+  }
   return (
     <View
       layout={{
@@ -542,124 +616,59 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       style={{ background: colors.canvas }}
     >
       {split ? (
+        <>
+          <ScrollView
+            layout={{ flex: 0, width: menuWidth }}
+            style={{ background: colors.primaryContainer }}
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent
+              layout={{ paddingBottom: insets.bottom + keyboardInset + spacing.lg }}
+            >
+              {profile}
+              <View layout={{ gap: spacing.sm, padding: spacing.pageMargin }}>
+                {TAB_OPTIONS.map(({ value, label }) => (
+                  <Button
+                    key={value}
+                    variant={value === tab ? 'primary' : 'ghost'}
+                    title={label}
+                    accessibilityLabel={value === tab ? `${label}, seleccionada` : label}
+                    onPress={() => handleTabChange(value)}
+                    fullWidth
+                  />
+                ))}
+              </View>
+            </ScrollViewContent>
+          </ScrollView>
+          <ScrollView
+            layout={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentInsetAdjustmentBehavior="never"
+          >
+            <ScrollViewContent layout={contentPadding}>{tabContent}</ScrollViewContent>
+          </ScrollView>
+        </>
+      ) : (
         <ScrollView
-          layout={{ flex: 0, width: menuWidth }}
-          style={{ background: colors.primaryContainer }}
+          layout={{ flex: 1 }}
+          showsVerticalScrollIndicator={false}
           contentInsetAdjustmentBehavior="never"
         >
-          <ScrollViewContent layout={{ paddingBottom: insets.bottom + keyboardInset + spacing.lg }}>
+          <ScrollViewContent>
             {profile}
-            <View layout={{ gap: spacing.sm, padding: spacing.pageMargin }}>
-              {TAB_OPTIONS.map(({ value, label }) => (
-                <Button
-                  key={value}
-                  variant={value === tab ? 'primary' : 'ghost'}
-                  title={label}
-                  accessibilityLabel={value === tab ? `${label}, seleccionada` : label}
-                  onPress={() => handleTabChange(value)}
-                  fullWidth
-                />
-              ))}
-            </View>
+            <ConnectedSurface backdropColor={colors.primaryContainer}>
+              <SegmentedControl<PerfilTabId>
+                variant="tonal"
+                options={TAB_OPTIONS}
+                value={tab}
+                onChange={handleTabChange}
+                fullWidth
+              />
+            </ConnectedSurface>
+            <View layout={contentPadding}>{tabContent}</View>
           </ScrollViewContent>
         </ScrollView>
-      ) : (
-        profile
       )}
-      {!split ? (
-        <ConnectedSurface backdropColor={colors.primaryContainer}>
-          <SegmentedControl<PerfilTabId>
-            variant="tonal"
-            options={TAB_OPTIONS}
-            value={tab}
-            onChange={handleTabChange}
-            fullWidth
-          />
-        </ConnectedSurface>
-      ) : null}
-
-      <PerfilPager
-        topInset={split ? insets.top : 0}
-        panelWidth={
-          layout.adaptive
-            ? panelWidth
-            : Platform.OS === 'android'
-              ? layout.width || undefined
-              : undefined
-        }
-        activeIndex={perfilTabIndex(tab)}
-        onIndexChange={(index) => handleTabChange(PERFIL_TABS[index])}
-        bottomInset={Math.max(insets.bottom, 20) + keyboardInset + spacing.xl}
-        pages={[
-          <View key="preferencias" layout={{ gap: spacing.lg }}>
-            <PreferenciasTab
-              onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
-              onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
-              themeMode={preferences.themeMode}
-              onThemeChange={setThemeMode}
-              horizonDays={preferences.defaultHorizonDays}
-              onHorizonChange={setHorizonDays}
-              experience={preferences.experience}
-              onExperienceChange={setExperienceMode}
-              remindersEnabled={preferences.remindersEnabled ?? false}
-              onRemindersToggle={(value) => {
-                setReminderSettings({ enabled: value })
-                if (value) reminderPermission.request()
-              }}
-              reminderPermissionMissing={
-                (preferences.remindersEnabled ?? false) && !reminderPermission.permission
-              }
-              onRequestReminderPermission={reminderPermission.request}
-              onOpenRecordatorios={() => navigation.navigate('RecordatoriosSheet')}
-              payday={payday}
-              onOpenDiasPago={() =>
-                payday.ruleId
-                  ? navigation.navigate('MovimientoFormSheet', { ruleId: payday.ruleId })
-                  : navigation.navigate('DiasPagoSheet')
-              }
-              showOverlay={Platform.OS === 'android'}
-              overlayEnabled={overlayEnabled}
-              overlaySubtitle={overlaySubtitle}
-              overlayPermission={overlayPermission}
-              onOverlayToggle={handleOverlayToggle}
-              onOverlayGrantPermission={handleOverlayGrantPermission}
-            />
-          </View>,
-          <View key="captura" layout={{ gap: spacing.lg }}>
-            <CapturaTab
-              inboxSupported={capturePermissions.supported}
-              captureEnabled={inboxSettings.captureEnabled}
-              onCaptureToggle={handleCaptureToggle}
-              hasNotificationAccess={capturePermissions.hasNotificationAccess}
-              pendingAccessRequest={capturePermissions.pendingAccessRequest}
-              onOpenNotificationAccess={capturePermissions.openNotificationAccessSettings}
-              promptOnCapture={inboxSettings.promptOnCapture}
-              onPromptOnCaptureChange={setPromptOnCapture}
-              canPrompt={capturePermissions.canPrompt}
-              promptsBlocked={capturePermissions.promptsBlocked}
-              onRequestPromptPermission={capturePermissions.requestPromptPermission}
-              banksValue={summarizeBanks(inboxSettings.allowedPackages)}
-              onOpenBancos={() => navigation.navigate('BancosSheet')}
-              messagingValue={summarizeMessaging(
-                inboxSettings.smsCaptureEnabled,
-                inboxSettings.allowedPackages,
-                capturePermissions.messagingApps,
-              )}
-              onOpenMensajes={() => navigation.navigate('MensajesSheet')}
-              autoRegister={receiptSettings.autoRegister}
-              onAutoRegisterChange={setAutoRegister}
-              imageRetentionDays={receiptSettings.imageRetentionDays}
-            />
-            <LocalAssistantSection />
-          </View>,
-          <PerfilTab
-            key="perfil"
-            recoveryRawJson={recoveryRawJson}
-            onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
-            onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
-          />,
-        ]}
-      />
     </View>
   )
 }

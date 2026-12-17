@@ -1,15 +1,15 @@
-type Request = {
-  run: () => Promise<string | null>
-  resolve: (value: string | null) => void
+type Request<T> = {
+  run: () => Promise<T | null>
+  resolve: (value: T | null) => void
 }
 
-/** Keep at most one request on the native FIFO so chat can pass pending OCR and inbox work. */
-export class LocalInferenceQueue {
-  private readonly chat: Request[] = []
-  private readonly background: Request[] = []
+/** Keep at most one request on the native FIFO so interactive chat stays responsive. */
+export class LocalInferenceQueue<T = string> {
+  private readonly chat: Request<T>[] = []
+  private readonly background: Request<T>[] = []
   private running = false
 
-  enqueue(interactive: boolean, run: Request['run']): Promise<string | null> {
+  enqueue(interactive: boolean, run: Request<T>['run']): Promise<T | null> {
     return new Promise((resolve) => {
       const queue = interactive ? this.chat : this.background
       queue.push({ run, resolve })

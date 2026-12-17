@@ -5,12 +5,16 @@ import type { SyncKeyValueStore } from './kv'
 export const LOCAL_MODEL_KEY = 'sanquincena:local_model'
 export const LOCAL_MODEL_MMKV_ID = 'sanquincena.localmodel'
 export const LOCAL_MODEL_SCHEMA_VERSION = 1 as const
-const LEGACY_LOCAL_MODEL_URL =
-  'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf'
-export const DEFAULT_LOCAL_MODEL_FILENAME = 'sanquincena-gemma3-270m-v31-q8_0.gguf'
-export const DEFAULT_LOCAL_MODEL_URL = `https://github.com/JLex11/sanquincena/releases/download/local-model-v3.1/${DEFAULT_LOCAL_MODEL_FILENAME}`
+const LEGACY_LOCAL_MODEL_URLS = new Set([
+  'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf',
+  'https://github.com/JLex11/sanquincena/releases/download/local-model-v3.1/sanquincena-gemma3-270m-v31-q8_0.gguf',
+  'https://huggingface.co/cstr/multilingual-e5-small-GGUF/resolve/main/multilingual-e5-small-q8_0.gguf',
+])
+export const DEFAULT_LOCAL_MODEL_FILENAME = 'multilingual-e5-small-q8_0.gguf'
+export const DEFAULT_LOCAL_MODEL_URL =
+  'https://huggingface.co/keisuke-miyako/multilingual-e5-small-gguf-q8_0/resolve/main/multilingual-e5-small-Q8_0.gguf'
 export const DEFAULT_LOCAL_MODEL_SHA256 =
-  '80f43ff3af2b43418429c2be82b8b7fd32597dbf51c2897369c75333ae5e9f44'
+  '0d5a5a0b0ad84faad6357a6145e769b0661f0efbf53acf74598afc34dab454f4'
 
 export interface LocalModelSettings {
   enabled: boolean
@@ -49,7 +53,7 @@ export function normalizeLocalModelSettings(value: unknown): LocalModelSettings 
   const settings = value as Record<string, unknown>
   const modelUrl = normalizeString(settings.modelUrl)
   const expectedSha256 = normalizeString(settings.expectedSha256)
-  if (modelUrl === LEGACY_LOCAL_MODEL_URL || (modelUrl === '' && expectedSha256 === '')) {
+  if (LEGACY_LOCAL_MODEL_URLS.has(modelUrl) || (modelUrl === '' && expectedSha256 === '')) {
     return { ...createDefaultLocalModelSettings(), enabled: settings.enabled === true }
   }
   return {

@@ -71,6 +71,20 @@ const INTERROGATIVE_MARKERS = [
   'cual fue',
   'muestrame',
   'muestra mis',
+  'lista de gastos',
+  'lista de ingresos',
+  'lista de movimientos',
+  'detalle de gastos',
+  'detalle de ingresos',
+  'detalle de movimientos',
+  'ver movimientos',
+  'ver mis movimientos',
+  'ver los movimientos',
+  'ver gastos',
+  'ver mis gastos',
+  'que gastos tuve',
+  'que compras hice',
+  'que movimientos tuve',
   'cuanto llevo',
   'cuanta plata me queda',
   'cuanto me queda',
@@ -564,6 +578,18 @@ export function classifyIntent(
     if (bareQuery) {
       return { intent: bareQuery, confidence: 0.75, reason: 'bare_query' }
     }
+  }
+
+  // Plural movement nouns paired with a date/period range ("gastos del 5 al 12",
+  // "gastos últimos 15 días") are queries, not registrations with day numbers as amounts.
+  if (
+    /^(?:mis\s+|los\s+)?(?:gastos|ingresos|movimientos)\b/.test(text) &&
+    !/\b(?:mil|k|millon(?:es)?|lucas?|pesos?|\$)\b/.test(text) &&
+    entities.amounts.every(
+      (amount) => amount.value <= 366 || (amount.value >= 2000 && amount.value <= 2100),
+    )
+  ) {
+    return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
   }
 
   // A stated debt/receivable with an amount and no question word is a draft,

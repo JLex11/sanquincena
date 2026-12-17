@@ -1,7 +1,7 @@
 # Motion · 02 Recetas de valores y estado
 
-> Alcance: recetas §4.5 (cambio de estado pesado tras la animación), §4.7 (altura animada del Resumen), §4.8 (segmento deslizante), §4.9 (badge y pulso de valor), §4.11 (conteo del héroe), §4.12 (zoom del gráfico) y §4.13 (`PerfilPager`).
-> Fuentes: §4.5, §4.7, §4.8, §4.9, §4.11, §4.12 y §4.13 de la versión monolítica de `.agents/motion.md`, migradas tal cual. Si un dato de este doc no coincide con el código, gana el código.
+> Alcance: recetas §4.5 (cambio de estado pesado tras la animación), §4.7 (altura animada del Resumen), §4.8 (segmento deslizante), §4.9 (badge y pulso de valor), §4.11 (conteo del héroe) y §4.12 (zoom del gráfico).
+> Fuentes: §4.5, §4.7, §4.8, §4.9, §4.11 y §4.12 de la versión monolítica de `.agents/motion.md`, migradas tal cual. Si un dato de este doc no coincide con el código, gana el código.
 > Relacionados: [índice](../motion.md) · [01 Recetas de menús](01-recipes-menus.md) · [03 Hápticos](03-haptics.md)
 
 ### 4.5 Cambio de estado pesado después de la animación
@@ -65,6 +65,7 @@ Con `fullWidth` y dos o más opciones, `SegmentedControl` pinta una sola píldor
 - Una fila absoluta detrás de los textos repite el mismo `flex: 1` por opción y el mismo espacio entre ellas. Yoga coloca la píldora en el hueco de la opción seleccionada durante cada cambio de tamaño.
 - Solo al cambiar de índice se mide el ancho para calcular la traslación inicial desde la posición anterior. `animateSpring(motion.stateChange, 0.85)` vuelve a cero. Si falta la medida, la selección ya está en su lugar.
 - La píldora no es interactiva y no escala, así que conserva la sombra del segmento activo sin caer en la trampa de sombra sobre superficie animada.
+- La barra inferior móvil (`MainTabBar`) reutiliza la misma píldora viajera; allí las columnas son iguales salvo el hueco central fijo de `PlataTab`, así que la traslación inicial suma ese hueco solo al cruzar de lado. El ancho de la fila se cachea y solo se refresca cuando cambia el layout/orientación (`layout.width`/`layout.height`), no en cada cambio de pestaña. La píldora móvil usa `animateSpring(motion.selectionSlide, 0.85)` (0,3 s) para que el viaje sea legible; `stateChange` (0,12 s) se queda para microcambios.
 
 
 ### 4.9 Badge de estado y pulso de valor
@@ -103,15 +104,4 @@ conteo del héroe, y el grosor de línea se mantiene.
 - La matemática pura vive en `chartGeometry.ts` (`zoomWindowDays`, `lerpChartRange`,
   `chartRangeFor`) y se prueba en `tests/chartGeometry.test.ts`.
 
-
-### 4.13 Pager continuo de Perfil (`PerfilPager`)
-
-Las tabs de Perfil se desplazan siguiendo el dedo con un pan manual, no con un scroll nativo: el `ScrollView` de NitroUI no tiene eje horizontal y la `List` horizontal no expone snap ni scroll programático, además de reciclar celdas (perdería foco y scroll de cada página). La fila de páginas se traduce con `setTranslation` por frame, sin re-render.
-
-- El pan solo se reclama con dominancia horizontal clara (`shouldBeginTabSwipe`: ≥16 dp y velocidad/traslación horizontales dominantes), lejos de los bordes (24 dp protegen el back predictivo); el scroll vertical de cada página conserva su gesto. Con el teclado abierto el pan se reclama igual y el host cierra el teclado al cambiar de página (`blur()` del campo): `MainActivity` no usa `adjustResize` y el inset de IME no es confiable ahí.
-- Pasarse de los extremos amortigua (`rubberBandOffset`, factor 0.35); el segmented cambia cuando la página cruza el 50 % (`pagerIndexForOffset`).
-- Al soltar, `resolvePagerTarget` proyecta el offset con la velocidad (0.18 s) y el spring lleva la fila al índice destino con `animateSpring(motion.surfaceEnter, 0.9)`. La matemática pura vive en `perfilTabs.ts` y se prueba en `__tests__/perfilTabs.test.ts`.
-- Agarrar la fila a mitad de spring detiene el `Animator` (`stopAnimation(true)`) y lee la `translation` viva como base del nuevo drag: sin salto. Tocar el segmented a mitad de camino reutiliza la misma vía.
-- El hit-testing de toques y el árbol de accesibilidad de este renderer usan los frames de **layout** e ignoran la traducción de ancestros (verificado en dispositivo: una página bajo traducción no recibe toques ni aparece en el árbol, aunque esté habilitada). Por eso, al asentar, el offset se **hornea en el layout**: tras el spring, la fila se remonta con `marginLeft` en la página asentada y traducción 0, y el frame de layout de esa página es el que está en pantalla. Durante el drag manda la traducción; el scroll de las páginas se reinicia en cada bake.
-- El ancho de página se mide del contenedor tras cada commit (sin listener de layout en `View`); un cambio de ancho hace snap a la página asentada.
 

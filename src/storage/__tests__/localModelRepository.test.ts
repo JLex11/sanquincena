@@ -32,23 +32,31 @@ function documentWith(settings: LocalModelDocument['settings']): LocalModelDocum
 }
 
 describe('localModelRepository', () => {
-  test('upgrades the official v2 download without changing consent or custom URLs', () => {
-    const modelUrl =
-      'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf'
+  test('upgrades legacy Gemma v2 and v3.1 URLs without changing consent or custom URLs', () => {
+    const legacyUrls = [
+      'https://github.com/JLex11/sanquincena/releases/download/local-model-v2/sanquincena-gemma3-270m-v2-q8_0.gguf',
+      'https://github.com/JLex11/sanquincena/releases/download/local-model-v3.1/sanquincena-gemma3-270m-v31-q8_0.gguf',
+    ]
     const expectedSha256 = 'a041484d33352c5c751e4ea597d6ba2e0192a1ceec6e15fb2f15e1000cb4ba11'
-    for (const enabled of [false, true]) {
-      const store = createMemoryStore({
-        [LOCAL_MODEL_KEY]: JSON.stringify(documentWith({ enabled, modelUrl, expectedSha256 })),
-      })
-      expect(loadLocalModelSettings(store)).toEqual({
-        ...createDefaultLocalModelSettings(),
-        enabled,
-      })
+    for (const modelUrl of legacyUrls) {
+      for (const enabled of [false, true]) {
+        const store = createMemoryStore({
+          [LOCAL_MODEL_KEY]: JSON.stringify(documentWith({ enabled, modelUrl, expectedSha256 })),
+        })
+        expect(loadLocalModelSettings(store)).toEqual({
+          ...createDefaultLocalModelSettings(),
+          enabled,
+        })
+      }
     }
-    const custom = { modelUrl: 'https://example.org/v2.gguf', expectedSha256, enabled: true }
+    const custom = {
+      modelUrl: 'https://example.org/custom-embed.gguf',
+      expectedSha256,
+      enabled: true,
+    }
     expect(normalizeLocalModelSettings(custom)).toEqual(custom)
     expect(DEFAULT_LOCAL_MODEL_URL).toBe(
-      'https://github.com/JLex11/sanquincena/releases/download/local-model-v3.1/sanquincena-gemma3-270m-v31-q8_0.gguf',
+      'https://huggingface.co/keisuke-miyako/multilingual-e5-small-gguf-q8_0/resolve/main/multilingual-e5-small-Q8_0.gguf',
     )
   })
 

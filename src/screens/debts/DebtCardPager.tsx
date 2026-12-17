@@ -153,7 +153,7 @@ const FrontDebtCard = memo(function FrontDebtCard({
  * vertical pan reorders the slots imperatively — the front card sinks to the
  * back slot instead of the column scrolling — then settles through an interpolated animation. External
  * index changes settle one card at a time (no teleporting) and are never
- * reverted by the settle timer. Mirrors PerfilPager's contract (pan on the
+ * reverted by the settle timer. Uses the same pager contract (pan on the
  * container, settle spring, haptic on index change) on deck geometry.
  */
 export function DebtCardPager({
@@ -354,7 +354,7 @@ export function DebtCardPager({
    * animates to rest. Committing the reorder mid-flight of a single
    * animator would recreate the wrappers and kill it; splitting at the
    * crossing keeps both halves on uninterrupted native animators — the
-   * same contract PerfilPager uses (spring + bake timer).
+   * same contract as other drag settles (spring + bake timer).
    */
   const settleTo = useCallback(
     (target: number) => {

@@ -6,6 +6,7 @@ import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { breakdownQuickChips } from './answerChips'
 import { EVENT_PREVIEW_COUNT, shareBarWidth, sharePercent } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
@@ -22,6 +23,7 @@ const SCOPE_TABS = [
 
 export interface BreakdownAnswerProps extends AnswerHandlers {
   answer: BreakdownAnswerData
+  todayISO?: string
 }
 
 /** Rows rendered before the inline "Ver todas" control expands the list. */
@@ -110,12 +112,18 @@ const BreakdownRow = memo(function BreakdownRow({ row, onOpenFilter }: Breakdown
   )
 })
 
-export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) {
+export function BreakdownAnswer({
+  answer,
+  todayISO,
+  onSuggestion,
+  onOpenFilter,
+}: BreakdownAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const pulseEnabled = useAnswerPulseEnabled()
   const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
   const [expanded, setExpanded] = useState(false)
+  const quickChips = breakdownQuickChips(answer, todayISO)
 
   const secondary = answer.secondary
   const activeSet = secondary && scopeTab === 'registered' ? secondary : undefined
@@ -183,17 +191,37 @@ export function BreakdownAnswer({ answer, onOpenFilter }: BreakdownAnswerProps) 
         </Text>
       ) : null}
 
-      {canCollapse ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          title={expanded ? 'Ver menos' : `Ver todas (${activeRows.length})`}
-          accessibilityLabel={
-            expanded ? 'Ver menos categorías' : `Ver todas las categorías: ${activeRows.length}`
-          }
-          onPress={() => setExpanded((value) => !value)}
-          layout={{ alignSelf: 'flex-start' }}
-        />
+      {canCollapse || (onSuggestion && quickChips.length > 0) ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerDivider />
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {onSuggestion
+              ? quickChips.map((item) => (
+                  <Button
+                    key={item.label}
+                    variant="subtle"
+                    size="sm"
+                    title={item.label}
+                    accessibilityLabel={item.label}
+                    onPress={() => onSuggestion(item.patch)}
+                  />
+                ))
+              : null}
+            {canCollapse ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title={expanded ? 'Ver menos' : `Ver todas (${activeRows.length})`}
+                accessibilityLabel={
+                  expanded
+                    ? 'Ver menos categorías'
+                    : `Ver todas las categorías: ${activeRows.length}`
+                }
+                onPress={() => setExpanded((value) => !value)}
+              />
+            ) : null}
+          </View>
+        </View>
       ) : null}
     </View>
   )

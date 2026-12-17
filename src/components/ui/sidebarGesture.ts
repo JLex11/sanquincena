@@ -98,8 +98,7 @@ export function shouldBeginSidebarClose(
  * returns the current ACTION_MOVE position, not where the finger went
  * down, so a swipe that arcs upward/downward while crossing touchSlop
  * reads a start displaced by that drift — enough to exit a gesture
- * exclusion zone that the touch actually began inside (same trick as
- * the Perfil pager's `isInsidePagerGestureZone`).
+ * exclusion zone that the touch actually began inside.
  */
 export function sidebarGestureStartY(locationY: number, translationY: number): number {
   return locationY - translationY

@@ -82,7 +82,7 @@ if(TARGET LocalAssistantModel AND TARGET llama)
     target_link_options(NitroUIRuntime PRIVATE
       "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeLoad"
       "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeWarmup"
-      "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeInfer"
+      "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeEmbed"
       "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeUnload"
       "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeGetStatus"
       "-Wl,--undefined=Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeLastError"

@@ -5,6 +5,7 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { trendQuickChips } from './answerChips'
 import { scopeLabel, trendMonthLabel, trendTotals } from './answerLabels'
 import { AnswerDivider, MetaChip, ScopeBadge } from './answerParts'
 import { ChatBarChart } from './ChatBarChart'
@@ -14,13 +15,15 @@ type TrendAnswerData = Extract<ChatAnswer, { kind: 'trend' }>
 
 export interface TrendAnswerProps extends AnswerHandlers {
   answer: TrendAnswerData
+  todayISO?: string
 }
 
 /** Monthly expense/income trend with native bars and per-month labels. */
-export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
+export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: TrendAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const totals = trendTotals(answer.months)
+  const quickChips = trendQuickChips(answer, todayISO)
   const monthWord = answer.months.length === 1 ? 'mes' : 'meses'
   const mode = answer.filter.kind ?? 'both'
   const series = mode === 'both' ? (['expense', 'income'] as const) : [mode]
@@ -147,15 +150,33 @@ export function TrendAnswer({ answer, onOpenFilter }: TrendAnswerProps) {
         </Text>
       ) : null}
 
-      {onOpenFilter ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          title="Ver detalle"
-          accessibilityLabel={`Ver detalle de ${answer.title}`}
-          onPress={() => onOpenFilter(answer.filter)}
-          layout={{ alignSelf: 'flex-start' }}
-        />
+      {onOpenFilter || (onSuggestion && quickChips.length > 0) ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerDivider />
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {onSuggestion
+              ? quickChips.map((item) => (
+                  <Button
+                    key={item.label}
+                    variant="subtle"
+                    size="sm"
+                    title={item.label}
+                    accessibilityLabel={item.label}
+                    onPress={() => onSuggestion(item.patch)}
+                  />
+                ))
+              : null}
+            {onOpenFilter ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Ver detalle"
+                accessibilityLabel={`Ver detalle de ${answer.title}`}
+                onPress={() => onOpenFilter(answer.filter)}
+              />
+            ) : null}
+          </View>
+        </View>
       ) : null}
     </View>
   )

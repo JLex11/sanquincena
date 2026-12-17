@@ -55,7 +55,7 @@ describe('shouldBeginDebtCardSwipe', () => {
   test('does not claim without vertical translation, however fast', () => {
     expect(shouldBeginDebtCardSwipe(0, 0, 0, 0)).toBe(false)
     // Below the minimum real vertical movement (< 4), velocity alone
-    // never claims — mirroring shouldBeginTabSwipe.
+    // never claims.
     expect(shouldBeginDebtCardSwipe(0, 0, 0, -600)).toBe(false)
     expect(shouldBeginDebtCardSwipe(5, 3, 0, -600)).toBe(false)
     expect(shouldBeginDebtCardSwipe(0, -3, 0, 600)).toBe(false)

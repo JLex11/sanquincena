@@ -10,11 +10,15 @@ import {
   useState,
 } from 'react'
 import {
-  buildChatPrompt,
-  buildInboxPrompt,
-  buildReceiptPrompt,
-  type LocalModelTask,
-} from '../domain/localModel'
+  buildSemanticIndex,
+  classifySemanticCategory,
+  classifySemanticQuery,
+  type SemanticCategoryMatch,
+  type SemanticIndex,
+  type SemanticNeed,
+  type SemanticQueryMatch,
+  stripTemporalPhrasesForRouting,
+} from '../domain/semanticRouter'
 import { createMemoryStore, createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   clearLocalModelMisses,
@@ -31,7 +35,6 @@ import {
   saveLocalModelDocument,
 } from '../storage/localModelRepository'
 import { LocalInferenceQueue } from './localInferenceQueue'
-import { installedModelRuntime } from './localModelRuntime'
 
 /** Hardware capability snapshot used for device eligibility and thread selection. */
 export interface LocalModelDeviceProfile {
@@ -63,16 +66,12 @@ export interface LocalModelDownloadProgress {
   progress: number
 }
 
-/** One structured inference result from the native llama.cpp engine. */
-export interface LocalInferenceResult {
+/** One L2-normalized embedding result from the native llama.cpp engine. */
+export interface LocalEmbeddingResult {
   ok: boolean
-  /** Raw JSON string produced by the installed model. */
-  json: string
+  vector: number[]
+  dimensions: number
   durationMs: number
-  prefillMs: number
-  decodeMs: number
-  tokensGenerated: number
-  prefixCacheHit: boolean
   /** Empty when ok is true; diagnostic code/message otherwise. */
   error: string
 }
@@ -89,7 +88,12 @@ export interface LocalAssistantModelNative {
   deleteModel(): Promise<boolean>
   warmup(systemPrompt: string): Promise<boolean>
   unload(): void
-  infer(systemPrompt: string, userPrompt: string, maxTokens: number): Promise<LocalInferenceResult>
+  embed(text: string): Promise<LocalEmbeddingResult>
+}
+
+export interface SemanticRouteResult {
+  query?: SemanticQueryMatch | null
+  category?: SemanticCategoryMatch | null
 }
 
 export interface LocalModelContextValue {
@@ -109,13 +113,11 @@ export interface LocalModelContextValue {
   deleteModel: () => Promise<boolean>
   warmup: () => Promise<boolean>
   unload: () => void
-  inferChat: (
+  embed: (text: string) => Promise<number[] | null>
+  routeText: (
     text: string,
-    todayISO: string,
-    pocketNames: readonly string[],
-  ) => Promise<string | null>
-  inferInbox: (text: string, todayISO: string, issuerHint?: string) => Promise<string | null>
-  inferReceipt: (text: string, todayISO: string) => Promise<string | null>
+    need: Exclude<SemanticNeed, null>,
+  ) => Promise<SemanticRouteResult | null>
   misses: readonly LocalModelMissEntry[]
   recordMiss: (input: RecordLocalModelMissInput) => void
   clearMisses: () => void
@@ -240,7 +242,8 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
   const cancelRequestedRef = useRef(false)
   const warmingRef = useRef(false)
   const inferringRef = useRef(false)
-  const [inferenceQueue] = useState(() => new LocalInferenceQueue())
+  const semanticIndexRef = useRef<{ key: string; index: SemanticIndex } | null>(null)
+  const [inferenceQueue] = useState(() => new LocalInferenceQueue<number[]>())
 
   const persistSettings = useCallback((next: LocalModelSettings) => {
     const normalized = normalizeLocalModelSettings(next)
@@ -320,10 +323,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     if (native === null) return false
     warmingRef.current = true
     try {
-      const runtime = installedModelRuntime(statusRef.current.modelFileName)
-      const ok = await native.warmup(runtime.systemPrompt)
-      // A send can already be decoding on the native FIFO. Its mutex would
-      // block the JS thread if we read synchronous status during inference.
+      const ok = await native.warmup('')
       if (mountedRef.current && settingsRef.current.enabled && !inferringRef.current)
         refreshStatus()
       return ok
@@ -462,6 +462,7 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     }
     try {
       const ok = await native.deleteModel()
+      semanticIndexRef.current = null
       refreshStatus()
       if (!ok) {
         setDownloadError('No se pudo eliminar el modelo.')
@@ -477,34 +478,28 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     }
   }, [getNative, refreshStatus])
 
-  const runInference = useCallback(
-    async (task: LocalModelTask, prompt: string): Promise<string | null> => {
+  const runEmbed = useCallback(
+    async (text: string): Promise<number[] | null> => {
       if (!settingsRef.current.enabled || !statusRef.current.installed) return null
       const native = getNative()
       if (native === null) return null
-      // Native code enforces the compute deadline. Allow time for bridge delivery.
-      const timeoutMs = 12500
-      const runtime = installedModelRuntime(statusRef.current.modelFileName)
+      const timeoutMs = 8500
       inferringRef.current = true
       try {
-        const input = runtime.preparePrompt(task, prompt)
-        const result = await withTimeout(native.infer(runtime.systemPrompt, input, 96), timeoutMs)
-        if (!mountedRef.current || !settingsRef.current.enabled) return null
-        if (
-          !statusRef.current.installed ||
-          installedModelRuntime(statusRef.current.modelFileName) !== runtime
-        )
+        const result = await withTimeout(native.embed(text), timeoutMs)
+        if (!mountedRef.current || !settingsRef.current.enabled || !statusRef.current.installed) {
           return null
+        }
         if (result.ok && !statusRef.current.loaded) {
           const next: LocalModelStatus = {
             ...statusRef.current,
             loaded: true,
-            prefixCached: result.prefixCacheHit,
+            prefixCached: false,
           }
           statusRef.current = next
           if (mountedRef.current) setStatus(next)
         }
-        return result.ok ? runtime.decode(task, result.json) : null
+        return result.ok && result.vector.length > 0 ? result.vector : null
       } catch {
         return null
       } finally {
@@ -514,28 +509,33 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
     [getNative],
   )
 
-  const inferPrompt = useCallback(
-    (task: LocalModelTask, prompt: string) =>
-      inferenceQueue.enqueue(task === 'CHAT', () => runInference(task, prompt)),
-    [inferenceQueue, runInference],
+  const embed = useCallback(
+    (text: string): Promise<number[] | null> => inferenceQueue.enqueue(true, () => runEmbed(text)),
+    [inferenceQueue, runEmbed],
   )
 
-  const inferChat = useCallback(
-    (text: string, todayISO: string, pocketNames: readonly string[]): Promise<string | null> =>
-      inferPrompt('CHAT', buildChatPrompt(text, todayISO, pocketNames)),
-    [inferPrompt],
-  )
-
-  const inferInbox = useCallback(
-    (text: string, todayISO: string, issuerHint?: string): Promise<string | null> =>
-      inferPrompt('INBOX', buildInboxPrompt(text, todayISO, issuerHint)),
-    [inferPrompt],
-  )
-
-  const inferReceipt = useCallback(
-    (text: string, todayISO: string): Promise<string | null> =>
-      inferPrompt('RECEIPT', buildReceiptPrompt(text, todayISO)),
-    [inferPrompt],
+  const routeText = useCallback(
+    async (
+      text: string,
+      need: Exclude<SemanticNeed, null>,
+    ): Promise<SemanticRouteResult | null> => {
+      if (!settingsRef.current.enabled || !statusRef.current.installed) return null
+      const key = `${statusRef.current.modelFileName}:${statusRef.current.sizeBytes}`
+      let index = semanticIndexRef.current?.key === key ? semanticIndexRef.current.index : null
+      if (index === null) {
+        index = await buildSemanticIndex(embed)
+        if (index === null) return null
+        semanticIndexRef.current = { key, index }
+      }
+      const queryInput = need === 'query' ? stripTemporalPhrasesForRouting(text) : text
+      const vector = await embed(`query: ${queryInput}`)
+      if (vector === null) return null
+      if (need === 'query') {
+        return { query: classifySemanticQuery(vector, index) }
+      }
+      return { category: classifySemanticCategory(vector, index) }
+    },
+    [embed],
   )
 
   const recordMiss = useCallback((input: RecordLocalModelMissInput) => {
@@ -568,9 +568,8 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
       deleteModel,
       warmup,
       unload,
-      inferChat,
-      inferInbox,
-      inferReceipt,
+      embed,
+      routeText,
       misses,
       recordMiss,
       clearMisses,
@@ -593,9 +592,8 @@ export function LocalModelProvider({ children, store: propStore }: LocalModelPro
       deleteModel,
       warmup,
       unload,
-      inferChat,
-      inferInbox,
-      inferReceipt,
+      embed,
+      routeText,
       misses,
       recordMiss,
       clearMisses,

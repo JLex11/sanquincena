@@ -49,11 +49,15 @@ export function hasUsefulParse(parsed: ParseResult, input: string): boolean {
 export function queryPatchLabel(patch: Partial<QuerySpec>): string {
   if (patch.compare === 'previous_period') return 'Comparar con el período anterior'
   if (patch.compare === 'same_period_last_year') return 'Comparar con el año pasado'
+  if (patch.kind === 'breakdown') return 'Por categoría'
+  if (patch.kind === 'events') return 'Ver lista'
+  if (patch.kind === 'trend') return 'Ver tendencia'
+  if (patch.kind === 'movements') return 'Ver total'
+  if (patch.period) return patch.period.label
   if ('compare' in patch && patch.compare === undefined) return 'Quitar comparación'
   if (patch.scope === 'all') return 'Incluye pendientes'
   if (patch.scope === 'paid') return 'Solo lo pagado'
   if (patch.scope === 'registered') return 'Solo lo registrado'
-  if (patch.period) return patch.period.label
   if (patch.horizonDays !== undefined) return `Próximos ${patch.horizonDays} días`
   if (patch.category) return `Solo ${patch.category.toLowerCase()}`
   if (patch.movementKind === 'income') return 'Solo ingresos'

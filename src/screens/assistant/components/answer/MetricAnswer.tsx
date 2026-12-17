@@ -6,6 +6,7 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { metricQuickChips } from './answerChips'
 import { scopeLabel, shareBarWidth } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
@@ -21,6 +22,7 @@ export function useAnswerPulseEnabled(): boolean {
 
 export interface MetricAnswerProps extends AnswerHandlers {
   answer: MetricAnswerData
+  todayISO?: string
 }
 
 interface SuggestionChip {
@@ -204,7 +206,7 @@ function metricSummary(answer: MetricAnswerData) {
   }
 }
 
-export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswerProps) {
+export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: MetricAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
@@ -221,6 +223,7 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
     answer.filter.period && answer.scope
       ? { label: 'Comparar con el período anterior', patch: { compare: 'previous_period' } }
       : undefined
+  const quickChips = metricQuickChips(answer, todayISO)
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -357,11 +360,23 @@ export function MetricAnswer({ answer, onSuggestion, onOpenFilter }: MetricAnswe
         </Text>
       ) : null}
 
-      {(onSuggestion && (compareChip || chip)) ||
+      {(onSuggestion && (compareChip || chip || quickChips.length > 0)) ||
       (onOpenFilter && (!detail || detail.kind === 'movements')) ? (
         <View layout={{ gap: spacing.sm }}>
           <AnswerDivider />
           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {onSuggestion
+              ? quickChips.map((item) => (
+                  <Button
+                    key={item.label}
+                    variant="subtle"
+                    size="sm"
+                    title={item.label}
+                    accessibilityLabel={item.label}
+                    onPress={() => onSuggestion(item.patch)}
+                  />
+                ))
+              : null}
             {compareChip && onSuggestion ? (
               <Button
                 variant="subtle"

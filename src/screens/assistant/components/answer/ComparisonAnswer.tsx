@@ -6,7 +6,7 @@ import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { comparisonDeltaLabel, comparisonPercentLabel, shareBarWidth } from './answerLabels'
-import { ScopeBadge } from './answerParts'
+import { AnswerDivider, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type ComparisonAnswerData = Extract<ChatAnswer, { kind: 'comparison' }>
@@ -135,26 +135,47 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
         </Text>
       ) : null}
 
-      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        {onSuggestion ? (
-          <Button
-            variant="subtle"
-            size="sm"
-            title="Ver período actual"
-            accessibilityLabel="Ver el período actual"
-            onPress={() => onSuggestion({ compare: undefined, comparePeriod: undefined })}
-          />
-        ) : null}
-        {onOpenFilter ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Ver detalle"
-            accessibilityLabel={`Ver detalle de ${answer.title}`}
-            onPress={() => onOpenFilter(answer.filter)}
-          />
-        ) : null}
-      </View>
+      {onSuggestion || onOpenFilter ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerDivider />
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {onSuggestion ? (
+              <Button
+                variant="subtle"
+                size="sm"
+                title="Por categoría"
+                accessibilityLabel="Ver desglose por categoría"
+                onPress={() =>
+                  onSuggestion({
+                    kind: 'breakdown',
+                    grouping: 'category',
+                    compare: undefined,
+                    comparePeriod: undefined,
+                  })
+                }
+              />
+            ) : null}
+            {onSuggestion ? (
+              <Button
+                variant="subtle"
+                size="sm"
+                title="Ver período actual"
+                accessibilityLabel="Ver el período actual"
+                onPress={() => onSuggestion({ compare: undefined, comparePeriod: undefined })}
+              />
+            ) : null}
+            {onOpenFilter ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Ver detalle"
+                accessibilityLabel={`Ver detalle de ${answer.title}`}
+                onPress={() => onOpenFilter(answer.filter)}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
     </View>
   )
 }

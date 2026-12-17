@@ -68,7 +68,7 @@ Notas de la tabla:
 | Comprobación (2026-12-11) | Resultado |
 | --- | --- |
 | `grep -RInE 'reducedMotion\|prefersReducedMotion\|ReducedMotion\|reduceMotion\|AccessibilityInfo\|isReduceMotion' src/` | **Sin coincidencias** |
-| Token de movimiento reducido en `src/theme/tokens.ts` (`motion`) | **No existe**: solo `stateChange`, `surfaceEnter`, `surfaceExit`, `sharedElement`, `curve`, `sharedElementCurve` |
+| Token de movimiento reducido en `src/theme/tokens.ts` (`motion`) | **No existe**: solo `stateChange`, `selectionSlide`, `surfaceEnter`, `surfaceExit`, `sharedElement`, `curve`, `sharedElementCurve` |
 | Mención en `.agents/motion.md` o DS viejo | Sin implementación ni token (la guía de movimiento describe primitivas y recetas sin reducción) |
 
 **Estado honesto: no hay implementación de reduced motion hoy.** El movimiento del sistema (tokens `motion`, springs imperativos y recetas de `motion.md`) **no se reduce** ante el ajuste del sistema. Es un hueco prioritario declarado.

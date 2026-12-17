@@ -1,6 +1,6 @@
 # DS · 04 Patrones por feature
 > Alcance: anatomía y excepciones de cada feature; lo genérico vive en 02/03.
-> Fuentes: `.agents/design-system.md` en HEAD (§4 DebtCard, §5.10 burbuja, §5.11 asistente) verificado contra código: `src/screens/assistant/**`, `src/quickadd/QuickAddOverlayApp.tsx`, `src/components/ui/QuickAddFab.tsx`, `src/screens/debts/DebtCard.tsx`, `src/domain/debtCardPresets.ts`, `scripts/generate-debt-card-assets.ts`, `src/screens/vehicle/MiMotoScreen.tsx`, `src/screens/receipts/{ComprobantesScreen,EscanearComprobanteScreen,ComprobanteReviewScreen}.tsx`, `src/navigation/RootNavigator.tsx`, `src/screens/inbox/BandejaItemCard.tsx`, `src/screens/hoy/HoyScreen.tsx`, `src/screens/payroll/*.tsx`, `src/screens/movements/{PocketCarousel,PocketQrSection,MovementPickers}.tsx`, `src/components/{ProjectionChart,HeroChartBackground}.tsx`, `src/screens/profile/PerfilPager.tsx`, `src/components/ui/AppSidebar.tsx`, `src/screens/onboarding/OnboardingScreen.tsx`.
+> Fuentes: `.agents/design-system.md` en HEAD (§4 DebtCard, §5.10 burbuja, §5.11 asistente) verificado contra código: `src/screens/assistant/**`, `src/quickadd/QuickAddOverlayApp.tsx`, `src/components/ui/QuickAddFab.tsx`, `src/screens/debts/DebtCard.tsx`, `src/domain/debtCardPresets.ts`, `scripts/generate-debt-card-assets.ts`, `src/screens/vehicle/MiMotoScreen.tsx`, `src/screens/receipts/{ComprobantesScreen,EscanearComprobanteScreen,ComprobanteReviewScreen}.tsx`, `src/navigation/RootNavigator.tsx`, `src/screens/inbox/BandejaItemCard.tsx`, `src/screens/hoy/HoyScreen.tsx`, `src/screens/payroll/*.tsx`, `src/screens/movements/{PocketCarousel,PocketQrSection,MovementPickers}.tsx`, `src/components/{ProjectionChart,HeroChartBackground}.tsx`, `src/screens/profile/PerfilConfigScreen.tsx`, `src/components/ui/AppSidebar.tsx`, `src/screens/onboarding/OnboardingScreen.tsx`.
 > Relacionados: [índice](../design-system.md) · [02 Primitivas](02-primitives.md) · [03 Patrones](03-patterns.md) · [motion](../motion.md)
 
 Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cual (no es norma); **EXCEPCIÓN** = único caso declarado y cerrado. Si este documento y el código discrepan, manda el código y se corrige aquí.
@@ -402,21 +402,17 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 ### Excepciones y deuda
 
 - **Hueco explícito:** no hay norma de ejes (cuándo etiquetar Y, formato), leyenda (real vs simulado vs piso) ni contrato de scrub (el readout lo formatea cada caller). Lo que hay son decisiones de implementación en `ProjectionChart.tsx` + `chartGeometry.ts` + `chartScrub.ts`.
-- **DEUDA vs §6.2 (HEAD):** el zoom de horizonte de `ProjectionChart` anima con rAF + `setState` por frame. Es una excepción de animación por rAF (inventario: este zoom, la rotación del sparkle busy en `ChatComposer.tsx:219-228` y `AnimatedHeight` —sancionada en motion.md—; en pantalla muerta, el tween de `ResumenScreen`). Los reintentos rAF de medición (Hero, Batch, Receipt, PerfilPager) **no** cuentan como animación.
+- **DEUDA vs §6.2 (HEAD):** el zoom de horizonte de `ProjectionChart` anima con rAF + `setState` por frame. Es una excepción de animación por rAF (inventario: este zoom, la rotación del sparkle busy en `ChatComposer.tsx:219-228` y `AnimatedHeight` —sancionada en motion.md—; en pantalla muerta, el tween de `ResumenScreen`). Los reintentos rAF de medición (Hero, Batch, Receipt) **no** cuentan como animación.
 - **Degradado de área:** el único `LinearGradient` de datos del sistema es el relleno bajo la línea de `ProjectionChart` (`primary29→00`). No es fondo decorativo reutilizable.
 
 ## 11. Perfil con pestañas + sidebar glass
 
-### PerfilPager (`src/screens/profile/PerfilPager.tsx`)
+### Perfil con pestañas (`src/screens/profile/PerfilConfigScreen.tsx`)
 
 | Pieza | Forma verificada |
 |---|---|
-| Tabs | General, Captura y Datos. `SegmentedControl` controla `PerfilPager`, con scroll propio por pestaña. |
+| Tabs | General, Captura y Datos. `SegmentedControl` y la pestaña activa viven dentro del mismo `ScrollView` que la cabecera de perfil (scroll completo, como el resto de pantallas); sin pager ni swipe horizontal. En split adaptativo el menú de tabs queda a la izquierda y el panel derecho scrollea. |
 | Asistente local | En Captura, después de las opciones de OCR. Eliminar el modelo o limpiar los casos de revisión requiere confirmación en la tarjeta. |
-| Mecanismo | Pager manual por necesidad: el `ScrollView` de NitroUI no tiene eje horizontal y el `List` no tiene snap. Pan que sigue el dedo (solo se reclama si el gesto es claramente horizontal y nace lejos de los bordes: ≥4 dp y dominante ×1.25, o por velocidad), rubber-band y settle con spring |
-| Spring | `animateSpring(motion.surfaceEnter, 0.9)`: la **duración sí es token** (`surfaceEnter`), el **damping 0.9 es un literal sin token**. El sistema no define token de damping en `motion` (solo duraciones y curvas); otros componentes usan 0.82 (sidebar, PopupMenu, QuickAdd) u 0.85 (AnimatedBadge, FloatingHeader, SegmentedControl) también literales. Registrar la dispersión en motion.md, no crear un token aquí |
-| Medición | rAF solo para re-medir el ancho (≤2 reintentos tras commit, patrón SegmentedControl): medición, no animación |
-| Truco de layout | Al aterrizar el spring, el offset se «hornea» al `marginLeft` de la fila y la translation vuelve a 0 (timer `surfaceEnter×1000 + 80` ms): en este renderer el hit-testing y la accesibilidad usan frames de layout e ignoran la translation de ancestros (verificado en dispositivo). Sin el horneado, la página asentada no recibiría toques |
 
 ### SettingsRow y sidebar
 
@@ -425,7 +421,6 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 
 ### Excepciones y deuda
 
-- **DEUDA de mecanismo:** el pager manual (pan + horneado de offset) existe solo porque NitroUI carece de scroll horizontal con snap. No es un patrón a copiar para otros carruseles (bolsillos usa `List` horizontal nativo, §8).
 - **DEUDA menor:** dampings de spring dispersos (0.82/0.85/0.9) sin token. Documentados en motion.md; unificarlos es trabajo de motion, no de esta feature.
 
 ## 12. Inicio guiado y llegada a Hoy

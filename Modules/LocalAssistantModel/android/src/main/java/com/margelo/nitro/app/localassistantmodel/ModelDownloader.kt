@@ -251,27 +251,27 @@ class ModelDownloader(
     if (expectedSha256.isNotBlank() && !actual.equals(expectedSha256.trim(), ignoreCase = true)) {
       throw IOException("sha256_mismatch")
     }
-    val legacy = File(modelDir, LEGACY_FILE_NAME)
-    val v31 = File(modelDir, V31_FILE_NAME)
+    val legacyV2 = File(modelDir, LEGACY_V2_FILE_NAME)
+    val legacyV31 = File(modelDir, LEGACY_V31_FILE_NAME)
+    val dest = File(modelDir, EMBEDDING_FILE_NAME)
     commitOnEngine {
       if (cancelled) throw IOException("download_cancelled")
-      // v3.1 takes precedence if the process dies between rename and cleanup.
-      // Switching back to a custom model commits only when v3.1 is removed.
-      val isV31 = actual == V31_SHA256
-      val dest = if (isV31) v31 else legacy
       if (!tmp.renameTo(dest)) throw IOException("model_rename_failed")
-      if (isV31) {
-        legacy.delete()
-      } else if (v31.exists() && !v31.delete()) {
-        legacy.delete()
-        throw IOException("model_replace_failed")
-      }
+      legacyV2.delete()
+      legacyV31.delete()
     }
   }
 
   fun deleteModelFiles(): Boolean {
-    val files = listOf(PART_FILE_NAME, IMPORT_TMP_FILE_NAME, LEGACY_FILE_NAME, V31_FILE_NAME)
-      .map { File(modelDir, it) }
+    val files =
+      listOf(
+        PART_FILE_NAME,
+        IMPORT_TMP_FILE_NAME,
+        EMBEDDING_FILE_NAME,
+        LEGACY_V2_FILE_NAME,
+        LEGACY_V31_FILE_NAME,
+      )
+        .map { File(modelDir, it) }
     files.forEach { it.delete() }
     return files.none { it.exists() }
   }
@@ -305,11 +305,11 @@ class ModelDownloader(
     private const val MAX_REDIRECTS = 5
     private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
     const val MODEL_DIR_NAME = "local-model"
-    private const val LEGACY_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf"
-    internal const val V31_FILE_NAME = "sanquincena-gemma3-270m-v31-q8_0.gguf"
-    private const val V31_SHA256 = "80f43ff3af2b43418429c2be82b8b7fd32597dbf51c2897369c75333ae5e9f44"
+    internal const val EMBEDDING_FILE_NAME = "multilingual-e5-small-q8_0.gguf"
+    private const val LEGACY_V2_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf"
+    private const val LEGACY_V31_FILE_NAME = "sanquincena-gemma3-270m-v31-q8_0.gguf"
     const val PART_FILE_NAME = "model.gguf.part"
-    const val IMPORT_TMP_FILE_NAME = "sanquincena-gemma3-270m-v2-q8_0.gguf.import.tmp"
+    const val IMPORT_TMP_FILE_NAME = "model.gguf.import.tmp"
 
     fun modelDir(context: Context): File =
       File(context.applicationContext.filesDir, MODEL_DIR_NAME)
@@ -317,12 +317,9 @@ class ModelDownloader(
     fun partFile(context: Context): File =
       File(modelDir(context), PART_FILE_NAME)
 
-    /** The installed model file, or null when nothing usable is stored. */
+    /** The installed embedding model file, or null when nothing usable is stored. */
     fun installedModelFile(context: Context): File? {
-      val dir = modelDir(context)
-      val v31 = File(dir, V31_FILE_NAME)
-      if (v31.isFile && v31.length() > 0L) return v31
-      val file = File(dir, LEGACY_FILE_NAME)
+      val file = File(modelDir(context), EMBEDDING_FILE_NAME)
       return if (file.isFile && file.length() > 0L) file else null
     }
   }

@@ -61,7 +61,6 @@ const STRONG_QUERY_MARKERS = [
   'saldo',
   'quien',
   'cuando',
-  'desglose',
   'proyeccion',
   'presupuesto',
 ] as const
@@ -128,6 +127,16 @@ const REGISTERED_MARKERS = [
   'anotados',
 ] as const
 
+const BREAKDOWN_MARKERS = [
+  'desglose',
+  'desglosado',
+  'por categoria',
+  'por categorias',
+  'en categorias',
+] as const
+
+const MOVEMENTS_MARKERS = ['solo el total', 'ver total', 'ver resumen', 'resumen'] as const
+
 const EVENT_MARKERS = [
   'muestrame los movimientos',
   'muestrame movimientos',
@@ -135,6 +144,9 @@ const EVENT_MARKERS = [
   'los movimientos',
   'lista de movimientos',
   'detalle de movimientos',
+  'ver lista',
+  'en lista',
+  'lista',
 ] as const
 
 const TREND_MARKERS = [
@@ -199,6 +211,9 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   'e',
   'o',
   'ahora',
+  'mejor',
+  'cambia',
+  'cambiar',
   'entonces',
   'solo',
   'solamente',
@@ -216,6 +231,12 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   'detalle',
   'lista',
   'movimientos',
+  'desglose',
+  'desglosado',
+  'categoria',
+  'categorias',
+  'total',
+  'resumen',
   'grafica',
   'grafico',
   'graficas',
@@ -242,13 +263,22 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   'ayer',
   'manana',
   'anteayer',
+  'antier',
+  'finde',
+  'fin',
+  'hace',
   'quincena',
   'semana',
+  'semanas',
   'mes',
+  'meses',
   'ano',
+  'anos',
   'periodo',
   'pasado',
   'pasada',
+  'antepasado',
+  'antepasada',
   'anterior',
   'previo',
   'previa',
@@ -264,6 +294,18 @@ const FOLLOW_UP_WORDS: ReadonlySet<string> = new Set<string>([
   'siguientes',
   'dia',
   'dias',
+  'lunes',
+  'martes',
+  'miercoles',
+  'jueves',
+  'viernes',
+  'sabado',
+  'domingo',
+  'entre',
+  'hasta',
+  'al',
+  'del',
+  'desde',
   'historial',
   'siempre',
   'compara',
@@ -362,8 +404,10 @@ function detectScope(text: string): QueryScope | undefined {
 }
 
 function detectKind(text: string): QueryKind | undefined {
+  if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
   if (hasAnyPhrase(text, EVENT_MARKERS)) return 'events'
   if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
+  if (hasAnyPhrase(text, MOVEMENTS_MARKERS)) return 'movements'
   if (hasAnyPhrase(text, UPCOMING_MARKERS)) return 'upcoming'
   return undefined
 }
@@ -424,11 +468,13 @@ function collectConsumed(
 function hasOnlyFollowUpVocabulary(
   consumed: readonly TextSpan[],
   tokens: readonly NormalizedToken[],
+  allowPeriodNumbers = false,
 ): boolean {
   for (const token of tokens) {
     if (overlapsAny(token, consumed)) continue
     if (isStopword(token.text)) continue
     if (FOLLOW_UP_WORDS.has(token.text)) continue
+    if (allowPeriodNumbers && /^\d{1,4}$/.test(token.text)) continue
     return false
   }
   return true
@@ -498,7 +544,7 @@ export function parseFollowUp(
   }
   if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
   const normalizedTokens = tokenizeNormalized(normalized)
-  if (parseAmounts(normalized).length > 0) return null
+  const amounts = parseAmounts(normalized)
   if (hasRegistrationVerb(normalized, normalizedTokens)) return null
   if (hasAnyPhrase(normalized, STRONG_QUERY_MARKERS)) return null
 
@@ -524,6 +570,14 @@ export function parseFollowUp(
   const period =
     parseQueryPeriod(stripped, todayISO, lastQuery.period?.direction ?? 'current', true) ??
     undefined
+  // Allow numeric tokens only when they belong to a parsed period ("últimos 15 días",
+  // "del 5 al 12") and carry no currency/scale marker.
+  const hasMoneyMarker = /\b(?:mil|k|millon(?:es)?|lucas?|pesos?|\$)\b/.test(normalized)
+  const allowPeriodNumbers =
+    period !== undefined &&
+    !hasMoneyMarker &&
+    amounts.every((amount) => amount.value <= 366 || (amount.value >= 2000 && amount.value <= 2100))
+  if (amounts.length > 0 && !allowPeriodNumbers) return null
   const movementKind = detectMovementKind(stripped, tokens)
   const scope = detectScope(stripped)
   const kind = detectKind(stripped)
@@ -536,7 +590,13 @@ export function parseFollowUp(
   const category = categories[0]?.category
   const pocketId = pocketEntities[0]?.pocketId
 
-  if (!hasOnlyFollowUpVocabulary(collectConsumed(categories, pocketEntities), tokens)) {
+  if (
+    !hasOnlyFollowUpVocabulary(
+      collectConsumed(categories, pocketEntities),
+      tokens,
+      allowPeriodNumbers,
+    )
+  ) {
     return null
   }
 
@@ -545,8 +605,17 @@ export function parseFollowUp(
   if (compare !== undefined) patch.compare = compare
   // Switching to a list or a chart leaves comparison mode: the user wants the
   // new view for the period, not two views compared.
-  if (kind !== undefined && compare === undefined) patch.compare = undefined
-  if (period !== undefined) patch.period = period
+  if (kind !== undefined && compare === undefined) {
+    patch.compare = undefined
+    if (lastQuery.comparePeriod !== undefined) patch.comparePeriod = undefined
+  }
+  if (period !== undefined) {
+    patch.period = period
+    if (compare === undefined && namedTarget === null) {
+      if (lastQuery.compare !== undefined) patch.compare = undefined
+      if (lastQuery.comparePeriod !== undefined) patch.comparePeriod = undefined
+    }
+  }
   if (movementKind !== undefined) patch.movementKind = movementKind
   if (scope !== undefined) patch.scope = scope
   if (category !== undefined) patch.category = category

@@ -163,13 +163,14 @@ Tokens en `tokens.ts:170`. Este doc no duplica recetas: **canónico, [motion.md]
 | Token | Valor | Uso |
 | --- | --- | --- |
 | `motion.stateChange` | 0.12 s | Cambio de estado y respuesta al toque |
+| `motion.selectionSlide` | 0.3 s | Píldora de selección que viaja entre pestañas o segmentos |
 | `motion.surfaceEnter` | 0.24 s | Entrada de superficie |
 | `motion.surfaceExit` | 0.16 s | Salida de superficie |
 | `motion.sharedElement` | 0.36 s | Viaje de una tarjeta que cambia de superficie (preview de chat → comprobante, en `src/screens/assistant/components/ReceiptCard.tsx:91`) |
 | `motion.sharedElementCurve` | EaseInOut | Curva del viaje anterior |
 | `motion.curve` | EaseOut | Curva base de entradas/salidas |
 
-Corrección respecto al doc viejo: omitía `motion.sharedElement` (0.36 s) y `motion.sharedElementCurve` (EaseInOut). Son los otros dos tokens reales del objeto `motion` (6 en total). Duraciones y curvas de cada pieza, trampas y verificación: [motion.md](../motion.md).
+Corrección respecto al doc viejo: omitía `motion.sharedElement` (0.36 s) y `motion.sharedElementCurve` (EaseInOut). Son los otros dos tokens reales del objeto `motion` (7 en total). Duraciones y curvas de cada pieza, trampas y verificación: [motion.md](../motion.md).
 
 ## 7. Bordes y elevación
 

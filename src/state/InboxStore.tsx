@@ -26,15 +26,12 @@ import {
 } from '../domain/inbox/inboxItem'
 import { analyzeMessage, reviewedBankResult } from '../domain/inbox/pipeline'
 import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
-import { applyInboxFallback, shouldFallbackInbox } from '../domain/localModel/inboxFallback'
 import { INBOX_KEY, loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
-import { finishModelReview, rememberModelReview } from '../storage/localModelRepository'
 import { collectionIdsForReceipt } from './availableCollectionLinks'
 import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
 import { type IgnoredInboxSnapshot, restoreIgnoredInboxItem } from './ignoredInboxUndo'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
-import { useLocalModel } from './LocalModelStore'
 import {
   findRegisteredDuplicate,
   type MovementRecord,
@@ -164,10 +161,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const todayISO = useTodayISO()
   const state = useFinancialState()
   const anchorDateISO = useAnchorDateISO()
-  const localModel = useLocalModel()
-  const localModelRef = useRef(localModel)
-  localModelRef.current = localModel
-  const fallbackQueueRef = useRef(Promise.resolve())
   const {
     confirmBank,
     confirm: confirmDraft,
@@ -284,82 +277,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     [],
   )
 
-  const enrichReview = useCallback(
-    async (target: InboxItem, envelope: MessageEnvelope, todayISO: string) => {
-      // The confirmation sheet writes this same document from :inboxaction.
-      // Enrichment is slow, so read the newest version before deciding and
-      // before persisting; a stale snapshot would turn a registration the
-      // sheet just made back into a pending item.
-      reloadFromStorage()
-      const model = localModelRef.current
-      const current = itemsRef.current.find((entry) => entry.id === target.id)
-      if (current === undefined) return
-      const base = current.result
-      if (
-        base.status !== 'review' ||
-        !mountedRef.current ||
-        !model.enabled ||
-        !model.status.installed
-      ) {
-        return
-      }
-
-      const issuerHint =
-        typeof envelope.issuerHint === 'string' ? envelope.issuerHint : base.observation?.issuerId
-      const raw = await model.inferInbox(envelope.body, todayISO, issuerHint).catch(() => 'error')
-      const latest = itemsRef.current.find((entry) => entry.id === target.id)
-      if (
-        !mountedRef.current ||
-        !localModelRef.current.enabled ||
-        !localModelRef.current.status.installed ||
-        latest === undefined ||
-        latest.result.status !== 'review'
-      ) {
-        return
-      }
-
-      const result = raw === null ? null : applyInboxFallback(raw, envelope, base)
-      if (result?.status === 'rejected' && (result.reason === 'otp' || result.reason === 'login'))
-        return
-      if (
-        result?.status !== 'review' ||
-        result.observation?.currency !== 'COP' ||
-        (base.reason === 'missing_merchant' && result.observation.merchant === undefined)
-      ) {
-        model.recordMiss({
-          task: 'INBOX',
-          text: envelope.body,
-          lexicalIntent: base.reason,
-          modelOutput: raw ?? 'null',
-          todayISO,
-        })
-        return
-      }
-
-      const enriched: InboxItem = {
-        ...latest,
-        result,
-        strongKey: result.identity?.strongKey,
-        softKey: result.identity?.softKey,
-      }
-      const others = itemsRef.current.filter((entry) => entry.id !== target.id)
-      // A guessed identity alone must not merge or hide a captured message.
-      if (findInboxDuplicate(others, enriched, new Date().toISOString()) !== null) return
-      if (raw !== null) {
-        rememberModelReview(enriched, {
-          task: 'INBOX',
-          lexicalIntent: base.reason,
-          modelOutput: raw,
-        })
-      }
-      persist(
-        itemsRef.current.map((entry) => (entry.id === target.id ? enriched : entry)),
-        settingsRef.current,
-      )
-    },
-    [persist, reloadFromStorage],
-  )
-
   const ingestEnvelopes = useCallback(
     (envelopes: readonly MessageEnvelope[]): IngestSummary => {
       // The confirmation sheet may have resolved items while the app was
@@ -375,9 +292,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const promptCandidates = new Map<string, InboxItem>()
       const createdAtISO = new Date().toISOString()
       let next = itemsRef.current
-      const model = localModelRef.current
-      const canInfer = model.enabled && model.status.installed
-      const reviews: { item: InboxItem; envelope: MessageEnvelope }[] = []
 
       for (const envelope of envelopes) {
         const result = analyzeMessage(envelope, { todayISO })
@@ -397,9 +311,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
           if (isOpenInboxItem(duplicate.item)) {
             const merged = mergeInboxItems(duplicate.item, candidate)
             next = next.map((item) => (item.id === duplicate.item.id ? merged : item))
-            if (canInfer && merged.result === result && shouldFallbackInbox(result, envelope)) {
-              reviews.push({ item: merged, envelope })
-            }
             // Last merge wins for a repeated id inside one batch.
             promptCandidates.set(merged.id, merged)
             summary.merged += 1
@@ -410,9 +321,6 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         }
 
         next = [candidate, ...next]
-        if (canInfer && shouldFallbackInbox(result, envelope)) {
-          reviews.push({ item: candidate, envelope })
-        }
         promptCandidates.set(candidate.id, candidate)
         summary.added += 1
       }
@@ -420,18 +328,9 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       if (summary.added > 0 || summary.merged > 0) {
         persist(next, settingsRef.current)
       }
-      // Native intake drains its queue immediately. Persist the lexical review
-      // first, then infer one at a time so a burst does not exhaust the native timeout.
-      for (const { item, envelope } of reviews) {
-        fallbackQueueRef.current = fallbackQueueRef.current
-          .then(() => enrichReview(item, envelope, todayISO))
-          .catch(() => {
-            // Keep the saved lexical review if optional enrichment fails.
-          })
-      }
       return { ...summary, promptCandidates: [...promptCandidates.values()] }
     },
-    [enrichReview, persist, reloadFromStorage, todayISO],
+    [persist, reloadFromStorage, todayISO],
   )
 
   const confirm = useCallback(
@@ -663,11 +562,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         ),
         settingsRef.current,
       )
-      if (!item.duplicateOf) {
-        finishModelReview(item, item.rawBody, todayISO, localModelRef.current, 'ignored')
-      }
     },
-    [persist, reloadFromStorage, todayISO],
+    [persist, reloadFromStorage],
   )
 
   const undo = useCallback(

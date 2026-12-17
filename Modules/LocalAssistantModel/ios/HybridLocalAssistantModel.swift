@@ -311,24 +311,15 @@ final class HybridLocalAssistantModel: HybridLocalAssistantModelSpec {
     stateLock.unlock()
   }
 
-  func infer(
-    systemPrompt: String,
-    userPrompt: String,
-    maxTokens: Double
-  ) throws -> any Promise<LocalInferenceResult> {
-    // Keep the structured contract even though the engine cannot run yet:
-    // callers get a failure result instead of a rejected promise.
+  func embed(text: String) throws -> any Promise<LocalEmbeddingResult> {
     let installed = LocalModelFiles.fileSize(modelURL, fileManager: fileManager) > 0
-    let promise = Promise___LocalAssistantModel__LocalInferenceResult.pending()
+    let promise = Promise___LocalAssistantModel__LocalEmbeddingResult.pending()
     promise.resolve(
-      result: LocalInferenceResult(
+      result: LocalEmbeddingResult(
         ok: false,
-        json: "",
+        vector: [],
+        dimensions: 0,
         durationMs: 0,
-        prefillMs: 0,
-        decodeMs: 0,
-        tokensGenerated: 0,
-        prefixCacheHit: false,
         error: installed ? "ios_llama_not_linked" : "model_not_installed"
       )
     )

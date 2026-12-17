@@ -1,29 +1,17 @@
 // JNI bridge between LlamaNativeBridge (Kotlin) and LlamaEngine (C++).
-//
-// Except for the atomic cancellation signal, entries use g_engineMutex in this translation
-// unit; LlamaEngine additionally serializes on its own internal mutex,
-// so a stray caller thread can never race a load/unload against an
-// in-flight decode. The Kotlin layer also queues engine work FIFO on a
-// single-thread executor, making both mutexes uncontended in practice.
-//
-// Symbol names follow the standard Java_<package>_<class>_<method>
-// convention for the @JvmStatic external functions declared on the
-// Kotlin `object LlamaNativeBridge`. Result objects are built through
-// the @JvmStatic factory methods on that same class (looked up on the
-// jclass the VM hands to a static native), which keeps this file free
-// of any fbjni/Nitro-core dependency: plain JNI + LlamaEngine only.
 
 #include <jni.h>
 
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "LlamaEngine.hpp"
 
 namespace {
 
+using margelo::nitro::app::localassistantmodel::LlamaEmbeddingResult;
 using margelo::nitro::app::localassistantmodel::LlamaEngine;
-using margelo::nitro::app::localassistantmodel::LlamaInferenceResult;
 using margelo::nitro::app::localassistantmodel::LlamaModelStatus;
 
 LlamaEngine g_engine;
@@ -31,14 +19,10 @@ std::mutex g_engineMutex;
 std::string g_lastError;
 
 std::string jstringToString(JNIEnv* env, jstring value) {
-  if (value == nullptr) {
-    return "";
-  }
+  if (value == nullptr) return "";
   const char* chars = env->GetStringUTFChars(value, nullptr);
   if (chars == nullptr) {
-    if (env->ExceptionCheck()) {
-      env->ExceptionClear();
-    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
     return "";
   }
   std::string result(chars);
@@ -48,73 +32,58 @@ std::string jstringToString(JNIEnv* env, jstring value) {
 
 jstring stringToJstring(JNIEnv* env, const std::string& value) {
   jstring result = env->NewStringUTF(value.c_str());
-  if (result == nullptr && env->ExceptionCheck()) {
-    env->ExceptionClear();
-  }
+  if (result == nullptr && env->ExceptionCheck()) env->ExceptionClear();
   return result;
 }
 
-jobject makeInferResult(
+jobject makeEmbedResult(
     JNIEnv* env,
     jclass clazz,
     bool ok,
-    const std::string& json,
+    const std::vector<float>& vector,
+    jint dimensions,
     double durationMs,
-    double prefillMs,
-    double decodeMs,
-    jint tokensGenerated,
-    bool prefixCacheHit,
     const std::string& error) {
   const jmethodID factory = env->GetStaticMethodID(
       clazz,
-      "fromNativeInfer",
-      "(ZLjava/lang/String;DDDIZLjava/lang/String;)"
-      "Lcom/margelo/nitro/app/localassistantmodel/NativeInferResult;");
+      "fromNativeEmbed",
+      "(Z[DIDLjava/lang/String;)"
+      "Lcom/margelo/nitro/app/localassistantmodel/NativeEmbedResult;");
   if (factory == nullptr) {
-    if (env->ExceptionCheck()) {
-      env->ExceptionClear();
-    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
     return nullptr;
   }
-  jstring jsonString = stringToJstring(env, json);
+  jdoubleArray array = env->NewDoubleArray(static_cast<jsize>(vector.size()));
+  if (array != nullptr && !vector.empty()) {
+    std::vector<jdouble> doubles(vector.begin(), vector.end());
+    env->SetDoubleArrayRegion(array, 0, static_cast<jsize>(doubles.size()), doubles.data());
+  }
   jstring errorString = stringToJstring(env, error);
   jobject result = env->CallStaticObjectMethod(
       clazz,
       factory,
       ok ? JNI_TRUE : JNI_FALSE,
-      jsonString,
+      array,
+      dimensions,
       durationMs,
-      prefillMs,
-      decodeMs,
-      tokensGenerated,
-      prefixCacheHit ? JNI_TRUE : JNI_FALSE,
       errorString);
-  if (jsonString != nullptr) {
-    env->DeleteLocalRef(jsonString);
-  }
-  if (errorString != nullptr) {
-    env->DeleteLocalRef(errorString);
-  }
-  if (result == nullptr && env->ExceptionCheck()) {
-    env->ExceptionClear();
-  }
+  if (array != nullptr) env->DeleteLocalRef(array);
+  if (errorString != nullptr) env->DeleteLocalRef(errorString);
+  if (result == nullptr && env->ExceptionCheck()) env->ExceptionClear();
   return result;
 }
 
-jobject makeInferResult(
+jobject makeEmbedResult(
     JNIEnv* env,
     jclass clazz,
-    const LlamaInferenceResult& value) {
-  return makeInferResult(
+    const LlamaEmbeddingResult& value) {
+  return makeEmbedResult(
       env,
       clazz,
       value.ok,
-      value.json,
+      value.vector,
+      static_cast<jint>(value.dimensions),
       value.durationMs,
-      value.prefillMs,
-      value.decodeMs,
-      static_cast<jint>(value.tokensGenerated),
-      value.prefixCacheHit,
       value.error);
 }
 
@@ -127,9 +96,7 @@ jobject makeStatusResult(
       "fromNativeStatus",
       "(ZIIZ)Lcom/margelo/nitro/app/localassistantmodel/NativeModelStatus;");
   if (factory == nullptr) {
-    if (env->ExceptionCheck()) {
-      env->ExceptionClear();
-    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
     return nullptr;
   }
   jobject result = env->CallStaticObjectMethod(
@@ -139,9 +106,7 @@ jobject makeStatusResult(
       static_cast<jint>(value.activeThreads),
       static_cast<jint>(value.contextSize),
       value.prefixCached ? JNI_TRUE : JNI_FALSE);
-  if (result == nullptr && env->ExceptionCheck()) {
-    env->ExceptionClear();
-  }
+  if (result == nullptr && env->ExceptionCheck()) env->ExceptionClear();
   return result;
 }
 
@@ -200,37 +165,28 @@ Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeWarmup(
 }
 
 JNIEXPORT jobject JNICALL
-Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeInfer(
+Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeEmbed(
     JNIEnv* env,
     jclass clazz,
-    jstring systemPrompt,
-    jstring userPrompt,
-    jint maxTokens,
+    jstring text,
     jlong remainingMs,
     jint batchThreads) {
   std::lock_guard<std::mutex> lock(g_engineMutex);
   try {
-    const LlamaInferenceResult result = g_engine.infer(
-        jstringToString(env, systemPrompt),
-        jstringToString(env, userPrompt),
-        static_cast<int>(maxTokens), remainingMs, batchThreads);
+    const LlamaEmbeddingResult result = g_engine.embed(
+        jstringToString(env, text), remainingMs, batchThreads);
     g_lastError = result.error;
-    jobject object = makeInferResult(env, clazz, result);
+    jobject object = makeEmbedResult(env, clazz, result);
     if (object == nullptr) {
-      // Factory lookup failed: fall back to a minimal failure result so
-      // Kotlin never receives null for its non-null return type.
-      object = makeInferResult(
-          env, clazz, false, "", 0.0, 0.0, 0.0, 0, false, "native_result_failed");
+      object = makeEmbedResult(env, clazz, false, {}, 0, 0.0, "native_result_failed");
     }
     return object;
   } catch (const std::exception& e) {
     g_lastError = e.what();
-    return makeInferResult(
-        env, clazz, false, "", 0.0, 0.0, 0.0, 0, false, e.what());
+    return makeEmbedResult(env, clazz, false, {}, 0, 0.0, e.what());
   } catch (...) {
-    g_lastError = "native_infer_exception";
-    return makeInferResult(
-        env, clazz, false, "", 0.0, 0.0, 0.0, 0, false, "native_infer_exception");
+    g_lastError = "native_embed_exception";
+    return makeEmbedResult(env, clazz, false, {}, 0, 0.0, "native_embed_exception");
   }
 }
 
@@ -256,8 +212,7 @@ Java_com_margelo_nitro_app_localassistantmodel_LlamaNativeBridge_nativeGetStatus
     return makeStatusResult(env, clazz, g_engine.status());
   } catch (...) {
     g_lastError = "native_status_exception";
-    return makeStatusResult(
-        env, clazz, LlamaModelStatus());
+    return makeStatusResult(env, clazz, LlamaModelStatus());
   }
 }
 

@@ -31,6 +31,7 @@
 | Token                       | Valor     | Uso                                      |
 | --------------------------- | --------- | ---------------------------------------- |
 | `motion.stateChange`        | 0.12 s    | Presión y cambios de estado pequeños     |
+| `motion.selectionSlide`     | 0.3 s     | Píldora de selección que viaja entre pestañas/segmentos |
 | `motion.surfaceEnter`       | 0.24 s    | Entrada de superficies                   |
 | `motion.surfaceExit`        | 0.16 s    | Salida de superficies                    |
 | `motion.sharedElement`      | 0.36 s    | Vuelo de una tarjeta a su nueva posición |
@@ -57,7 +58,6 @@
 | `EnteringView` | Fade + lift de contenido que entra una vez (disclosure, asistente). | `src/components/ui/EnteringView.tsx` | [01 §4.2](motion/01-recipes-menus.md#42-sección-plegable-con-chevron) |
 | `useValuePulse` | Pulso de escala cuando un valor cambia en el lugar, nunca en el primer render. | `src/components/ui/useValuePulse.ts` | [02 §4.9](motion/02-recipes-values.md#49-badge-de-estado-y-pulso-de-valor) |
 | `AnimatedBadge` | Badge con entrada, salida que sobrevive un render y pulso de valor. | `src/components/ui/AnimatedBadge.tsx` | [02 §4.9](motion/02-recipes-values.md#49-badge-de-estado-y-pulso-de-valor) |
-| `PerfilPager` | Pager continuo de las tabs de Perfil: pan que sigue el dedo, rubber-band y settle con spring, sin scroll nativo horizontal. | `src/screens/profile/PerfilPager.tsx` | [02 §4.13](motion/02-recipes-values.md#413-pager-continuo-de-perfil-perfilpager) |
 | `DebtCardPager` | Wallet vertical de tarjetas de deuda: pan que sigue el dedo, vecinas apiladas debajo interpoladas y settle nativo en dos fases con flip de z-order en el punto medio; matemática pura en `debtPagerGesture.ts`. La frontal asentada queda en layout real (anclada arriba) para que tap, shared element y accesibilidad funcionen. | — | — (sin receta §4.x en el monolito; su ficha es esta fila) |
 
 ## 4. Recetas
@@ -65,7 +65,7 @@
 Las recetas §4.1–§4.14 ya no viven en este archivo; cada una conserva su número original en su subdocumento:
 
 - [01 · Recetas de menús y superficies](motion/01-recipes-menus.md) — §4.1 dropdown anclado, §4.2 sección plegable, §4.3 menú de campo, §4.4 sidebar, §4.6 filas que entran.
-- [02 · Recetas de valores y estado](motion/02-recipes-values.md) — §4.5 estado pesado tras la animación, §4.7 altura animada (Resumen), §4.8 segmento deslizante, §4.9 badge/pulso, §4.11 conteo del héroe, §4.12 zoom del gráfico, §4.13 `PerfilPager`.
+- [02 · Recetas de valores y estado](motion/02-recipes-values.md) — §4.5 estado pesado tras la animación, §4.7 altura animada (Resumen), §4.8 segmento deslizante, §4.9 badge/pulso, §4.11 conteo del héroe, §4.12 zoom del gráfico.
 - [03 · Hápticos](motion/03-haptics.md) — fusión de §4.10 y §4.14 en una sola guía.
 
 ## 5. Trampas conocidas

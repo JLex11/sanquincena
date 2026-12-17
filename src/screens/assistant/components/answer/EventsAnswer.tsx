@@ -7,6 +7,7 @@ import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { eventsQuickChips } from './answerChips'
 import {
   canMarkEventPaid,
   EVENT_PREVIEW_COUNT,
@@ -26,6 +27,7 @@ type EventsAnswerData = Extract<ChatAnswer, { kind: 'events' }>
 
 export interface EventsAnswerProps extends AnswerHandlers {
   answer: EventsAnswerData
+  todayISO?: string
 }
 
 interface EventRowProps {
@@ -168,12 +170,19 @@ const EventRow = memo(function EventRow({
   )
 })
 
-export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerProps) {
+export function EventsAnswer({
+  answer,
+  todayISO,
+  onSuggestion,
+  onOpenFilter,
+  onMarkPaid,
+}: EventsAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
   const amountRef = useRef<ViewRef | null>(null)
   const pulseEnabled = useAnswerPulseEnabled()
+  const quickChips = eventsQuickChips(answer, todayISO)
 
   const totalLabel = answer.total === undefined ? undefined : formatCOP(answer.total)
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
@@ -246,15 +255,35 @@ export function EventsAnswer({ answer, onOpenFilter, onMarkPaid }: EventsAnswerP
         </Text>
       ) : null}
 
-      {showExpand ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          title={expanded ? 'Ver menos' : 'Ver todos'}
-          accessibilityLabel={expanded ? 'Ver menos movimientos' : 'Ver todos los movimientos'}
-          onPress={toggleExpanded}
-          layout={{ alignSelf: 'flex-start' }}
-        />
+      {showExpand || (onSuggestion && quickChips.length > 0) ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerDivider />
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {onSuggestion
+              ? quickChips.map((item) => (
+                  <Button
+                    key={item.label}
+                    variant="subtle"
+                    size="sm"
+                    title={item.label}
+                    accessibilityLabel={item.label}
+                    onPress={() => onSuggestion(item.patch)}
+                  />
+                ))
+              : null}
+            {showExpand ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title={expanded ? 'Ver menos' : 'Ver todos'}
+                accessibilityLabel={
+                  expanded ? 'Ver menos movimientos' : 'Ver todos los movimientos'
+                }
+                onPress={toggleExpanded}
+              />
+            ) : null}
+          </View>
+        </View>
       ) : null}
     </View>
   )

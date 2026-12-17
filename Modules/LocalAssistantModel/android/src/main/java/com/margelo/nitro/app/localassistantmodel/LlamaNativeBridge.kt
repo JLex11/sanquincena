@@ -5,10 +5,6 @@ import androidx.annotation.Keep
 /**
  * JNI entry points into libLocalAssistantModel (LlamaBridgeJni.cpp ->
  * LlamaEngine). Every call is serialized by a mutex on the native side.
- *
- * The result types are plain top-level data classes in this file so the
- * C++ factories below have a stable JVM signature to construct; the
- * Hybrid layer maps them onto the generated Nitro structs.
  */
 object LlamaNativeBridge {
 
@@ -27,13 +23,11 @@ object LlamaNativeBridge {
 
   @Keep
   @JvmStatic
-  external fun nativeInfer(
-    systemPrompt: String,
-    userPrompt: String,
-    maxTokens: Int,
+  external fun nativeEmbed(
+    text: String,
     remainingMs: Long,
     batchThreads: Int,
-  ): NativeInferResult
+  ): NativeEmbedResult
 
   @Keep
   @JvmStatic
@@ -54,24 +48,18 @@ object LlamaNativeBridge {
   /** Called from JNI (LlamaBridgeJni.cpp) -- keep the signature in sync. */
   @Keep
   @JvmStatic
-  fun fromNativeInfer(
+  fun fromNativeEmbed(
     ok: Boolean,
-    json: String,
+    vector: DoubleArray?,
+    dimensions: Int,
     durationMs: Double,
-    prefillMs: Double,
-    decodeMs: Double,
-    tokensGenerated: Int,
-    prefixCacheHit: Boolean,
     error: String,
-  ): NativeInferResult =
-    NativeInferResult(
+  ): NativeEmbedResult =
+    NativeEmbedResult(
       ok = ok,
-      json = json,
+      vector = vector ?: DoubleArray(0),
+      dimensions = dimensions,
       durationMs = durationMs,
-      prefillMs = prefillMs,
-      decodeMs = decodeMs,
-      tokensGenerated = tokensGenerated,
-      prefixCacheHit = prefixCacheHit,
       error = error,
     )
 
@@ -92,16 +80,13 @@ object LlamaNativeBridge {
     )
 }
 
-/** Mirror of the C++ LlamaInferenceResult, as constructed over JNI. */
+/** Mirror of the C++ LlamaEmbeddingResult, as constructed over JNI. */
 @Keep
-data class NativeInferResult(
+data class NativeEmbedResult(
   val ok: Boolean,
-  val json: String,
+  val vector: DoubleArray,
+  val dimensions: Int,
   val durationMs: Double,
-  val prefillMs: Double,
-  val decodeMs: Double,
-  val tokensGenerated: Int,
-  val prefixCacheHit: Boolean,
   val error: String,
 )
 
