@@ -12,13 +12,18 @@ import com.margelo.nitro.renderer.NativeView
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 class HybridBackdropBlur : HybridBackdropBlurSpec() {
   companion object : HybridBackdropBlurSpec.Companion {
+    private const val SNAPSHOT_PREFIX = "backdrop-"
+    private const val SNAPSHOT_SUFFIX = ".jpg"
+    private const val SNAPSHOTS_TO_KEEP = 4
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private val captureIds = AtomicLong()
 
     override fun constructor() = HybridBackdropBlur()
   }
@@ -94,11 +99,16 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
                 blurred = boxBlur(small, max(1.5f, radiusPx * scale))
                 small.recycle()
                 val dir = File(activity.cacheDir, "backdrop-blur").apply { mkdirs() }
-                val out = File(dir, "backdrop.jpg")
+                // Unique per capture: concurrent consumers (sidebar, header,
+                // future surfaces) must never overwrite each other's file.
+                val name = SNAPSHOT_PREFIX + System.currentTimeMillis() + "-" +
+                  captureIds.incrementAndGet() + SNAPSHOT_SUFFIX
+                val out = File(dir, name)
                 FileOutputStream(out).use { stream ->
                   blurred.compress(Bitmap.CompressFormat.JPEG, 85, stream)
                 }
                 blurred.recycle()
+                pruneSnapshots(dir)
                 promise.resolve(out.absolutePath)
               } catch (_: Throwable) {
                 runCatching { small.recycle() }
@@ -114,6 +124,18 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
       }
     }
     return promise
+  }
+
+  /** Keep the cache bounded without deleting a snapshot that may still be loading. */
+  private fun pruneSnapshots(dir: File) {
+    val snapshots = dir.listFiles { file ->
+      file.isFile && file.name.startsWith(SNAPSHOT_PREFIX) && file.name.endsWith(SNAPSHOT_SUFFIX)
+    } ?: return
+    if (snapshots.size <= SNAPSHOTS_TO_KEEP) return
+    snapshots.sortByDescending { it.lastModified() }
+    for (index in SNAPSHOTS_TO_KEEP until snapshots.size) {
+      runCatching { snapshots[index].delete() }
+    }
   }
 
   /** Separable box blur (3 passes) over packed ARGB pixels. */

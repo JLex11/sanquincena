@@ -91,11 +91,34 @@ final class HybridBackdropBlur: HybridBackdropBlurSpec {
       let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("backdrop-blur", isDirectory: true)
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      let url = dir.appendingPathComponent("backdrop.jpg")
+      // Unique per capture: concurrent consumers (sidebar, header, future
+      // surfaces) must never overwrite each other's file.
+      let url = dir.appendingPathComponent("backdrop-\(UUID().uuidString).jpg")
       try data.write(to: url, options: .atomic)
+      Self.pruneSnapshots(in: dir)
       return url.path
     } catch {
       return ""
+    }
+  }
+
+  /// Keep the cache bounded without deleting a snapshot that may still be loading.
+  private static func pruneSnapshots(in directory: URL, keeping keep: Int = 4) {
+    let keys: [URLResourceKey] = [.contentModificationDateKey]
+    guard let entries = try? FileManager.default.contentsOfDirectory(
+      at: directory, includingPropertiesForKeys: keys
+    ) else { return }
+    let snapshots = entries
+      .filter { $0.lastPathComponent.hasPrefix("backdrop-") && $0.pathExtension == "jpg" }
+      .sorted { lhs, rhs in
+        let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]))?
+          .contentModificationDate ?? .distantPast
+        return left > right
+      }
+    for old in snapshots.dropFirst(keep) {
+      try? FileManager.default.removeItem(at: old)
     }
   }
 }

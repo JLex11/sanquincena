@@ -9,9 +9,31 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
+import kotlin.math.roundToInt
+
+@RequiresApi(31)
+private object LiveBlurEffects {
+  // RenderEffects are immutable and shareable between RenderNodes. Rebuild one
+  // per attach would repeat the same setup BoxShadowRenderer caches for shadows.
+  private val effects = LruCache<Int, RenderEffect>(32)
+
+  fun get(radius: Float): RenderEffect {
+    val quantized = (radius * 2f).roundToInt()
+    effects.get(quantized)?.let { return it }
+    val effectiveRadius = quantized / 2f
+    val effect = RenderEffect.createBlurEffect(
+      effectiveRadius,
+      effectiveRadius,
+      Shader.TileMode.CLAMP,
+    )
+    effects.put(quantized, effect)
+    return effect
+  }
+}
 
 @RequiresApi(31)
 internal class LiveBlur(
@@ -21,8 +43,8 @@ internal class LiveBlur(
   private val cornerRadius: Float,
 ) : Drawable(), View.OnAttachStateChangeListener, ViewTreeObserver.OnScrollChangedListener,
   ViewTreeObserver.OnGlobalLayoutListener {
-  private val node = RenderNode("Composer backdrop").apply {
-    setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
+  private val node = RenderNode("Backdrop blur").apply {
+    setRenderEffect(LiveBlurEffects.get(radius))
   }
   private val clip = Path()
   private val sourcePosition = IntArray(2)
@@ -78,6 +100,10 @@ internal class LiveBlur(
     host.getLocationInWindow(hostPosition)
     val recording = node.beginRecording()
     try {
+      // Clip in the node's coordinate space before translating into the source
+      // view's local coordinates, so Skia culls source operations outside the
+      // blurred surface. Clipping after translate would offset the clip too.
+      recording.clipRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat())
       recording.translate(
         (sourcePosition[0] - hostPosition[0]).toFloat(),
         (sourcePosition[1] - hostPosition[1]).toFloat(),
