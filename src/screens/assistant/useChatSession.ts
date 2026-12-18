@@ -45,6 +45,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useLocalModel } from '../../state/LocalModelStore'
+import { isAnswerFilter, replaceAnswer } from './answerFilters'
 import {
   createTurnPrefix,
   fromStoredTurns,
@@ -126,6 +127,7 @@ export interface ChatSession {
     },
   ) => void
   respond: (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => void
+  applySuggestion: (turnId: string, patch: Partial<QuerySpec>) => void
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
@@ -839,28 +841,22 @@ export function useChatSession(options?: {
   }, [buildAnswerWithBudgets, stateRevision])
 
   const refreshAnswer = useCallback(
-    (turnId: string) => {
+    (turnId: string, filteredQuery?: QuerySpec) => {
       const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'answer') return
-      const answer = buildAnswerWithBudgets(turn.query)
-      setTurns((prev) =>
-        prev.map((item) =>
-          item.id === turnId && item.kind === 'answer'
-            ? {
-                ...item,
-                answer,
-                inlinePaid: undefined,
-                inlineCollections: undefined,
-                inlineDebtPayment: undefined,
-                stateRevision: stateRevisionRef.current,
-                ...((item.query.kind === 'inbox' || item.query.kind === 'receipts') &&
-                triageRevisionRef.current !== undefined
-                  ? { triageRevision: triageRevisionRef.current }
-                  : {}),
-              }
-            : item,
-        ),
-      )
+      const query = filteredQuery ?? turn.query
+      const answer = buildAnswerWithBudgets(query)
+      const revision = stateRevisionRef.current
+      const triageRevision = triageRevisionRef.current
+      const update = (prev: AssistantTurn[]) =>
+        replaceAnswer(prev, turnId, query, answer, revision, triageRevision)
+      if (filteredQuery) {
+        // Editing an older card must not promote it over a more recent question.
+        const context = restoreQueryContext(update(turnsRef.current))
+        queryHistoryRef.current = context.history
+        if (lastQueryRef.current === turn.query) lastQueryRef.current = query
+      }
+      setTurns(update)
     },
     [buildAnswerWithBudgets],
   )
@@ -1412,7 +1408,7 @@ export function useChatSession(options?: {
   )
 
   const respondSync = useCallback(
-    (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
+    (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec, turnId?: string) => {
       // A frozen card passes the query that produced it, so its chips patch
       // that query even after newer ones replaced lastQueryRef.
       const source = sourceQuery ?? lastQueryRef.current ?? interpretationRef.current?.query
@@ -1431,6 +1427,10 @@ export function useChatSession(options?: {
           : patch
             ? { ...source, ...patch }
             : source
+      if (turnId && patch && isAnswerFilter(source, patch)) {
+        refreshAnswer(turnId, query)
+        return
+      }
       const answer = buildAnswerWithBudgets(query)
       const typed = inputValueRef.current.trim()
       const typedLabel = typed || 'Consulta'
@@ -1448,7 +1448,16 @@ export function useChatSession(options?: {
       setInterpretation(null)
       inputRef.current?.blur()
     },
-    [appendAnswerPair, buildAnswerWithBudgets, setInput],
+    [appendAnswerPair, buildAnswerWithBudgets, refreshAnswer, setInput],
+  )
+
+  const applySuggestion = useCallback(
+    (turnId: string, patch: Partial<QuerySpec>) => {
+      if (localPendingTextRef.current !== null) return
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind === 'answer') respondSync(patch, turn.query, turnId)
+    },
+    [respondSync],
   )
 
   /**
@@ -1981,6 +1990,7 @@ export function useChatSession(options?: {
     commit,
     commitBatch,
     respond,
+    applySuggestion,
     markPaid,
     markReceiptPaid,
     collectReceivable,

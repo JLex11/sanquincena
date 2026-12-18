@@ -339,6 +339,7 @@ export type ChatAnswer =
   | {
       kind: 'events'
       title: string
+      periodLabel?: string
       events: AnswerEvent[]
       total?: number
       hasMore: boolean

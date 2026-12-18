@@ -8,6 +8,7 @@ import { buildDebtPlan } from '../../../../domain/debtPlan'
 import { formatCOP, formatSpanishDate, todayISODate } from '../../../../domain/format'
 import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
+import { ExpandableRows } from '../ExpandableRows'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
 import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
@@ -123,11 +124,6 @@ export interface DebtsAnswerProps {
   todayISO?: string
 }
 
-/** Rows rendered before the inline "Ver todas" control expands the list. */
-export function visibleDebtRows<T>(rows: readonly T[], expanded: boolean): readonly T[] {
-  return expanded ? rows : rows.slice(0, EVENT_PREVIEW_COUNT)
-}
-
 const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
   const { colors, fonts, spacing, typography } = useTheme()
   const ref = useRef<ViewRef | null>(null)
@@ -208,7 +204,6 @@ export function DebtsAnswer({
 
   const canSimulate = answer.rows.some((row) => Number.isFinite(row.balance) && row.balance > 0)
   const canCollapse = answer.rows.length > EVENT_PREVIEW_COUNT
-  const visibleRows = visibleDebtRows(answer.rows, expanded)
   const impact = useMemo(
     () =>
       canSimulate && simulatorOpen
@@ -270,16 +265,17 @@ export function DebtsAnswer({
         </View>
       </View>
 
-      {visibleRows.length > 0 ? (
-        <View layout={{ gap: 0 }}>
-          {visibleRows.map((row, index) => (
-            <Fragment key={row.debtId}>
-              {index > 0 ? <AnswerDivider /> : null}
-              <DebtRow row={row} />
-            </Fragment>
-          ))}
-        </View>
-      ) : null}
+      <ExpandableRows
+        rows={answer.rows}
+        limit={EVENT_PREVIEW_COUNT}
+        expanded={expanded}
+        renderRow={(row, index) => (
+          <Fragment key={row.debtId}>
+            {index > 0 ? <AnswerDivider /> : null}
+            <DebtRow row={row} />
+          </Fragment>
+        )}
+      />
 
       {canCollapse ? (
         <Button

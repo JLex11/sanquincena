@@ -6,6 +6,7 @@ import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
+import { ExpandableRows } from '../ExpandableRows'
 import { breakdownQuickChips } from './answerChips'
 import { EVENT_PREVIEW_COUNT, shareBarWidth, sharePercent } from './answerLabels'
 import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
@@ -24,11 +25,6 @@ const SCOPE_TABS = [
 export interface BreakdownAnswerProps extends AnswerHandlers {
   answer: BreakdownAnswerData
   todayISO?: string
-}
-
-/** Rows rendered before the inline "Ver todas" control expands the list. */
-export function visibleBreakdownRows<T>(rows: readonly T[], expanded: boolean): readonly T[] {
-  return expanded ? rows : rows.slice(0, EVENT_PREVIEW_COUNT)
 }
 
 interface BreakdownRowProps {
@@ -137,7 +133,6 @@ export function BreakdownAnswer({
       : 'paid'
     : answer.scope
   const canCollapse = activeRows.length > EVENT_PREVIEW_COUNT
-  const visibleRows = visibleBreakdownRows(activeRows, expanded)
   const totalLabel = formatCOP(activeTotal)
 
   const { useValuePulse } =
@@ -166,18 +161,19 @@ export function BreakdownAnswer({
         <SegmentedControl options={SCOPE_TABS} value={scopeTab} onChange={setScopeTab} fullWidth />
       ) : null}
 
-      {visibleRows.length > 0 ? (
-        <View layout={{ gap: 0 }}>
-          {visibleRows.map((row, index) => (
-            <Fragment
-              key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
-            >
-              {index > 0 ? <AnswerDivider /> : null}
-              <BreakdownRow row={row} onOpenFilter={onOpenFilter} />
-            </Fragment>
-          ))}
-        </View>
-      ) : null}
+      <ExpandableRows
+        rows={activeRows}
+        limit={EVENT_PREVIEW_COUNT}
+        expanded={expanded}
+        renderRow={(row, index) => (
+          <Fragment
+            key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
+          >
+            {index > 0 ? <AnswerDivider /> : null}
+            <BreakdownRow row={row} onOpenFilter={onOpenFilter} />
+          </Fragment>
+        )}
+      />
 
       {activeFootnote ? (
         <Text

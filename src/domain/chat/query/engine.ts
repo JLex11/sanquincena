@@ -412,11 +412,17 @@ function mergeOmissions(
   }
 }
 
-function movementSuggestions(todayISO: string, period?: QueryPeriod): AnswerClarifySuggestion[] {
+function movementSuggestions(
+  todayISO: string,
+  period: QueryPeriod,
+  scope: QueryScope,
+): AnswerClarifySuggestion[] {
   const suggestions: AnswerClarifySuggestion[] = [
-    { label: 'Incluir pendientes', patch: { scope: 'all' } },
+    scope === 'all'
+      ? { label: 'Ver solo pagados', patch: { scope: 'paid' } }
+      : { label: 'Incluir pendientes', patch: { scope: 'all' } },
   ]
-  if (period?.id === 'this_semimonth' || period?.id === 'last_semimonth') {
+  if (period.id === 'this_semimonth' || period.id === 'last_semimonth') {
     const previous = period.id === 'this_semimonth'
     const target = safeParsePeriod(
       previous ? 'quincena anterior' : 'esta quincena',
@@ -430,9 +436,9 @@ function movementSuggestions(todayISO: string, period?: QueryPeriod): AnswerClar
       })
     return suggestions
   }
-  if (period?.id === 'last_month') {
+  if (period.id === 'last_month' || period.id === 'last_week') {
     suggestions.push({ label: 'Este mes', patch: { period: monthToDatePeriod(todayISO) } })
-    return suggestions
+    if (period.id === 'last_month') return suggestions
   }
   suggestions.push({
     label: 'El mes pasado',
@@ -686,7 +692,7 @@ function buildMovements(
       kind: 'clarify',
       title: 'Sin movimientos',
       body: noRowsBody(scope, movementKind, period.label),
-      suggestions: movementSuggestions(todayISO, period),
+      suggestions: movementSuggestions(todayISO, period, scope),
     }
   }
 
@@ -813,7 +819,7 @@ function buildMovementEvents(
       // The list would show the paid series even when the requested scope was
       // 'all', so the empty copy must describe that same series.
       body: noRowsBody(dataScope, movementKind, period.label),
-      suggestions: movementSuggestions(todayISO, period),
+      suggestions: movementSuggestions(todayISO, period, scope),
     }
   }
 
@@ -852,6 +858,7 @@ function buildMovementEvents(
   const answer: ChatAnswer = {
     kind: 'events',
     title,
+    periodLabel: period.label,
     events,
     total: safeSum(sorted.map((entry) => entryMagnitude(entry))),
     hasMore: sorted.length > MAX_MOVEMENT_EVENTS,
@@ -872,7 +879,7 @@ function breakdownClarify(
     kind: 'clarify',
     title: 'Sin desglose',
     body: noRowsBody(scope, movementKind, period.label),
-    suggestions: movementSuggestions(todayISO, period),
+    suggestions: movementSuggestions(todayISO, period, scope),
   }
 }
 

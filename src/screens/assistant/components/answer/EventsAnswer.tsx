@@ -9,6 +9,7 @@ import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/c
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import type { LayoutProps } from '../../../../theme/tokens'
 import { useTheme } from '../../../../theme/tokens'
+import { ExpandableRows } from '../ExpandableRows'
 import { eventsQuickChips } from './answerChips'
 import {
   canMarkEventPaid,
@@ -233,21 +234,21 @@ export function EventsAnswer({
   const amountRef = useRef<ViewRef | null>(null)
   const pulseEnabled = useAnswerPulseEnabled()
   const quickChips = eventsQuickChips(answer, todayISO)
+  const heading = answer.periodLabel ? `${answer.title} · ${answer.periodLabel}` : answer.title
 
   const totalLabel = answer.total === undefined ? undefined : formatCOP(answer.total)
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
-  const visibleEvents = expanded ? answer.events : answer.events.slice(0, EVENT_PREVIEW_COUNT)
   const reserveMarkPaidSlot =
     onMarkPaid !== undefined &&
-    visibleEvents.some((event) => canMarkEventPaid(event) || Boolean(inlinePaidKeys?.[event.key]))
+    answer.events.some((event) => canMarkEventPaid(event) || Boolean(inlinePaidKeys?.[event.key]))
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
   useValuePulse(amountRef, { value: totalLabel, enabled: pulseEnabled })
   useAccessibility(
     headerRef,
-    [answer.title, totalLabel ? `Total ${totalLabel}` : undefined, scopeLabel(answer.scope)]
+    [heading, totalLabel ? `Total ${totalLabel}` : undefined, scopeLabel(answer.scope)]
       .filter(Boolean)
       .join('. '),
     'text',
@@ -269,7 +270,7 @@ export function EventsAnswer({
       <View ref={headerRef} layout={{ gap: spacing.xs }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
-            {answer.title}
+            {heading}
           </Text>
           <ScopeBadge scope={answer.scope} />
         </View>
@@ -280,23 +281,24 @@ export function EventsAnswer({
         ) : null}
       </View>
 
-      {visibleEvents.length > 0 ? (
-        <View layout={{ gap: 0 }}>
-          {visibleEvents.map((event, index) => (
-            <Fragment key={event.key}>
-              {index > 0 ? <AnswerDivider /> : null}
-              <EventRow
-                event={event}
-                baseFilter={answer.filter}
-                onOpenFilter={onOpenFilter}
-                onMarkPaid={onMarkPaid}
-                inlinePaid={Boolean(inlinePaidKeys?.[event.key])}
-                reserveMarkPaidSlot={reserveMarkPaidSlot}
-              />
-            </Fragment>
-          ))}
-        </View>
-      ) : null}
+      <ExpandableRows
+        rows={answer.events}
+        limit={EVENT_PREVIEW_COUNT}
+        expanded={expanded}
+        renderRow={(event, index) => (
+          <Fragment key={event.key}>
+            {index > 0 ? <AnswerDivider /> : null}
+            <EventRow
+              event={event}
+              baseFilter={answer.filter}
+              onOpenFilter={onOpenFilter}
+              onMarkPaid={onMarkPaid}
+              inlinePaid={Boolean(inlinePaidKeys?.[event.key])}
+              reserveMarkPaidSlot={reserveMarkPaidSlot}
+            />
+          </Fragment>
+        )}
+      />
 
       {answer.footnote ? (
         <Text

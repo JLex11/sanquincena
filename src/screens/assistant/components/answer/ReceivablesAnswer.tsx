@@ -8,6 +8,7 @@ import type { AnswerReceivableRow, ChatAnswer } from '../../../../domain/chat/qu
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import type { LayoutProps } from '../../../../theme/tokens'
 import { useTheme } from '../../../../theme/tokens'
+import { ExpandableRows } from '../ExpandableRows'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
 import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
@@ -29,11 +30,6 @@ const UNDO_CHECK_LAYOUT: LayoutProps = {
   paddingHorizontal: 0,
   paddingVertical: 0,
   flexShrink: 0,
-}
-
-/** Rows rendered before the inline "Ver todas" control expands the list. */
-export function visibleReceivableRows<T>(rows: readonly T[], expanded: boolean): readonly T[] {
-  return expanded ? rows : rows.slice(0, EVENT_PREVIEW_COUNT)
 }
 
 const ReceivableRow = memo(function ReceivableRow({
@@ -173,7 +169,6 @@ export function ReceivablesAnswer({
   const pulseEnabled = useAnswerPulseEnabled()
   const [expanded, setExpanded] = useState(false)
   const canCollapse = answer.rows.length > EVENT_PREVIEW_COUNT
-  const visibleRows = visibleReceivableRows(answer.rows, expanded)
   const totalLabel = formatCOP(answer.total)
 
   const { useValuePulse } =
@@ -210,21 +205,22 @@ export function ReceivablesAnswer({
         </View>
       </View>
 
-      {visibleRows.length > 0 ? (
-        <View layout={{ gap: 0 }}>
-          {visibleRows.map((row, index) => (
-            <Fragment key={row.receivableId}>
-              {index > 0 ? <AnswerDivider /> : null}
-              <ReceivableRow
-                row={row}
-                onCollectReceivable={onCollectReceivable}
-                inlineCollection={inlineCollections?.[row.receivableId]}
-                onUndoReceivable={onUndoReceivable}
-              />
-            </Fragment>
-          ))}
-        </View>
-      ) : null}
+      <ExpandableRows
+        rows={answer.rows}
+        limit={EVENT_PREVIEW_COUNT}
+        expanded={expanded}
+        renderRow={(row, index) => (
+          <Fragment key={row.receivableId}>
+            {index > 0 ? <AnswerDivider /> : null}
+            <ReceivableRow
+              row={row}
+              onCollectReceivable={onCollectReceivable}
+              inlineCollection={inlineCollections?.[row.receivableId]}
+              onUndoReceivable={onUndoReceivable}
+            />
+          </Fragment>
+        )}
+      />
 
       {canCollapse ? (
         <Button

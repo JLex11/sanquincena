@@ -151,13 +151,10 @@ function BriefingPace({ answer }: MetricAnswerProps) {
 }
 
 function getPendingChip(answer: MetricAnswerData): SuggestionChip | undefined {
-  if (answer.scope === 'registered') {
+  if (answer.scope === 'registered' || answer.scope === 'all') {
     return { label: 'Ver solo pagados', patch: { scope: 'paid' } }
   }
   if (!answer.secondary) return undefined
-  if (answer.scope === 'all') {
-    return { label: 'Ver solo pagados', patch: { scope: 'paid' } }
-  }
   return { label: 'Incluir pendientes', patch: { scope: 'all' } }
 }
 

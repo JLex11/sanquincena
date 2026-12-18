@@ -391,6 +391,26 @@ describe('buildAnswer · movements', () => {
     })
   })
 
+  for (const kind of ['movements', 'breakdown', 'events'] as const) {
+    test(`empty ${kind} keeps scope and period filters available`, () => {
+      const state = addExpense(emptyState(), 100_000)
+      const projection = projectionFor(state)
+      const spec = movementsSpec({
+        kind,
+        scope: 'all',
+        period: period('last_week', '2026-11-23', '2026-11-29', 'Semana pasada', 'past'),
+      })
+      const empty = buildAnswer(spec, state, TODAY, projection)
+      expect(empty.kind).toBe('clarify')
+      if (empty.kind !== 'clarify') return
+      expect(empty.suggestions[0]).toEqual({ label: 'Ver solo pagados', patch: { scope: 'paid' } })
+      const current = empty.suggestions.find((item) => item.label === 'Este mes')
+      expect(current?.patch.period).toMatchObject({ id: 'this_month', endISO: TODAY })
+      const restored = buildAnswer({ ...spec, ...current?.patch }, state, TODAY, projection)
+      expect(restored.kind).toBe(kind === 'movements' ? 'metric' : kind)
+    })
+  }
+
   test('distinguishes an empty registered period', () => {
     const state = emptyState()
     const answer = buildAnswer(
@@ -1387,6 +1407,7 @@ describe('buildAnswer · scheduled dates', () => {
 
     expect(answer.kind).toBe('events')
     if (answer.kind !== 'events') return
+    expect(answer.periodLabel).toBe('Enero')
     expect(answer.events).toHaveLength(1)
     expect(answer.events[0]).toMatchObject({
       dateISO: '2026-01-17',

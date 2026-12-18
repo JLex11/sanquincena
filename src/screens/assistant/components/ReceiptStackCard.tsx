@@ -15,6 +15,7 @@ import {
 } from '../../../theme/tokens'
 import { useReceiptImage } from '../../receipts/useReceiptImage'
 import { receiptStackRowModel, summarizeReceiptStack } from '../receiptStack'
+import { ExpandableRows } from './ExpandableRows'
 
 export interface ReceiptStackCardProps {
   itemIds: string[]
@@ -361,8 +362,7 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
   }
 
   const summary = summarizeReceiptStack(stack)
-  const visible = expanded ? stack : stack.slice(0, COLLAPSED_ROWS)
-  const hidden = stack.length - visible.length
+  const hidden = expanded ? 0 : Math.max(0, stack.length - COLLAPSED_ROWS)
   const renderRow = (item: ReceiptItem) => (
     <ReceiptStackRow
       item={item}
@@ -408,19 +408,26 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
         style={{ background: colors.outlineVariant }}
       />
 
-      <View layout={{ flexDirection: 'column' }}>
-        {visible.map((item, index) => (
+      <ExpandableRows
+        rows={stack}
+        limit={COLLAPSED_ROWS}
+        expanded={expanded}
+        renderRow={(item, index) => (
           <View key={item.id}>
-            <EnteringView>{renderRow(item)}</EnteringView>
-            {index < visible.length - 1 ? (
+            {index > 0 ? (
               <View
                 layout={{ height: 1, marginLeft: 52 }}
                 style={{ background: colors.outlineVariant }}
               />
             ) : null}
+            {index < COLLAPSED_ROWS ? (
+              <EnteringView>{renderRow(item)}</EnteringView>
+            ) : (
+              renderRow(item)
+            )}
           </View>
-        ))}
-      </View>
+        )}
+      />
 
       {hidden > 0 ? (
         <Button

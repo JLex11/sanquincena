@@ -77,6 +77,7 @@ import {
   unavailableIntentCopy,
 } from './chatSessionCopy'
 import { AnswerCard } from './components/answer'
+import { AnswerTransition } from './components/answer/AnswerTransition'
 import { AnswerPulseContext } from './components/answer/MetricAnswer'
 import { BankMessageCard } from './components/BankMessageCard'
 import { BatchSuggestionCard } from './components/BatchSuggestionCard'
@@ -214,7 +215,7 @@ const TurnRow = memo(function TurnRow({
   debts: readonly Debt[]
   todayISO: string
   onUndo: (turnId: string) => void
-  onSuggestion: (query: QuerySpec, patch: Partial<QuerySpec>) => void
+  onSuggestion: (turnId: string, patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
   onOpenSavings: (page: 'MiMotoHome' | 'MetasHome') => void
   onOpenTool: (topic: ToolTopic, review?: ToolReview) => void
@@ -257,10 +258,8 @@ const TurnRow = memo(function TurnRow({
           ? toolLabels[topic]
           : undefined
   const handleSuggestion = useCallback(
-    (patch: Partial<QuerySpec>) => {
-      if (answerQuery) onSuggestion(answerQuery, patch)
-    },
-    [answerQuery, onSuggestion],
+    (patch: Partial<QuerySpec>) => onSuggestion(turn.id, patch),
+    [turn.id, onSuggestion],
   )
   const handleMarkPaid = useCallback(
     (event: AnswerEvent) => onMarkPaid(turn.id, event),
@@ -368,30 +367,32 @@ const TurnRow = memo(function TurnRow({
             ) : null}
             <View style={{ opacity: stale && !readOnly ? 0.78 : 1 }}>
               <AnswerPulseContext.Provider value={!readOnly}>
-                <AnswerCard
-                  answer={turn.answer}
-                  debts={debts}
-                  todayISO={todayISO}
-                  onSuggestion={readOnly ? undefined : handleSuggestion}
-                  onOpenFilter={
-                    turn.query.kind === 'goals' ||
-                    turn.query.kind === 'vehicle' ||
-                    turn.query.kind === 'tool'
-                      ? undefined
-                      : onOpenFilter
-                  }
-                  onMarkPaid={readOnly ? undefined : handleMarkPaid}
-                  inlinePaidKeys={readOnly ? undefined : turn.inlinePaid}
-                  onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
-                  inlineCollections={readOnly ? undefined : turn.inlineCollections}
-                  onUndoReceivable={readOnly ? undefined : handleUndoReceivable}
-                  onPayDebt={readOnly ? undefined : handlePayDebt}
-                  inlineDebtPayment={readOnly ? undefined : turn.inlineDebtPayment}
-                  onUndoDebtPayment={readOnly ? undefined : handleUndoDebtPayment}
-                  onOpenInbox={readOnly ? undefined : onOpenInbox}
-                  onOpenReceipts={readOnly ? undefined : onOpenReceipts}
-                  onOpenReceipt={readOnly ? undefined : onOpenReceipt}
-                />
+                <AnswerTransition key={turn.id} query={turn.query}>
+                  <AnswerCard
+                    answer={turn.answer}
+                    debts={debts}
+                    todayISO={todayISO}
+                    onSuggestion={readOnly ? undefined : handleSuggestion}
+                    onOpenFilter={
+                      turn.query.kind === 'goals' ||
+                      turn.query.kind === 'vehicle' ||
+                      turn.query.kind === 'tool'
+                        ? undefined
+                        : onOpenFilter
+                    }
+                    onMarkPaid={readOnly ? undefined : handleMarkPaid}
+                    inlinePaidKeys={readOnly ? undefined : turn.inlinePaid}
+                    onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
+                    inlineCollections={readOnly ? undefined : turn.inlineCollections}
+                    onUndoReceivable={readOnly ? undefined : handleUndoReceivable}
+                    onPayDebt={readOnly ? undefined : handlePayDebt}
+                    inlineDebtPayment={readOnly ? undefined : turn.inlineDebtPayment}
+                    onUndoDebtPayment={readOnly ? undefined : handleUndoDebtPayment}
+                    onOpenInbox={readOnly ? undefined : onOpenInbox}
+                    onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+                    onOpenReceipt={readOnly ? undefined : onOpenReceipt}
+                  />
+                </AnswerTransition>
               </AnswerPulseContext.Provider>
               {!readOnly && topic && toolTitle && !stale ? (
                 <Button
@@ -562,6 +563,7 @@ function AssistantSession() {
     commit,
     commitBatch,
     respond,
+    applySuggestion,
     markPaid,
     markReceiptPaid,
     collectReceivable,
@@ -1015,11 +1017,6 @@ function AssistantSession() {
     navigation.navigate('Comprobantes')
   }, [navigation])
 
-  const handleSuggestion = useCallback(
-    (query: QuerySpec, patch: Partial<QuerySpec>) => respond(patch, query),
-    [respond],
-  )
-
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
@@ -1030,7 +1027,7 @@ function AssistantSession() {
           stale={item.data.stale}
           readOnly={item.data.readOnly === true}
           onUndo={undo}
-          onSuggestion={handleSuggestion}
+          onSuggestion={applySuggestion}
           onOpenFilter={openFilter}
           onOpenSavings={openSavings}
           onOpenTool={openTool}
@@ -1082,7 +1079,7 @@ function AssistantSession() {
       handlePick,
       openInbox,
       openComprobantes,
-      handleSuggestion,
+      applySuggestion,
       markPaid,
       markReceiptPaid,
       openFilter,
