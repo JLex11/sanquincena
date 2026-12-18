@@ -22,6 +22,16 @@ const adaptiveXml = `<adaptive-icon xmlns:android="http://schemas.android.com/ap
   <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
 </adaptive-icon>
 `
+const adaptiveRoundXml = `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@mipmap/ic_launcher_background" />
+  <foreground android:drawable="@mipmap/ic_launcher_foreground_round" />
+  <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+</adaptive-icon>
+`
+const navyGradient = 'radial-gradient:#205B8E-#08162B'
+const darkNavyGradient = 'radial-gradient:#184770-#050E1D'
+const gradientPow = '0.85'
+const shadowColor = '#040A14'
 const contents = {
   images: ['', 'dark', 'tinted'].map((value) => ({
     ...(value ? { appearances: [{ appearance: 'luminosity', value }] } : {}),
@@ -52,17 +62,61 @@ const square = (size: number) => `${size}x${size}`
 let count = 0
 let bytes = 0
 
-type Variant = 'flat' | 'round' | 'dark' | 'tinted' | 'background' | 'foreground' | 'mono'
+type Variant =
+  | 'flat'
+  | 'round'
+  | 'dark'
+  | 'tinted'
+  | 'background'
+  | 'foreground'
+  | 'foregroundRound'
+  | 'mono'
 function icon(path: string, size: number, variant: Variant, adaptive = false) {
-  const transparent = ['foreground', 'mono', 'round'].includes(variant)
-  // Adaptive layers are 108dp with a central 66dp safe circle.
-  const diameter = Math.round(size * (adaptive ? 64 / 108 : 0.86))
+  const transparent = ['foreground', 'foregroundRound', 'mono', 'round'].includes(variant)
+  const isRoundAdaptive = variant === 'foregroundRound'
+  // Adaptive layers are 108dp with a 72dp visible viewport (66dp safe circle).
+  // Use 64dp for squircle/rounded launchers to show the navy radial frame, and
+  // 72dp for circular adaptive launchers so the round coin fills edge-to-edge.
+  // Legacy round icons also fill the full circle (no wasted ring).
+  const ratio = variant === 'round' ? 1 : isRoundAdaptive ? 72 / 108 : adaptive ? 64 / 108 : 0.86
+  const diameter = Math.round(size * ratio)
+  const usesShadow = variant === 'flat' || variant === 'dark' || variant === 'foreground'
+  const sigma = Math.max(0.5, size * 0.022).toFixed(2)
+  const offsetY = Math.round(size * 0.009)
   if (!checkOnly) {
     mkdirSync(dirname(path), { recursive: true })
-    const background = variant === 'foreground' || variant === 'mono' ? 'xc:none' : 'xc:black'
     const artwork = variant === 'mono' || variant === 'tinted' ? mask : coin
-    const args = ['-size', square(size), background]
+    const args = ['-size', square(size)]
+    if (variant === 'foreground' || isRoundAdaptive || variant === 'mono') {
+      args.push('xc:none')
+    } else if (variant === 'tinted') {
+      args.push('xc:black')
+    } else if (variant === 'dark') {
+      args.push(darkNavyGradient, '-evaluate', 'Pow', gradientPow)
+    } else {
+      args.push(navyGradient, '-evaluate', 'Pow', gradientPow)
+    }
     if (variant !== 'background') {
+      if (usesShadow) {
+        args.push(
+          '(',
+          artwork,
+          '-filter',
+          'Lanczos',
+          '-resize',
+          square(diameter),
+          '-background',
+          shadowColor,
+          '-shadow',
+          `45x${sigma}+0+${offsetY}`,
+          ')',
+          '-gravity',
+          'center',
+          '-compose',
+          'over',
+          '-composite',
+        )
+      }
       args.push(
         '(',
         artwork,
@@ -95,6 +149,8 @@ function icon(path: string, size: number, variant: Variant, adaptive = false) {
         '-compose',
         'CopyOpacity',
         '-composite',
+        '-compose',
+        'over',
       )
     }
     if (!transparent) args.push('-alpha', 'off')
@@ -194,17 +250,18 @@ try {
     icon(join(opt, `foreground${suffix}`), 1024, 'foreground', adaptive)
     icon(join(opt, `monochrome${suffix}`), 1024, 'mono', adaptive)
   }
+  icon(join(opt, 'foreground-round-adaptive-1024.png'), 1024, 'foregroundRound', true)
   for (const [density, factor] of densities) {
     const dir = join(res, `mipmap-${density}`)
     icon(join(dir, 'ic_launcher.png'), 48 * factor, 'flat')
     icon(join(dir, 'ic_launcher_round.png'), 48 * factor, 'round')
     icon(join(dir, 'ic_launcher_background.png'), 108 * factor, 'background', true)
     icon(join(dir, 'ic_launcher_foreground.png'), 108 * factor, 'foreground', true)
+    icon(join(dir, 'ic_launcher_foreground_round.png'), 108 * factor, 'foregroundRound', true)
     icon(join(dir, 'ic_launcher_monochrome.png'), 108 * factor, 'mono', true)
   }
-  for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
-    manifest(join(res, 'mipmap-anydpi-v26', name), adaptiveXml)
-  }
+  manifest(join(res, 'mipmap-anydpi-v26', 'ic_launcher.xml'), adaptiveXml)
+  manifest(join(res, 'mipmap-anydpi-v26', 'ic_launcher_round.xml'), adaptiveRoundXml)
   icon(join(ios, 'AppIcon-1024.png'), 1024, 'flat')
   icon(join(ios, 'AppIcon-dark-1024.png'), 1024, 'dark')
   icon(join(ios, 'AppIcon-tinted-1024.png'), 1024, 'tinted')
