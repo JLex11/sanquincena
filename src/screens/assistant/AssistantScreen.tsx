@@ -197,7 +197,9 @@ const TurnRow = memo(function TurnRow({
   onMarkPaid,
   onMarkReceiptPaid,
   onCollectReceivable,
+  onUndoReceivable,
   onPayDebt,
+  onUndoDebtPayment,
   onEditReceipt,
   onOpenReceipt,
   onOpenInbox,
@@ -219,7 +221,9 @@ const TurnRow = memo(function TurnRow({
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
+  onUndoReceivable: (turnId: string, receivableId: string) => void
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
+  onUndoDebtPayment: (turnId: string) => void
   onEditReceipt: (ruleId: string, occurrenceKey?: string) => void
   onOpenReceipt: (itemId: string) => void
   onOpenInbox: () => void
@@ -266,9 +270,17 @@ const TurnRow = memo(function TurnRow({
     (row: AnswerReceivableRow) => onCollectReceivable(turn.id, row),
     [onCollectReceivable, turn.id],
   )
+  const handleUndoReceivable = useCallback(
+    (receivableId: string) => onUndoReceivable(turn.id, receivableId),
+    [onUndoReceivable, turn.id],
+  )
   const handlePayDebt = useCallback(
     (debtId: string, dateISO: string) => onPayDebt(turn.id, debtId, dateISO),
     [onPayDebt, turn.id],
+  )
+  const handleUndoDebtPayment = useCallback(
+    () => onUndoDebtPayment(turn.id),
+    [onUndoDebtPayment, turn.id],
   )
   const handleUndo = useCallback(() => onUndo(turn.id), [onUndo, turn.id])
   const handleMarkReceiptPaid = useCallback(
@@ -369,8 +381,13 @@ const TurnRow = memo(function TurnRow({
                       : onOpenFilter
                   }
                   onMarkPaid={readOnly ? undefined : handleMarkPaid}
+                  inlinePaidKeys={readOnly ? undefined : turn.inlinePaid}
                   onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
+                  inlineCollections={readOnly ? undefined : turn.inlineCollections}
+                  onUndoReceivable={readOnly ? undefined : handleUndoReceivable}
                   onPayDebt={readOnly ? undefined : handlePayDebt}
+                  inlineDebtPayment={readOnly ? undefined : turn.inlineDebtPayment}
+                  onUndoDebtPayment={readOnly ? undefined : handleUndoDebtPayment}
                   onOpenInbox={readOnly ? undefined : onOpenInbox}
                   onOpenReceipts={readOnly ? undefined : onOpenReceipts}
                   onOpenReceipt={readOnly ? undefined : onOpenReceipt}
@@ -548,7 +565,9 @@ function AssistantSession() {
     markPaid,
     markReceiptPaid,
     collectReceivable,
+    undoReceivable,
     payDebt,
+    undoDebtPayment,
     transferFromHandoff,
     dismissPreviewAfterFormSave,
     refreshAnswer,
@@ -1014,7 +1033,9 @@ function AssistantSession() {
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
           onCollectReceivable={collectReceivable}
+          onUndoReceivable={undoReceivable}
           onPayDebt={payDebt}
+          onUndoDebtPayment={undoDebtPayment}
           onEditReceipt={openMovementEdit}
           onOpenReceipt={openReceipt}
           onOpenInbox={openInbox}
@@ -1053,6 +1074,7 @@ function AssistantSession() {
       spacing.sm,
       handleClear,
       collectReceivable,
+      undoReceivable,
       handlePick,
       openInbox,
       openComprobantes,
@@ -1066,6 +1088,7 @@ function AssistantSession() {
       openMovementEdit,
       openReceipt,
       payDebt,
+      undoDebtPayment,
       refreshAnswer,
       retryNote,
       handleResume,

@@ -99,6 +99,121 @@ export function canMarkEventPaid(
   )
 }
 
+/**
+ * Updates an events answer in-place after paying one of its pending rows inline,
+ * keeping the row visible as paid so the user can see the status change or uncheck it.
+ */
+export function applyInlineEventPaid(answer: ChatAnswer, eventKey: string): ChatAnswer {
+  if (answer.kind !== 'events') return answer
+  const target = answer.events.find(
+    (item) => item.key === eventKey && item.recordStatus === 'pending',
+  )
+  if (!target) return answer
+  const events = answer.events.map((item) => {
+    if (item.key !== eventKey) return item
+    const next: AnswerEvent = { ...item, recordStatus: 'paid' }
+    delete next.overdue
+    return next
+  })
+  const shouldAdjustTotal =
+    answer.total !== undefined && answer.scope === 'registered' && target.unknownAmount !== true
+  const total = shouldAdjustTotal
+    ? Math.max(0, (answer.total ?? 0) - Math.abs(target.amount))
+    : answer.total
+  return { ...answer, events, ...(total !== undefined ? { total } : {}) }
+}
+
+/**
+ * Reverts an inline payment inside an events answer, restoring the row to pending
+ * (and its prior overdue flag) plus the remaining pending total.
+ */
+export function revertInlineEventPaid(
+  answer: ChatAnswer,
+  eventKey: string,
+  wasOverdue: boolean,
+): ChatAnswer {
+  if (answer.kind !== 'events') return answer
+  const target = answer.events.find((item) => item.key === eventKey && item.recordStatus === 'paid')
+  if (!target) return answer
+  const events = answer.events.map((item) => {
+    if (item.key !== eventKey) return item
+    const next: AnswerEvent = { ...item, recordStatus: 'pending' }
+    if (wasOverdue) next.overdue = true
+    else delete next.overdue
+    return next
+  })
+  const shouldAdjustTotal =
+    answer.total !== undefined && answer.scope === 'registered' && target.unknownAmount !== true
+  const total = shouldAdjustTotal ? (answer.total ?? 0) + Math.abs(target.amount) : answer.total
+  return { ...answer, events, ...(total !== undefined ? { total } : {}) }
+}
+
+export interface ReceivableCollectionPart {
+  readonly id: string
+  readonly amount: number
+}
+
+/**
+ * Updates a receivables answer in-place after collecting one or more accounts from the card.
+ * Full collections keep the row's original amount visible (the row renders as "Cobrado");
+ * partial collections update the row's remaining balance.
+ */
+export function applyInlineReceivableCollection(
+  answer: ChatAnswer,
+  parts: readonly ReceivableCollectionPart[],
+): {
+  answer: ChatAnswer
+  applied: Array<{ id: string; collectedAmount: number; partial: boolean }>
+} {
+  if (answer.kind !== 'receivables' || parts.length === 0) {
+    return { answer, applied: [] }
+  }
+  const byId = new Map<string, number>()
+  for (const part of parts) {
+    if (!Number.isFinite(part.amount) || part.amount <= 0) continue
+    byId.set(part.id, (byId.get(part.id) ?? 0) + Math.round(part.amount))
+  }
+  if (byId.size === 0) return { answer, applied: [] }
+
+  const applied: Array<{ id: string; collectedAmount: number; partial: boolean }> = []
+  let totalCollected = 0
+  const rows = answer.rows.map((row) => {
+    const collected = byId.get(row.receivableId)
+    if (collected === undefined || collected <= 0) return row
+    const effective = Math.min(collected, Math.max(0, row.amount))
+    const remaining = Math.max(0, row.amount - effective)
+    const partial = remaining > 0
+    totalCollected += effective
+    applied.push({ id: row.receivableId, collectedAmount: effective, partial })
+    return partial ? { ...row, amount: remaining } : row
+  })
+  if (applied.length === 0) return { answer, applied: [] }
+  return {
+    answer: { ...answer, rows, total: Math.max(0, answer.total - totalCollected) },
+    applied,
+  }
+}
+
+/**
+ * Reverts an inline receivable collection in-place, restoring each affected row's balance
+ * (for partial collections) and the card's remaining total.
+ */
+export function revertInlineReceivableCollection(
+  answer: ChatAnswer,
+  reverted: ReadonlyArray<{ id: string; collectedAmount: number; partial: boolean }>,
+): ChatAnswer {
+  if (answer.kind !== 'receivables' || reverted.length === 0) return answer
+  const byId = new Map(reverted.map((entry) => [entry.id, entry]))
+  let totalRestored = 0
+  const rows = answer.rows.map((row) => {
+    const entry = byId.get(row.receivableId)
+    if (!entry) return row
+    totalRestored += entry.collectedAmount
+    return entry.partial ? { ...row, amount: row.amount + entry.collectedAmount } : row
+  })
+  return { ...answer, rows, total: answer.total + totalRestored }
+}
+
 /** Share as a whole percentage, clamped to 0–100. */
 export function sharePercent(share: number): number {
   if (!Number.isFinite(share)) return 0

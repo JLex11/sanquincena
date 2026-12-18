@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { AnswerEvent } from '../../../../../domain/chat/query/types'
 import {
+  applyInlineEventPaid,
+  applyInlineReceivableCollection,
   canMarkEventPaid,
   EVENT_PREVIEW_COUNT,
   eventAmountLabel,
@@ -11,6 +13,8 @@ import {
   eventStatusLabel,
   recordStatusBadgeTone,
   recordStatusLabel,
+  revertInlineEventPaid,
+  revertInlineReceivableCollection,
   scopeBadgeTone,
   scopeLabel,
   shareBarWidth,
@@ -182,5 +186,127 @@ describe('canMarkEventPaid · overdue', () => {
     expect(
       canMarkEventPaid(makeEvent({ recordStatus: 'pending', source: 'rule', overdue: true })),
     ).toBe(true)
+  })
+})
+
+describe('applyInlineEventPaid / revertInlineEventPaid', () => {
+  const makeEventsAnswer = (
+    events: AnswerEvent[],
+    options: { total?: number; scope?: 'registered' | 'paid' } = {},
+  ) => ({
+    kind: 'events' as const,
+    title: 'Próximos pagos',
+    events,
+    total: options.total,
+    hasMore: false,
+    filter: {},
+    scope: options.scope ?? 'registered',
+  })
+
+  test('marks a pending row paid in-place and subtracts it from the registered total', () => {
+    const epm = makeEvent({
+      key: 'epm:2026-01-05',
+      title: 'Epm',
+      amount: 150_000,
+      recordStatus: 'pending',
+      overdue: true,
+    })
+    const debt = makeEvent({
+      key: 'debt:2026-01-02',
+      title: 'Cuota',
+      amount: 300_000,
+      source: 'debt',
+      recordStatus: 'pending',
+    })
+    const answer = makeEventsAnswer([debt, epm], { total: 450_000, scope: 'registered' })
+
+    const paid = applyInlineEventPaid(answer, 'epm:2026-01-05')
+    expect(paid.kind).toBe('events')
+    if (paid.kind !== 'events') return
+    expect(paid.total).toBe(300_000)
+    expect(paid.events[1]?.recordStatus).toBe('paid')
+    expect(paid.events[1]?.overdue).toBeUndefined()
+    expect(paid.events[0]?.recordStatus).toBe('pending')
+
+    const reverted = revertInlineEventPaid(paid, 'epm:2026-01-05', true)
+    expect(reverted.kind).toBe('events')
+    if (reverted.kind !== 'events') return
+    expect(reverted.total).toBe(450_000)
+    expect(reverted.events[1]?.recordStatus).toBe('pending')
+    expect(reverted.events[1]?.overdue).toBe(true)
+  })
+
+  test('keeps total untouched for non-registered scope or unknown amounts', () => {
+    const unknown = makeEvent({
+      key: 'u:2026-01-05',
+      amount: 100_000,
+      unknownAmount: true,
+      recordStatus: 'pending',
+    })
+    const answer = makeEventsAnswer([unknown], { total: 500_000, scope: 'registered' })
+    const paid = applyInlineEventPaid(answer, 'u:2026-01-05')
+    expect(paid.kind === 'events' && paid.total).toBe(500_000)
+
+    const paidScope = makeEventsAnswer([makeEvent({ key: 'r:2026-01-05', amount: 100_000 })], {
+      total: 500_000,
+      scope: 'paid',
+    })
+    const afterPaidScope = applyInlineEventPaid(paidScope, 'r:2026-01-05')
+    expect(afterPaidScope.kind === 'events' && afterPaidScope.total).toBe(500_000)
+  })
+})
+
+describe('applyInlineReceivableCollection / revertInlineReceivableCollection', () => {
+  const makeReceivablesAnswer = () => ({
+    kind: 'receivables' as const,
+    title: 'Por cobrar',
+    total: 350_000,
+    caption: '2 cuentas',
+    rows: [
+      {
+        receivableId: 'rec-1',
+        debtor: 'Ana',
+        title: 'Préstamo',
+        amount: 200_000,
+        expectedDateISO: '2026-01-10',
+      },
+      {
+        receivableId: 'rec-2',
+        debtor: 'Luis',
+        title: 'Almuerzo',
+        amount: 150_000,
+        expectedDateISO: '2026-01-12',
+      },
+    ],
+  })
+
+  test('keeps full collection row amount while subtracting from total and restores on revert', () => {
+    const { answer, applied } = applyInlineReceivableCollection(makeReceivablesAnswer(), [
+      { id: 'rec-2', amount: 150_000 },
+    ])
+    expect(applied).toEqual([{ id: 'rec-2', collectedAmount: 150_000, partial: false }])
+    expect(answer.kind).toBe('receivables')
+    if (answer.kind !== 'receivables') return
+    expect(answer.total).toBe(200_000)
+    expect(answer.rows[1]?.amount).toBe(150_000)
+
+    const reverted = revertInlineReceivableCollection(answer, applied)
+    expect(reverted.kind === 'receivables' && reverted.total).toBe(350_000)
+    expect(reverted.kind === 'receivables' && reverted.rows[1]?.amount).toBe(150_000)
+  })
+
+  test('updates remaining balance on partial collection and restores both row and total on revert', () => {
+    const { answer, applied } = applyInlineReceivableCollection(makeReceivablesAnswer(), [
+      { id: 'rec-1', amount: 80_000 },
+    ])
+    expect(applied).toEqual([{ id: 'rec-1', collectedAmount: 80_000, partial: true }])
+    expect(answer.kind).toBe('receivables')
+    if (answer.kind !== 'receivables') return
+    expect(answer.total).toBe(270_000)
+    expect(answer.rows[0]?.amount).toBe(120_000)
+
+    const reverted = revertInlineReceivableCollection(answer, applied)
+    expect(reverted.kind === 'receivables' && reverted.total).toBe(350_000)
+    expect(reverted.kind === 'receivables' && reverted.rows[0]?.amount).toBe(200_000)
   })
 })

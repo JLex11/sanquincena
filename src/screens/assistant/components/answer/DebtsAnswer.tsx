@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useMemo, useRef, useState } from 'react'
-import { Button } from '../../../../components/ui'
+import { Badge, Button } from '../../../../components/ui'
 import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerDebtRow, ChatAnswer } from '../../../../domain/chat/query/types'
@@ -11,7 +11,7 @@ import { useTheme } from '../../../../theme/tokens'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
 import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
-import type { AnswerPayDebtHandler } from './types'
+import type { AnswerPayDebtHandler, AnswerUndoDebtPaymentHandler } from './types'
 
 type DebtsAnswerData = Extract<ChatAnswer, { kind: 'debts' }>
 
@@ -115,6 +115,8 @@ export function extraPaymentInterestLabel(impact: ExtraPaymentImpact): string {
 export interface DebtsAnswerProps {
   answer: DebtsAnswerData
   onPayDebt?: AnswerPayDebtHandler
+  inlineDebtPayment?: { readonly summary: string }
+  onUndoDebtPayment?: AnswerUndoDebtPaymentHandler
   /** Full debt records; when present the estimate includes interest savings. */
   debts?: readonly Debt[]
   /** Reference date for the payoff estimate. Defaults to today. */
@@ -182,7 +184,14 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
   )
 })
 
-export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerProps) {
+export function DebtsAnswer({
+  answer,
+  onPayDebt,
+  inlineDebtPayment,
+  onUndoDebtPayment,
+  debts,
+  todayISO,
+}: DebtsAnswerProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const amountRef = useRef<ViewRef | null>(null)
@@ -328,6 +337,43 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
             >
               {formatCOP(nextPayment.amount)}
             </Text>
+          </View>
+        </View>
+      ) : null}
+
+      {inlineDebtPayment ? (
+        <View layout={{ gap: 0 }}>
+          <AnswerDivider />
+          <View
+            layout={{
+              minHeight: 44,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              paddingVertical: spacing.xs,
+            }}
+          >
+            <Badge label="Pagado" tone="primary" size="sm" layout={{ flexShrink: 0 }} />
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+              layout={{ flex: 1, flexShrink: 1 }}
+            >
+              {inlineDebtPayment.summary}
+            </Text>
+            {onUndoDebtPayment ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Deshacer"
+                accessibilityLabel={`Deshacer pago: ${inlineDebtPayment.summary}`}
+                onPress={onUndoDebtPayment}
+                layout={{ flexShrink: 0 }}
+              />
+            ) : null}
           </View>
         </View>
       ) : null}

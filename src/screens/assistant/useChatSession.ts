@@ -21,7 +21,7 @@ import type { SettlementDraft, SettlementOrder } from '../../domain/chat/settlem
 import { reviewSettlement } from '../../domain/chat/settlementReview'
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
-import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { formatCOP } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
@@ -59,7 +59,18 @@ import {
   queryPatchLabel,
   unavailableIntentCopy,
 } from './chatSessionCopy'
-import type { AssistantTurn, ChatHistoryBlock } from './chatSessionTypes'
+import type {
+  AssistantTurn,
+  ChatHistoryBlock,
+  InlineCollectionEntry,
+  InlineDebtPaymentEntry,
+} from './chatSessionTypes'
+import {
+  applyInlineEventPaid,
+  applyInlineReceivableCollection,
+  revertInlineEventPaid,
+  revertInlineReceivableCollection,
+} from './components/answer/answerLabels'
 import {
   amountScaleVariantAmounts,
   type ChatCardFlight,
@@ -118,7 +129,9 @@ export interface ChatSession {
   markPaid: (turnId: string, event: AnswerEvent) => void
   markReceiptPaid: (turnId: string) => void
   collectReceivable: (turnId: string, row: AnswerReceivableRow) => void
+  undoReceivable: (turnId: string, receivableId: string) => void
   payDebt: (turnId: string, debtId: string, dateISO: string) => void
+  undoDebtPayment: (turnId: string) => void
   transferFromHandoff: (prefill: TransferHandoffPrefill) => void
   /** Clears input and preview after the movement was saved from the form. */
   dismissPreviewAfterFormSave: () => void
@@ -362,7 +375,12 @@ export function useChatSession(options?: {
   /** Recent query answers, most recent first; survives receipt-only turns. */
   const queryHistoryRef = useRef<QuerySpec[]>(initialContextRef.current.history)
   const turnsRef = useRef<AssistantTurn[]>([])
-  const pendingRefreshRef = useRef<{ turnId: string; query: QuerySpec } | null>(null)
+  const pendingRefreshRef = useRef<{
+    turnId: string
+    query: QuerySpec
+    inlineDebtPayment?: InlineDebtPaymentEntry
+  } | null>(null)
+  const pendingSyncTurnIdsRef = useRef<Set<string>>(new Set())
   const inputValueRef = useRef('')
   const interpretationRef = useRef<Interpretation | null>(null)
   const stateRevisionRef = useRef(stateRevision)
@@ -783,26 +801,38 @@ export function useChatSession(options?: {
   )
 
   // A payment updates the store asynchronously. Recompute the frozen answer on
-  // the next state pass so the card reflects the new paid/registered reality.
+  // the next state pass (or sync revision for inline-toggled answers) so the
+  // card reflects the new paid/registered reality without turning stale.
   useEffect(() => {
     const pending = pendingRefreshRef.current
-    if (!pending) return
+    const syncIds = pendingSyncTurnIdsRef.current
+    if (!pending && syncIds.size === 0) return
     pendingRefreshRef.current = null
-    const answer = buildAnswerWithBudgets(pending.query)
+    const synced = syncIds.size > 0 ? new Set(syncIds) : undefined
+    syncIds.clear()
+    const refreshedAnswer = pending ? buildAnswerWithBudgets(pending.query) : undefined
     setTurns((prev) =>
-      prev.map((turn) =>
-        turn.id === pending.turnId && turn.kind === 'answer'
-          ? {
-              ...turn,
-              answer,
-              stateRevision,
-              ...((pending.query.kind === 'inbox' || pending.query.kind === 'receipts') &&
-              triageRevisionRef.current !== undefined
-                ? { triageRevision: triageRevisionRef.current }
-                : {}),
-            }
-          : turn,
-      ),
+      prev.map((turn) => {
+        if (turn.kind !== 'answer') return turn
+        if (pending && turn.id === pending.turnId && refreshedAnswer !== undefined) {
+          return {
+            ...turn,
+            answer: refreshedAnswer,
+            inlinePaid: undefined,
+            inlineCollections: undefined,
+            inlineDebtPayment: pending.inlineDebtPayment,
+            stateRevision,
+            ...((pending.query.kind === 'inbox' || pending.query.kind === 'receipts') &&
+            triageRevisionRef.current !== undefined
+              ? { triageRevision: triageRevisionRef.current }
+              : {}),
+          }
+        }
+        if (synced?.has(turn.id)) {
+          return { ...turn, stateRevision }
+        }
+        return turn
+      }),
     )
   }, [buildAnswerWithBudgets, stateRevision])
 
@@ -817,6 +847,9 @@ export function useChatSession(options?: {
             ? {
                 ...item,
                 answer,
+                inlinePaid: undefined,
+                inlineCollections: undefined,
+                inlineDebtPayment: undefined,
                 stateRevision: stateRevisionRef.current,
                 ...((item.query.kind === 'inbox' || item.query.kind === 'receipts') &&
                 triageRevisionRef.current !== undefined
@@ -883,6 +916,49 @@ export function useChatSession(options?: {
     const { receipt } = result
     const refreshTurnId = settlement.refreshTurnId
     const turn = turnsRef.current.find((item) => item.id === refreshTurnId)
+    if (turn?.kind === 'answer' && !input.trim()) {
+      if (turn.answer.kind === 'receivables') {
+        const { answer: updatedAnswer, applied } = applyInlineReceivableCollection(
+          turn.answer,
+          order.parts,
+        )
+        if (applied.length > 0) {
+          const added: Record<string, InlineCollectionEntry> = {}
+          for (const entry of applied) {
+            added[entry.id] = {
+              receipt,
+              collectedAmount: entry.collectedAmount,
+              partial: entry.partial,
+            }
+          }
+          pendingSyncTurnIdsRef.current.add(turn.id)
+          setTurns((prev) =>
+            prev.map((item) =>
+              item.id === turn.id && item.kind === 'answer'
+                ? {
+                    ...item,
+                    answer: updatedAnswer,
+                    inlineCollections: { ...item.inlineCollections, ...added },
+                  }
+                : item,
+            ),
+          )
+          cancelSettlement()
+          hapticNotification('success')
+          return
+        }
+      }
+      if (turn.answer.kind === 'debts') {
+        pendingRefreshRef.current = {
+          turnId: turn.id,
+          query: turn.query,
+          inlineDebtPayment: { receipt, summary: receipt.summary },
+        }
+        cancelSettlement()
+        hapticNotification('success')
+        return
+      }
+    }
     if (turn?.kind === 'answer') pendingRefreshRef.current = { turnId: turn.id, query: turn.query }
     if (input.trim()) {
       appendPair(input.trim(), (id) => ({
@@ -1398,10 +1474,56 @@ export function useChatSession(options?: {
 
   const markPaid = useCallback(
     function mark(turnId: string, event: AnswerEvent, confirmed?: string): void {
-      if (event.recordStatus !== 'pending') return
       if (event.source !== 'rule' || event.key.trim() === '') return
       const turn = turnsRef.current.find((item) => item.id === turnId)
       if (turn?.kind !== 'answer') return
+
+      const existingInline = turn.inlinePaid?.[event.key]
+      if (existingInline && event.recordStatus === 'paid') {
+        const undone = undoReceipt(existingInline.receipt)
+        if (!undone.ok) {
+          appendNote({
+            tone: 'warning',
+            title: 'No se pudo deshacer',
+            body: undone.error ?? 'Revisa el movimiento.',
+          })
+          hapticNotification('error')
+          return
+        }
+        pendingSyncTurnIdsRef.current.add(turnId)
+        setTurns((prev) =>
+          prev.map((item) => {
+            if (item.id === turnId && item.kind === 'answer') {
+              const nextInline = { ...item.inlinePaid }
+              delete nextInline[event.key]
+              return {
+                ...item,
+                answer: revertInlineEventPaid(item.answer, event.key, existingInline.wasOverdue),
+                inlinePaid: Object.keys(nextInline).length > 0 ? nextInline : undefined,
+              }
+            }
+            if (
+              item.kind === 'receipt' &&
+              !item.undone &&
+              occurrenceKeyForUndo(item.receipt.undo) === event.key
+            ) {
+              return {
+                ...item,
+                undone: true,
+                receipt: {
+                  ...item.receipt,
+                  undoneDetail: 'También se revirtió el pago vinculado.',
+                },
+              }
+            }
+            return item
+          }),
+        )
+        hapticNotification('success')
+        return
+      }
+
+      if (event.recordStatus !== 'pending') return
 
       const before = currentFinancialState()
       const result = pay(event.key, event.amount, undefined, confirmed)
@@ -1415,11 +1537,25 @@ export function useChatSession(options?: {
         hapticNotification('error')
         return
       }
-      pendingRefreshRef.current = { turnId, query: turn.query }
-      // If the same occurrence had a registration receipt, keep it in sync so
-      // paying from the card never leaves a stale "Marcar pagado" action.
+      const paymentReceipt = result.receipt
+      pendingSyncTurnIdsRef.current.add(turnId)
       setTurns((prev) =>
         prev.map((item) => {
+          if (item.id === turnId && item.kind === 'answer') {
+            return {
+              ...item,
+              answer: applyInlineEventPaid(item.answer, event.key),
+              inlinePaid: {
+                ...item.inlinePaid,
+                [event.key]: {
+                  receipt: paymentReceipt,
+                  wasOverdue: event.overdue === true,
+                },
+              },
+            }
+          }
+          // If the same occurrence had a registration receipt, keep it in sync so
+          // paying from the card never leaves a stale "Marcar pagado" action.
           if (item.kind !== 'receipt' || item.receipt.markPaid === undefined) return item
           if (item.receipt.markPaid.occurrenceKey !== event.key) return item
           if (item.historical || item.undone || !isMovementReceiptCurrent(before, item.receipt))
@@ -1437,29 +1573,9 @@ export function useChatSession(options?: {
           }
         }),
       )
-      // Rule occurrences are keyed `ruleId:YYYY-MM-DD`; the rule keeps the
-      // receipt's edit action available while it still stands.
-      const paymentReceipt: ChatReceipt = {
-        ...result.receipt,
-        operation: {
-          label: 'Pagado',
-          title: event.title,
-          amount: Math.abs(event.amount),
-          detail: [formatSpanishDate(event.dateISO, 'short'), result.pocketLabel]
-            .filter(Boolean)
-            .join(' · '),
-        },
-      }
-      const ruleId = event.key.slice(0, -11)
-      if (ruleId !== '') paymentReceipt.ruleId = ruleId
-      appendReceipt(
-        paymentReceipt,
-        `${event.title} · ${formatSpanishDate(event.dateISO, 'short')}`,
-        turnId,
-      )
       hapticNotification('success')
     },
-    [appendReceipt, appendNote, currentFinancialState, pay, reviewPayment, stamp],
+    [appendNote, currentFinancialState, pay, reviewPayment, stamp, undoReceipt],
   )
 
   const markReceiptPaid = useCallback(
@@ -1530,6 +1646,52 @@ export function useChatSession(options?: {
     [fromAnswer],
   )
 
+  const undoReceivable = useCallback(
+    (turnId: string, receivableId: string) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'answer') return
+      const target = turn.inlineCollections?.[receivableId]
+      if (!target) return
+      const undone = undoReceipt(target.receipt)
+      if (!undone.ok) {
+        appendNote({
+          tone: 'warning',
+          title: 'No se pudo deshacer',
+          body: undone.error ?? 'Revisa el cobro.',
+        })
+        hapticNotification('error')
+        return
+      }
+      pendingSyncTurnIdsRef.current.add(turnId)
+      setTurns((prev) =>
+        prev.map((item) => {
+          if (item.id !== turnId || item.kind !== 'answer' || !item.inlineCollections) return item
+          const revertedParts: Array<{ id: string; collectedAmount: number; partial: boolean }> = []
+          const nextCollections: Record<string, InlineCollectionEntry> = {}
+          for (const [id, entry] of Object.entries(item.inlineCollections)) {
+            if (entry.receipt === target.receipt) {
+              revertedParts.push({
+                id,
+                collectedAmount: entry.collectedAmount,
+                partial: entry.partial,
+              })
+            } else {
+              nextCollections[id] = entry
+            }
+          }
+          return {
+            ...item,
+            answer: revertInlineReceivableCollection(item.answer, revertedParts),
+            inlineCollections:
+              Object.keys(nextCollections).length > 0 ? nextCollections : undefined,
+          }
+        }),
+      )
+      hapticNotification('success')
+    },
+    [appendNote, undoReceipt],
+  )
+
   const payDebt = useCallback(
     (turnId: string, debtId: string, dateISO: string) =>
       fromAnswer(turnId, {
@@ -1541,6 +1703,26 @@ export function useChatSession(options?: {
         affectsCash: true,
       }),
     [fromAnswer],
+  )
+
+  const undoDebtPayment = useCallback(
+    (turnId: string) => {
+      const turn = turnsRef.current.find((item) => item.id === turnId)
+      if (turn?.kind !== 'answer' || !turn.inlineDebtPayment) return
+      const undone = undoReceipt(turn.inlineDebtPayment.receipt)
+      if (!undone.ok) {
+        appendNote({
+          tone: 'warning',
+          title: 'No se pudo deshacer',
+          body: undone.error ?? 'Revisa el pago.',
+        })
+        hapticNotification('error')
+        return
+      }
+      pendingRefreshRef.current = { turnId, query: turn.query }
+      hapticNotification('success')
+    },
+    [appendNote, undoReceipt],
   )
 
   const transferFromHandoff = useCallback(
@@ -1705,6 +1887,7 @@ export function useChatSession(options?: {
     lastQueryRef.current = null
     queryHistoryRef.current = []
     pendingRefreshRef.current = null
+    pendingSyncTurnIdsRef.current.clear()
     committedTextRef.current = null
     retryByTurnRef.current.clear()
     amountPicksRef.current = {}
@@ -1790,7 +1973,9 @@ export function useChatSession(options?: {
     markPaid,
     markReceiptPaid,
     collectReceivable,
+    undoReceivable,
     payDebt,
+    undoDebtPayment,
     transferFromHandoff,
     dismissPreviewAfterFormSave,
     refreshAnswer,

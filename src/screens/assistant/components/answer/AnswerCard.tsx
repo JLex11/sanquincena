@@ -26,8 +26,13 @@ export function AnswerCard({
   onSuggestion,
   onOpenFilter,
   onMarkPaid,
+  inlinePaidKeys,
   onCollectReceivable,
+  inlineCollections,
+  onUndoReceivable,
   onPayDebt,
+  inlineDebtPayment,
+  onUndoDebtPayment,
   onOpenInbox,
   onOpenReceipts,
   onOpenReceipt,
@@ -74,14 +79,31 @@ export function AnswerCard({
           onSuggestion={onSuggestion}
           onOpenFilter={onOpenFilter}
           onMarkPaid={onMarkPaid}
+          inlinePaidKeys={inlinePaidKeys}
         />
       )
     case 'projection':
       return <ProjectionAnswer answer={answer} />
     case 'debts':
-      return <DebtsAnswer answer={answer} onPayDebt={onPayDebt} debts={debts} todayISO={todayISO} />
+      return (
+        <DebtsAnswer
+          answer={answer}
+          onPayDebt={onPayDebt}
+          inlineDebtPayment={inlineDebtPayment}
+          onUndoDebtPayment={onUndoDebtPayment}
+          debts={debts}
+          todayISO={todayISO}
+        />
+      )
     case 'receivables':
-      return <ReceivablesAnswer answer={answer} onCollectReceivable={onCollectReceivable} />
+      return (
+        <ReceivablesAnswer
+          answer={answer}
+          onCollectReceivable={onCollectReceivable}
+          inlineCollections={inlineCollections}
+          onUndoReceivable={onUndoReceivable}
+        />
+      )
     case 'inbox':
       return <InboxAnswer answer={answer} onOpenInbox={onOpenInbox} />
     case 'receipts':

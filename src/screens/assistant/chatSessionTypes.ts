@@ -11,6 +11,25 @@ export interface ChatHistoryBlock {
   turns: AssistantTurn[]
 }
 
+/** In-memory record of an event paid inline from an answer card, allowing uncheck-to-undo. */
+export interface InlinePaidEntry {
+  readonly receipt: ChatReceipt
+  readonly wasOverdue: boolean
+}
+
+/** In-memory record of a receivable collected inline from ReceivablesAnswer. */
+export interface InlineCollectionEntry {
+  readonly receipt: ChatReceipt
+  readonly collectedAmount: number
+  readonly partial: boolean
+}
+
+/** In-memory record of a debt installment paid inline from DebtsAnswer. */
+export interface InlineDebtPaymentEntry {
+  readonly receipt: ChatReceipt
+  readonly summary: string
+}
+
 export type AssistantTurn =
   | { id: string; kind: 'user'; text: string }
   | {
@@ -40,6 +59,12 @@ export type AssistantTurn =
       triageRevision?: string
       /** How this answer referred to an earlier query, when it did. */
       reference?: QueryReferenceKind
+      /** Events paid inline from this card (keyed by AnswerEvent.key); tapping again unchecks. */
+      inlinePaid?: Readonly<Record<string, InlinePaidEntry>>
+      /** Receivables collected inline from this card (keyed by receivableId); tapping again undoes. */
+      inlineCollections?: Readonly<Record<string, InlineCollectionEntry>>
+      /** Latest debt installment paid inline from this card; allows inline undo without a new card. */
+      inlineDebtPayment?: InlineDebtPaymentEntry
     }
   | {
       id: string

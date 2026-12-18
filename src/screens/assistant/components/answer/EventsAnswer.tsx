@@ -37,6 +37,7 @@ interface EventRowProps {
   baseFilter: AnswerFilter
   onOpenFilter?: AnswerFilterHandler
   onMarkPaid?: AnswerMarkPaidHandler
+  inlinePaid: boolean
   reserveMarkPaidSlot: boolean
 }
 
@@ -55,13 +56,15 @@ const EventRow = memo(function EventRow({
   baseFilter,
   onOpenFilter,
   onMarkPaid,
+  inlinePaid,
   reserveMarkPaidSlot,
 }: EventRowProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const amountLabel = eventAmountLabel(event)
   const statusLabel = eventStatusLabel(event)
   const scheduledLabel = eventScheduledLabel(event)
-  const showMarkPaid = onMarkPaid !== undefined && canMarkEventPaid(event)
+  const isChecked = inlinePaid && event.recordStatus === 'paid'
+  const canTogglePaid = onMarkPaid !== undefined && (canMarkEventPaid(event) || isChecked)
   const handlePress = useCallback(() => {
     onOpenFilter?.(eventFilter(event, baseFilter))
   }, [baseFilter, event, onOpenFilter])
@@ -181,21 +184,24 @@ const EventRow = memo(function EventRow({
         {reserveMarkPaidSlot ? (
           <Button
             variant="ghost"
-            disabled={!showMarkPaid}
+            disabled={!canTogglePaid}
             accessibilityLabel={
-              showMarkPaid
-                ? `Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
-                : event.recordStatus === 'paid'
-                  ? `${event.title}, ya pagado`
-                  : `${event.title}, no se puede marcar como pagado desde aquí`
+              isChecked
+                ? `Deshacer pago: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
+                : canTogglePaid
+                  ? `Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
+                  : event.recordStatus === 'paid'
+                    ? `${event.title}, ya pagado`
+                    : `${event.title}, no se puede marcar como pagado desde aquí`
             }
             onPress={handleMarkPaid}
             leftIcon={
               <Icon
                 name="checkCircle"
+                filled={isChecked}
                 resizeMode="contain"
                 layout={{ width: 22, height: 22 }}
-                style={{ tintColor: showMarkPaid ? colors.primary : colors.onSurfaceVariant }}
+                style={{ tintColor: canTogglePaid ? colors.primary : colors.onSurfaceVariant }}
               />
             }
             layout={MARK_PAID_BUTTON_LAYOUT}
@@ -212,6 +218,7 @@ export function EventsAnswer({
   onSuggestion,
   onOpenFilter,
   onMarkPaid,
+  inlinePaidKeys,
 }: EventsAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
@@ -224,7 +231,9 @@ export function EventsAnswer({
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
   const visibleEvents = expanded ? answer.events : answer.events.slice(0, EVENT_PREVIEW_COUNT)
-  const reserveMarkPaidSlot = onMarkPaid !== undefined && visibleEvents.some(canMarkEventPaid)
+  const reserveMarkPaidSlot =
+    onMarkPaid !== undefined &&
+    visibleEvents.some((event) => canMarkEventPaid(event) || Boolean(inlinePaidKeys?.[event.key]))
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -274,6 +283,7 @@ export function EventsAnswer({
                 baseFilter={answer.filter}
                 onOpenFilter={onOpenFilter}
                 onMarkPaid={onMarkPaid}
+                inlinePaid={Boolean(inlinePaidKeys?.[event.key])}
                 reserveMarkPaidSlot={reserveMarkPaidSlot}
               />
             </Fragment>

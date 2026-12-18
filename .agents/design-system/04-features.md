@@ -32,9 +32,9 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 | Una sección por respuesta con contexto, alcance Pagado o Registrado y cifra tabular | Vigente |
 | **Pagado y registrado nunca se suman en la misma cifra**: si conviven, bloques o pestañas separadas | Vigente — invariante semántica del chat |
 | Fecha efectiva = principal; si la programada difiere, línea secundaria `Programado …` en `labelSm`; estimadas conservan `est.` | Vigente |
-| «Marcar pagado» solo en eventos pendientes de una regla: mueve caja al instante, actualiza la respuesta congelada y deja recibo con `Deshacer` | Vigente |
+| «Marcar pagado» solo en eventos pendientes de una regla: mueve caja al instante, actualiza la fila y el total en la misma card (sin crear recibo aparte) y permite desmarcar el check para deshacer | Vigente |
 | Pendiente vencido → badge `Atrasado` en tono error; `Pendiente` se reserva para lo que aún no vence | Vigente |
-| Cobrar / pagar cuota: botones compactos dentro de su tarjeta; tras la acción la respuesta se refresca y aparece recibo con `Deshacer`; «Editar» en un recibo abre el formulario del movimiento | Vigente |
+| Cobrar / pagar cuota: iniciados desde `ReceivablesAnswer` o `DebtsAnswer`, al confirmar actualizan la misma card (sin crear recibo aparte) con `Deshacer` inline; iniciados por texto libre dejan recibo con `Deshacer`; «Editar» en un recibo abre el formulario del movimiento | Vigente |
 | Si cambió el estado, la respuesta atenuada muestra «Desactualizada» y «Actualizar» en la tarjeta. Actualizar repite la consulta original. | Vigente (`AssistantScreen.tsx`) |
 | Línea temporal incluye el chip `Rendimientos`; el deep link de su tarjeta abre ese filtro con su período | Vigente (`LineaTemporalScreen.tsx`) |
 | Tipografía escala con el ajuste del sistema (1–1.3); espaciado y radios no cambian; botones/tarjetas toleran el crecimiento sin recortar | Vigente (la escala se aplica solo a la tipografía en `tokens.ts`) |
