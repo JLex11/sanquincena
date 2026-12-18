@@ -17,6 +17,7 @@ import {
   EnteringView,
   FloatingBackButton,
   FloatingHeader,
+  type FloatingHeaderAction,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   InlineNotice,
@@ -421,6 +422,37 @@ function DebtDetail({
             </View>
             {split ? <View layout={{ height: spacing.sm }} /> : null}
             <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+              {confirmation === 'delete' ? (
+                <View layout={{ gap: spacing.sm, paddingBottom: spacing.md }}>
+                  <Text {...typography.titleMd} color={colors.error}>
+                    ¿Eliminar esta deuda?
+                  </Text>
+                  <Text
+                    color={colors.error}
+                    fontSize={typography.bodySm.fontSize}
+                    fontWeight={typography.bodySm.fontWeight}
+                    lineHeight={typography.bodySm.lineHeight}
+                  >
+                    Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
+                  </Text>
+                  <Button
+                    title="Confirmar eliminación"
+                    variant="destructive"
+                    fullWidth
+                    onPress={() => {
+                      deleteDebt(debt.id)
+                      hapticNotification('success')
+                      navigation.goBack()
+                    }}
+                  />
+                  <Button
+                    title="Cancelar"
+                    variant="ghost"
+                    fullWidth
+                    onPress={() => setConfirmation(null)}
+                  />
+                </View>
+              ) : null}
               {isNegAmort ? (
                 <View
                   layout={{
@@ -702,12 +734,6 @@ function DebtDetail({
                   <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
                 </>
               )}
-              <PlanLine
-                icon="edit"
-                title="Editar deuda"
-                subtitle={debt.creditor}
-                onPress={() => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id })}
-              />
               {hasHistory ? (
                 <PlanLine
                   icon="clock"
@@ -916,13 +942,6 @@ function DebtDetail({
               {showOptions ? (
                 <>
                   {calculation}
-                  {!isSettled ? (
-                    <PlanLine
-                      icon="compare"
-                      title="Simular abono extra"
-                      onPress={() => navigation.navigate('SimularAbonoSheet', { debtId: debt.id })}
-                    />
-                  ) : null}
                   {schedule.rows.length > 0 ? (
                     <PlanLine
                       icon="timeline"
@@ -947,44 +966,6 @@ function DebtDetail({
                       <AmortizationTable key={debtId} rows={schedule.rows} />
                     </View>
                   ) : null}
-                  <View layout={{ paddingTop: spacing.md, gap: spacing.sm }}>
-                    <Button
-                      title="Eliminar deuda"
-                      variant="ghost"
-                      onPress={() => {
-                        hapticNotification('warning')
-                        setConfirmation('delete')
-                      }}
-                    />
-                    {confirmation === 'delete' ? (
-                      <>
-                        <Text
-                          color={colors.error}
-                          fontSize={typography.bodySm.fontSize}
-                          fontWeight={typography.bodySm.fontWeight}
-                          lineHeight={typography.bodySm.lineHeight}
-                        >
-                          Se eliminarán la deuda y su historial. Esta acción no se puede deshacer.
-                        </Text>
-                        <Button
-                          title="Confirmar eliminación"
-                          variant="destructive"
-                          fullWidth
-                          onPress={() => {
-                            deleteDebt(debt.id)
-                            hapticNotification('success')
-                            navigation.goBack()
-                          }}
-                        />
-                        <Button
-                          title="Cancelar"
-                          variant="ghost"
-                          fullWidth
-                          onPress={() => setConfirmation(null)}
-                        />
-                      </>
-                    ) : null}
-                  </View>
                 </>
               ) : null}
             </ConnectedSurface>
@@ -997,6 +978,37 @@ function DebtDetail({
         blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
+        actions={{
+          menuAccessibilityLabel: 'Opciones de la deuda',
+          items: [
+            {
+              id: 'edit',
+              label: 'Editar deuda',
+              icon: 'edit',
+              onPress: () => rootNavigation.navigate('DeudaFormSheet', { debtId: debt.id }),
+            },
+            ...(!isSettled
+              ? [
+                  {
+                    id: 'simulate',
+                    label: 'Simular abono extra',
+                    icon: 'compare' as const,
+                    onPress: () => navigation.navigate('SimularAbonoSheet', { debtId: debt.id }),
+                  },
+                ]
+              : []),
+            {
+              id: 'delete',
+              label: 'Eliminar deuda',
+              icon: 'trash',
+              destructive: true,
+              onPress: () => {
+                hapticNotification('warning')
+                setConfirmation('delete')
+              },
+            },
+          ] satisfies FloatingHeaderAction[],
+        }}
       />
     </View>
   )

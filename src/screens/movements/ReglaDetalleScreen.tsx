@@ -1,8 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { useCallback } from 'react'
-import { Icon } from '../../assets/icons'
-import { Button, EmptyStateCard } from '../../components/ui'
+import { EmptyStateCard } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { expenseCategory, UNCATEGORIZED } from '../../domain/expenseCategory'
@@ -153,42 +152,38 @@ export function ReglaDetalleScreen({
       icon: 'calendarCheck',
       value: rule.endDateISO ? formatSpanishDate(rule.endDateISO) : 'Sin fecha límite',
     })
+  const editLabel = income
+    ? !recorded && /^(salario|sueldo)$/i.test(rule.title)
+      ? 'Editar salario'
+      : 'Editar ingreso'
+    : 'Editar gasto'
   return showDetail(
     <MovementPage
       key={ruleId}
       title="Ingreso o gasto"
       onBack={onBack}
+      headerActions={
+        canEdit
+          ? {
+              items: [
+                {
+                  id: 'edit',
+                  label: editLabel,
+                  icon: 'edit',
+                  onPress: handleEdit,
+                },
+              ],
+            }
+          : undefined
+      }
       hero={
-        <>
-          <MovementAmount
-            label={rule.title}
-            icon={movementIcon(rule.title, rule.category, income ? 'in' : 'out')}
-            amount={formatCOP(rule.amount)}
-            color={colors.onSurface}
-            description={`${income ? 'Ingreso' : 'Gasto'} · ${describeRuleSchedule(rule)}${rule.active ? '' : ' · Inactivo'}`}
-          />
-          {canEdit ? (
-            <Button
-              title={
-                income
-                  ? !recorded && /^(salario|sueldo)$/i.test(rule.title)
-                    ? 'Editar salario'
-                    : 'Editar ingreso'
-                  : 'Editar gasto'
-              }
-              leftIcon={
-                <Icon
-                  name="edit"
-                  layout={{ width: 18, height: 18 }}
-                  resizeMode="contain"
-                  style={{ tintColor: colors.onPrimary }}
-                />
-              }
-              fullWidth
-              onPress={handleEdit}
-            />
-          ) : null}
-        </>
+        <MovementAmount
+          label={rule.title}
+          icon={movementIcon(rule.title, rule.category, income ? 'in' : 'out')}
+          amount={formatCOP(rule.amount)}
+          color={colors.onSurface}
+          description={`${income ? 'Ingreso' : 'Gasto'} · ${describeRuleSchedule(rule)}${rule.active ? '' : ' · Inactivo'}`}
+        />
       }
     >
       <MovementHeading title={recorded ? 'Desglose' : 'Configuración'} />

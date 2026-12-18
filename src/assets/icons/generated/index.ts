@@ -44,6 +44,8 @@ import clock_fill from './clock-fill.svg'
 import clock_regular from './clock-regular.svg'
 import credit_card_fill from './credit-card-fill.svg'
 import credit_card_regular from './credit-card-regular.svg'
+import dots_three_vertical_fill from './dots-three-vertical-fill.svg'
+import dots_three_vertical_regular from './dots-three-vertical-regular.svg'
 import envelope_fill from './envelope-fill.svg'
 import envelope_regular from './envelope-regular.svg'
 import gas_can_fill from './gas-can-fill.svg'
@@ -150,6 +152,7 @@ export const phosphorImages = {
   mail: envelope_regular,
   menu: list_regular,
   moon: moon_regular,
+  moreVertical: dots_three_vertical_regular,
   moto: motorcycle_regular,
   movements: swap_regular,
   percent: percent_regular,
@@ -214,6 +217,7 @@ export const phosphorFilledImages = {
   mail: envelope_fill,
   menu: list_fill,
   moon: moon_fill,
+  moreVertical: dots_three_vertical_fill,
   moto: motorcycle_fill,
   movements: swap_fill,
   percent: percent_fill,

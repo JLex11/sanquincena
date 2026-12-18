@@ -155,23 +155,13 @@ export function DeudasYPorCobrarScreen({
         />
       ) : (
         <>
-          <View
-            layout={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}
+          <Text
+            layout={{ paddingTop: spacing.xs, paddingBottom: spacing.xs }}
+            {...typography.titleLg}
+            color={colors.onSurface}
           >
-            <Text layout={{ flex: 1 }} {...typography.titleLg} color={colors.onSurface}>
-              {debts ? (unpaid.length ? 'Próximas cuotas' : 'Sin cuotas pendientes') : 'Personas'}
-            </Text>
-            <Button
-              title={debts ? '+ Nueva' : '+ Agregar'}
-              variant="ghost"
-              accessibilityLabel={debts ? 'Nueva deuda' : 'Anotar lo que me deben'}
-              onPress={create}
-            />
-          </View>
+            {debts ? (unpaid.length ? 'Próximas cuotas' : 'Sin cuotas pendientes') : 'Personas'}
+          </Text>
           {debts ? (
             <>
               {creditors.map(({ key, creditor, total, rows }) => {
@@ -363,6 +353,20 @@ export function DeudasYPorCobrarScreen({
         blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
+        actions={
+          !empty
+            ? {
+                items: [
+                  {
+                    id: 'create',
+                    label: debts ? 'Nueva deuda' : 'Anotar lo que me deben',
+                    icon: 'plus',
+                    onPress: create,
+                  },
+                ],
+              }
+            : undefined
+        }
       />
     </View>
   )

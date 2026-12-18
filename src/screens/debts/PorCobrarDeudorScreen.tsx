@@ -70,6 +70,7 @@ interface HeroItemData {
   overdueDateISO: string | null
   nextDateISO: string | null
   caption: string
+  top: number
   bottom: number
   horizontalPadding: number
 }
@@ -150,6 +151,7 @@ const HeroBlock = memo(function HeroBlock({
   return (
     <View
       layout={{
+        paddingTop: data.top,
         paddingHorizontal: data.horizontalPadding,
         paddingBottom: data.bottom,
         alignItems: 'center',
@@ -302,22 +304,15 @@ const SurfaceTopBlock = memo(function SurfaceTopBlock({
   const { colors, spacing, radii, typography } = useTheme()
   return (
     <View style={{ background: colors.primaryContainer }}>
-      <View
-        isUserInteractionEnabled={false}
-        layout={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: data.radius,
-        }}
-        style={{ background: colors.canvas }}
-      />
-      <View
-        layout={{ paddingHorizontal: data.inset, paddingTop: spacing.lg }}
-        style={{ background: colors.canvas, cornerRadius: data.radius }}
-      >
-        {data.noticeMessage ? (
+      <View layout={{ height: data.radius, overflow: 'hidden' }}>
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ height: data.radius * 2 }}
+          style={{ background: colors.canvas, cornerRadius: data.radius }}
+        />
+      </View>
+      {data.noticeMessage ? (
+        <View layout={{ paddingHorizontal: data.inset }} style={{ background: colors.canvas }}>
           <EnteringView key={data.noticeMessage}>
             <View
               layout={{
@@ -361,8 +356,8 @@ const SurfaceTopBlock = memo(function SurfaceTopBlock({
               />
             </View>
           </EnteringView>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
     </View>
   )
 })
@@ -522,35 +517,19 @@ const ReceivableAccountRow = memo(function ReceivableAccountRow({
 
 const AccountsSection = memo(function AccountsSection({
   data,
-  onNewAccount,
   onOpenAccount,
 }: {
   data: AccountsItemData
-  onNewAccount: () => void
   onOpenAccount: (receivableId: string) => void
 }) {
   const { colors, typography } = useTheme()
   const count = data.pendingReceivables.length
   return (
     <View layout={{ paddingHorizontal: data.inset }} style={{ background: colors.canvas }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          minHeight: 44,
-        }}
-      >
-        <Text {...typography.headlineLg} color={colors.onSurface}>
+      <View layout={{ minHeight: 44, justifyContent: 'center' }}>
+        <Text {...typography.headlineMd} color={colors.onSurface}>
           Pendientes
         </Text>
-        <Button
-          variant="ghost"
-          size="sm"
-          title="+ Nueva"
-          accessibilityLabel={`Anotar lo que me debe ${data.debtor}`}
-          onPress={onNewAccount}
-        />
       </View>
       <View>
         {data.pendingReceivables.map((receivable, index) => (
@@ -582,7 +561,7 @@ const CollectedSection = memo(function CollectedSection({
       style={{ background: colors.canvas }}
     >
       <View layout={{ minHeight: 44, justifyContent: 'center' }}>
-        <Text {...typography.headlineLg} color={colors.onSurface}>
+        <Text {...typography.headlineMd} color={colors.onSurface}>
           Cobrado
         </Text>
       </View>
@@ -804,6 +783,7 @@ function DebtorDetail({
             : null,
           nextDateISO: group.nextCollectionDateISO,
           caption,
+          top,
           bottom: heroBottom,
           horizontalPadding: surfaceInset,
         },
@@ -858,9 +838,9 @@ function DebtorDetail({
       if (item.type === 'payable') return payable.length > 0
       return item.type !== 'collected' || group.collectedReceivables.length > 0
     })
-  }, [group, payable, notice, todayISO, heroBottom, bottom, surfaceInset, radius, anchor])
+  }, [group, payable, notice, todayISO, top, heroBottom, bottom, surfaceInset, radius, anchor])
 
-  const listContentPadding = useMemo(() => ({ top }), [top])
+  const listContentPadding = useMemo(() => ({ top: 0 }), [])
   const [dataSource] = useState(() => createListDataSource<PorCobrarListTypes>())
 
   useLayoutEffect(() => {
@@ -886,19 +866,13 @@ function DebtorDetail({
       surfaceTop: ({ item }) => (
         <SurfaceTopBlock data={item.data} onDismissNotice={dismissReceivableNotice} />
       ),
-      accounts: ({ item }) => (
-        <AccountsSection
-          data={item.data}
-          onNewAccount={openNewAccount}
-          onOpenAccount={openAccount}
-        />
-      ),
+      accounts: ({ item }) => <AccountsSection data={item.data} onOpenAccount={openAccount} />,
       payable: ({ item }) => (
         <View
           layout={{ paddingHorizontal: item.data.inset, paddingTop: spacing.lg }}
           style={{ background: colors.canvas }}
         >
-          <Text {...typography.headlineLg} color={colors.onSurface}>
+          <Text {...typography.headlineMd} color={colors.onSurface}>
             {item.data.rows.length > 1
               ? `Le debo ${formatCOP(item.data.rows.reduce((sum, row) => sum + row.balance, 0))}`
               : 'Le debo'}
@@ -952,7 +926,7 @@ function DebtorDetail({
           estimatedItemSize={140}
           showsVerticalScrollIndicator={false}
           layout={{ flex: 1 }}
-          style={{ background: colors.primaryContainer }}
+          style={{ background: colors.canvas }}
         />
       </View>
       <FloatingHeader
@@ -962,6 +936,20 @@ function DebtorDetail({
         showSidebarButton={false}
         leftContent={
           <FloatingBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
+        }
+        actions={
+          group.pendingReceivables.length > 0
+            ? {
+                items: [
+                  {
+                    id: 'new',
+                    label: `Anotar lo que me debe ${group.debtor}`,
+                    icon: 'plus',
+                    onPress: openNewAccount,
+                  },
+                ],
+              }
+            : undefined
         }
       />
     </View>

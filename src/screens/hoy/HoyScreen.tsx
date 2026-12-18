@@ -87,7 +87,6 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
-import { hasMovementHistory } from './movementHistory'
 import {
   canStartPullToExpand,
   PULL_MAX_HERO_OFFSET,
@@ -248,8 +247,6 @@ function Agenda({
       }
     }
   }
-  const hasHistory = useMemo(() => hasMovementHistory(state, todayISO), [state, todayISO])
-
   return (
     <View layout={{ paddingBottom: spacing.md }}>
       {salary ? (
@@ -269,20 +266,13 @@ function Agenda({
       ) : null}
       {recent.length > 0 ? (
         <View layout={{ paddingBottom: spacing.md }}>
-          <View
-            layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
+          <Text
+            {...typography.headlineMd}
+            color={colors.onSurface}
+            layout={{ paddingBottom: spacing.xs }}
           >
-            <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
-              Actividad de hoy
-            </Text>
-            <Button
-              title="Historial"
-              variant="ghost"
-              size="sm"
-              layout={{ minHeight: 44, paddingHorizontal: 0 }}
-              onPress={onOpenHistory}
-            />
-          </View>
+            Actividad de hoy
+          </Text>
           {recent.map(({ commitment, account, debtorKey }) => (
             <ActivityRow
               key={commitment.key}
@@ -312,8 +302,6 @@ function Agenda({
             />
           ))}
         </View>
-      ) : hasHistory ? (
-        <ActionRow title="Historial" icon="clock" onPress={onOpenHistory} />
       ) : null}
       {upcoming.length > 0 ? (
         <>
@@ -1081,7 +1069,25 @@ function HoyScreenContent() {
           ) : null
         }
       />
-      <FloatingHeader title="Hoy" scroll={header} blurSourceRef={contentRef} />
+      <FloatingHeader
+        title="Hoy"
+        scroll={header}
+        blurSourceRef={contentRef}
+        actions={
+          state.initialized
+            ? {
+                items: [
+                  {
+                    id: 'history',
+                    label: 'Historial',
+                    icon: 'clock',
+                    onPress: () => navigation.navigate('Historial'),
+                  },
+                ],
+              }
+            : undefined
+        }
+      />
     </View>
   )
 }

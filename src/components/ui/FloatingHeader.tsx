@@ -24,28 +24,25 @@ import {
   useState,
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import type { ThemeMode } from '../../domain/types'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import { useTabBarScrollReporter } from '../../navigation/TabBarScrollContext'
 import { isPeerPageRoute } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
-import {
-  useFinancialActions,
-  useFinancialPreferences,
-  useProfileName,
-} from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
 import { type LayoutProps, spacing, useTheme } from '../../theme/tokens'
 import { useAdaptiveContentInsets, useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
-import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
+import {
+  countFloatingHeaderActions,
+  getFloatingHeaderTitleInsets,
+  resolveFloatingHeaderActionsMode,
+} from './floatingHeaderLayout'
 import { GlassBackdrop } from './GlassBackdrop'
 import { MenuSurface } from './MenuSurface'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { SheetBackButton } from './SheetHeader'
 import { TextField } from './TextField'
 import { useAccessibility } from './useAccessibility'
-import { useDisclosureChevron } from './useDisclosureChevron'
 import { usePressFeedback } from './usePressFeedback'
 import { useValuePulse } from './useValuePulse'
 
@@ -53,8 +50,6 @@ export const FLOATING_HEADER_BAR_HEIGHT = 44
 export const FLOATING_HEADER_TOP_GAP = 6
 export const FLOATING_HEADER_SECONDARY_HEIGHT = 40
 export const FLOATING_HEADER_SECONDARY_GAP = 8
-// Chevron trailing the dropdown title (see the spacer mirroring it in the title row).
-const TITLE_MENU_ICON_SIZE = 12
 export const TAB_BAR_HEIGHT = 72
 export const TAB_BAR_DOCK_HEIGHT = 56
 export const TAB_BAR_FAB_GAP = 10
@@ -203,7 +198,10 @@ export function FloatingIconButton({
           name={icon}
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
-          style={{ tintColor: tintColor ?? colors.onSurface }}
+          style={{
+            tintColor: tintColor ?? colors.onSurface,
+            ...(icon === 'moreVertical' && Platform.OS === 'ios' ? { rotate: 90 } : {}),
+          }}
         />
       </View>
     </FloatingPill>
@@ -322,20 +320,12 @@ export function AvatarBadge({ name, size = 30, background = 'container' }: Avata
   )
 }
 
-const THEME_MENU_OPTIONS: ReadonlyArray<{
-  mode: ThemeMode
-  label: string
-  icon: IconName
-}> = [
-  { mode: 'light', label: 'Claro', icon: 'sun' },
-  { mode: 'dark', label: 'Oscuro', icon: 'moon' },
-  { mode: 'auto', label: 'Sistema', icon: 'system' },
-]
-
 interface DropdownMenuRowProps {
   label: string
   icon?: IconName
   selected?: boolean
+  destructive?: boolean
+  disabled?: boolean
   accessibilityLabel: string
   index: number
   onPress: () => void
@@ -345,12 +335,17 @@ function DropdownMenuRow({
   label,
   icon,
   selected = false,
+  destructive = false,
+  disabled = false,
   accessibilityLabel,
   index,
   onPress,
 }: DropdownMenuRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const contentColor = destructive ? colors.error : selected ? colors.primary : colors.onSurface
+  const iconColor = destructive ? colors.error : selected ? colors.primary : colors.onSurfaceVariant
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
+    enabled: !disabled,
     onPress,
     pressedScale: 0.985,
   })
@@ -359,7 +354,7 @@ function DropdownMenuRow({
     rowRef,
     `${accessibilityLabel}${selected ? ', seleccionado' : ''}`,
     'button',
-    true,
+    !disabled,
     selected,
     onPress,
   )
@@ -368,7 +363,7 @@ function DropdownMenuRow({
     <View
       ref={rowRef}
       gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
+      isUserInteractionEnabled={!disabled}
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -381,6 +376,7 @@ function DropdownMenuRow({
       style={{
         background: selected ? colors.surfaceContainerLow : undefined,
         cornerRadius: radii.md,
+        opacity: disabled ? 0.45 : 1,
       }}
     >
       <View
@@ -397,11 +393,11 @@ function DropdownMenuRow({
             filled={selected}
             resizeMode="contain"
             layout={{ width: 16, height: 16 }}
-            style={{ tintColor: selected ? colors.primary : colors.onSurfaceVariant }}
+            style={{ tintColor: iconColor }}
           />
         ) : null}
         <Text
-          color={selected ? colors.primary : colors.onSurface}
+          color={contentColor}
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
           fontWeight={selected ? 'semibold' : 'medium'}
@@ -423,96 +419,15 @@ function DropdownMenuRow({
   )
 }
 
-// Reads themeMode inside the (only while-open) avatar menu subtree, so
-// preference changes no longer re-render every mounted FloatingHeader.
-function AvatarThemeModeRows({ onSelectTheme }: { onSelectTheme: (mode: ThemeMode) => void }) {
-  const themeMode = useFinancialPreferences().themeMode
-  return (
-    <>
-      {THEME_MENU_OPTIONS.map((option, index) => (
-        <DropdownMenuRow
-          key={option.mode}
-          label={option.label}
-          icon={option.icon}
-          selected={themeMode === option.mode}
-          accessibilityLabel={`Modo ${option.label}`}
-          index={index + 1}
-          onPress={() => onSelectTheme(option.mode)}
-        />
-      ))}
-    </>
-  )
-}
-
-interface ProfileMenuHeaderRowProps {
-  profileName: string
-  index: number
-  onPress: () => void
-}
-
-function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeaderRowProps) {
-  const { colors, radii, spacing, typography } = useTheme()
-  const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
-    onPress,
-    pressedScale: 0.985,
-  })
-  useMenuRowEntrance(rowRef, index)
-  useAccessibility(rowRef, 'Ver perfil y configuración', 'button', true, false, onPress)
-
-  return (
-    <View
-      ref={rowRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: spacing.md,
-        paddingVertical: spacing.sm,
-        gap: spacing.sm,
-      }}
-      style={{ cornerRadius: radii.md }}
-    >
-      <AvatarBadge name={profileName} size={34} />
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
-          {profileName || 'Tu perfil'}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-        >
-          Ver perfil y configuración
-        </Text>
-      </View>
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.labelLg.fontSize}
-        lineHeight={typography.labelLg.lineHeight}
-        fontWeight={typography.labelLg.fontWeight}
-      >
-        ›
-      </Text>
-    </View>
-  )
-}
-
 export function useScrollingHeader() {
   const veil = useRef<ViewRef | null>(null)
+  const title = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
   const navigation = useNavigation()
   const tabBarScroll = useTabBarScrollReporter()
   useLayoutEffect(() => {
     if (veil.current) veil.current.opacity = opacity.current
+    if (title.current) title.current.opacity = 1 - opacity.current
   }, [])
   useEffect(() => {
     return navigation.addListener('focus', () => {
@@ -528,10 +443,11 @@ export function useScrollingHeader() {
       if (next === opacity.current) return
       opacity.current = next
       if (veil.current) veil.current.opacity = next
+      if (title.current) title.current.opacity = 1 - next
     },
     [navigation, tabBarScroll],
   )
-  return { veil, onScroll }
+  return { veil, title, onScroll }
 }
 
 interface FloatingHeaderFadeProps {
@@ -568,21 +484,31 @@ function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
   )
 }
 
-export interface FloatingHeaderMenuItem {
+export interface FloatingHeaderAction {
   id: string
   label: string
-  icon?: IconName
+  icon: IconName
+  /** Marks the action as active (primary tint on direct button, check in dropdown). */
   selected?: boolean
+  /** Paints the action in the error/destructive tone. */
+  destructive?: boolean
+  /** Optional accessible label; falls back to `label`. */
+  accessibilityLabel?: string
+  disabled?: boolean
+  onPress: () => void
 }
 
-/** Dropdown anchored to the centered title, e.g. the Línea temporal filter. */
-export interface FloatingHeaderTitleMenu {
-  /** Trigger label; the open state is appended. */
-  accessibilityLabel: string
-  /** Optional caption above the item list. */
-  sectionLabel?: string
-  items: readonly FloatingHeaderMenuItem[]
-  onSelect: (id: string) => void
+/** Elevated view actions anchored at the top-right (1 = direct button, 2+ = ⋮ dropdown). */
+export interface FloatingHeaderActions {
+  items: readonly FloatingHeaderAction[]
+  /** Trigger label for the ⋮ button when `items.length > 1`; the open state is appended. */
+  menuAccessibilityLabel?: string
+  /** Optional caption above the dropdown list when `items.length > 1`. */
+  menuSectionLabel?: string
+  /** Shows an indicator dot on the ⋮ button (e.g. a non-default filter is active). */
+  menuActive?: boolean
+  /** Value that pulses the active indicator dot when changed while visible. */
+  menuActiveKey?: unknown
 }
 
 const UNSEEN_DOT_SIZE = 8
@@ -594,7 +520,7 @@ const UNSEEN_DOT_EXIT_MARGIN_MS = 30
 
 interface AnimatedUnseenDotProps {
   visible: boolean
-  pulseValue: number
+  pulseValue: unknown
 }
 
 /**
@@ -773,11 +699,10 @@ export interface FloatingHeaderProps {
   leftContent?: ReactNode
   rightContent?: ReactNode
   secondaryRow?: ReactNode
-  showAvatarMenu?: boolean
   /** Shows the sidebar button at the top-left. Defaults to true. */
   showSidebarButton?: boolean
-  /** Turns the centered title into a dropdown trigger. */
-  titleMenu?: FloatingHeaderTitleMenu
+  /** Elevated view actions shown on the top-right (1 = direct button, 2+ = ⋮ dropdown). */
+  actions?: FloatingHeaderActions
   /** Adds a header magnifier that overlays a search field on the header row. */
   search?: FloatingHeaderSearch
   /** Content view behind the header; Android samples it for the buttons' live blur. */
@@ -790,15 +715,12 @@ export function FloatingHeader({
   leftContent,
   rightContent,
   secondaryRow,
-  showAvatarMenu = true,
   showSidebarButton = true,
-  titleMenu,
+  actions,
   search,
   blurSourceRef,
 }: FloatingHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
-  const profileName = useProfileName()
-  const { setThemeMode } = useFinancialActions()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const sidebar = useAppSidebar()
   const unseenCount = useInboxOptional()?.unseenCount ?? 0
@@ -821,21 +743,21 @@ export function FloatingHeader({
     FLOATING_HEADER_BAR_HEIGHT +
     (hasSecondary ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0)
 
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [titleMenuOpen, setTitleMenuOpen] = useState(false)
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
   const backdropTokenRef = useRef(0)
-  const pendingThemeRef = useRef<ThemeMode | null>(null)
-  const titleMenuChevronRef = useRef<ViewRef | null>(null)
   const searchInputRef = useRef<TextInputRef | null>(null)
   const hasSearch = search !== undefined
-  useDisclosureChevron(titleMenuChevronRef, titleMenuOpen)
+  const actionItems = actions?.items ?? []
+  const { mode: actionsMode, slots: actionSlots } = resolveFloatingHeaderActionsMode(
+    actionItems.length,
+  )
+  const directAction = actionsMode === 'direct' ? actionItems[0] : undefined
 
   const dismissMenus = useCallback(() => {
     searchInputRef.current?.blur()
-    setMenuOpen(false)
-    setTitleMenuOpen(false)
+    setActionsMenuOpen(false)
     setSearchOpen(false)
   }, [])
 
@@ -845,10 +767,9 @@ export function FloatingHeader({
     setSearchOpen(false)
   }, [])
 
-  const openHeaderMenu = useCallback((kind: 'profile' | 'title' | 'search') => {
+  const openHeaderMenu = useCallback((kind: 'actions' | 'search') => {
     const show = () => {
-      if (kind === 'profile') setMenuOpen(true)
-      else if (kind === 'title') setTitleMenuOpen(true)
+      if (kind === 'actions') setActionsMenuOpen(true)
       else setSearchOpen(true)
     }
     if (Platform.OS !== 'android' || isLiquidGlassSupported) {
@@ -916,6 +837,13 @@ export function FloatingHeader({
     if (!hasSearch && searchOpen) dismissMenus()
   }, [hasSearch, searchOpen, dismissMenus])
 
+  useEffect(() => {
+    if (actionsMode !== 'menu' && actionsMenuOpen) {
+      backdropTokenRef.current++
+      setActionsMenuOpen(false)
+    }
+  }, [actionsMode, actionsMenuOpen])
+
   // With the search field open over the header, Android Back closes it before leaving.
   useLayoutEffect(() => {
     if (!hasSearch || !searchOpen) return
@@ -923,57 +851,18 @@ export function FloatingHeader({
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
   }, [closeSearch, hasSearch, navigation, searchOpen])
 
-  const handleOpenProfile = () => {
-    backdropTokenRef.current++
-    setMenuOpen(false)
-    navigation.navigate('PerfilConfig')
-  }
-
-  // A theme switch repaints every mounted screen. Waiting for the menu to close
-  // first keeps that repaint from swallowing the exit animation.
-  const handleSelectTheme = (mode: ThemeMode) => {
-    pendingThemeRef.current = mode
-    backdropTokenRef.current++
-    setMenuOpen(false)
-  }
-
-  const handleAvatarMenuClosed = () => {
-    const mode = pendingThemeRef.current
-    if (!mode) return
-    pendingThemeRef.current = null
-    setThemeMode(mode)
-  }
-
-  const handleToggleAvatarMenu = () => {
-    setTitleMenuOpen(false)
+  const handleToggleActionsMenu = () => {
     if (searchOpen) closeSearch()
-    const mode = pendingThemeRef.current
-    if (!menuOpen && mode) {
-      pendingThemeRef.current = null
-      setThemeMode(mode)
-    }
-    if (menuOpen) {
+    if (actionsMenuOpen) {
       backdropTokenRef.current++
-      setMenuOpen(false)
+      setActionsMenuOpen(false)
       return
     }
-    openHeaderMenu('profile')
-  }
-
-  const handleToggleTitleMenu = () => {
-    setMenuOpen(false)
-    if (searchOpen) closeSearch()
-    if (titleMenuOpen) {
-      backdropTokenRef.current++
-      setTitleMenuOpen(false)
-      return
-    }
-    openHeaderMenu('title')
+    openHeaderMenu('actions')
   }
 
   const handleToggleSearch = () => {
-    setMenuOpen(false)
-    setTitleMenuOpen(false)
+    setActionsMenuOpen(false)
     if (searchOpen) {
       closeSearch()
       return
@@ -981,9 +870,11 @@ export function FloatingHeader({
     openHeaderMenu('search')
   }
 
-  const handleSelectTitleMenuItem = (id: string) => {
-    setTitleMenuOpen(false)
-    titleMenu?.onSelect(id)
+  const handleSelectAction = (action: FloatingHeaderAction) => {
+    if (action.disabled) return
+    backdropTokenRef.current++
+    setActionsMenuOpen(false)
+    action.onPress()
   }
 
   const unseenMessageLabel =
@@ -993,20 +884,17 @@ export function FloatingHeader({
   const sidebarButtonLabel =
     unseenCount > 0 ? `Abrir menú de páginas. ${unseenMessageLabel}` : 'Abrir menú de páginas'
 
-  const titleMenuLabel = titleMenu
-    ? `${titleMenu.accessibilityLabel}, ${titleMenuOpen ? 'menú abierto' : 'menú cerrado'}`
-    : undefined
+  const actionsMenuLabel = `${actions?.menuAccessibilityLabel ?? 'Más opciones'}, ${actionsMenuOpen ? 'menú abierto' : 'menú cerrado'}`
 
   const searchActive = (search?.value.trim() ?? '') !== ''
   const searchTriggerLabel = `${search?.accessibilityLabel ?? 'Buscar'}, búsqueda ${searchOpen ? 'abierta' : 'cerrada'}${searchActive ? ', filtro activo' : ''}`
-  const hasRightActions = Boolean(rightContent) || hasSearch || showAvatarMenu
+  const hasRightActions = Boolean(rightContent) || hasSearch || actionSlots > 0
 
   // The title has no surface of its own and stays centered on the screen:
   // both sides reserve the larger action cluster's inset, so adding a button
   // to either side never shifts it (see floatingHeaderLayout).
   const leftActions = (hasSidebarButton ? 1 : 0) + countFloatingHeaderActions(leftContent)
-  const rightActions =
-    (showAvatarMenu ? 1 : 0) + (hasSearch ? 1 : 0) + countFloatingHeaderActions(rightContent)
+  const rightActions = actionSlots + (hasSearch ? 1 : 0) + countFloatingHeaderActions(rightContent)
   const { sideInset, leftInset, rightInset } = getFloatingHeaderTitleInsets({
     leftActions,
     rightActions,
@@ -1062,74 +950,33 @@ export function FloatingHeader({
           </View>
         ) : null}
 
-        {/* Centered title with no surface, optionally a dropdown trigger.
-          The pill stretches to the full title container and the inner row
-          grows with flex: 1 (no percent widths, which do not resolve along
-          this chain) so the text truncates against the real available width
-          between the side insets instead of a measured-content width. */}
+        {/* Centered title with no surface; fades out continuously on scroll. */}
         {!searchOpen ? (
           <View
+            ref={scroll?.title}
+            isUserInteractionEnabled={false}
             layout={{
               position: 'absolute',
               top: topY,
               left: contentInsets.left + (adaptive ? leftInset : sideInset),
               right: contentInsets.right + (adaptive ? rightInset : sideInset),
               height: FLOATING_HEADER_BAR_HEIGHT,
-              justifyContent: 'center',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: adaptive ? 'flex-start' : 'center',
+              paddingHorizontal: adaptive ? 0 : spacing.md,
             }}
           >
-            <FloatingPill
-              onPress={titleMenu ? handleToggleTitleMenu : undefined}
-              accessibilityLabel={titleMenuLabel}
-              surface={false}
-              layout={{ alignSelf: 'stretch' }}
+            <Text
+              color={colors.onSurface}
+              fontSize={typography.titleLg.fontSize}
+              lineHeight={typography.titleLg.lineHeight}
+              fontWeight={typography.titleLg.fontWeight}
+              numberOfLines={1}
+              layout={{ flexShrink: 1 }}
             >
-              <View
-                layout={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: adaptive ? 'flex-start' : 'center',
-                  paddingHorizontal: adaptive ? 0 : spacing.md,
-                  gap: spacing.sm,
-                }}
-              >
-                {/* Optical centering: the row centers text + chevron as a group, but
-                the thin, muted chevron carries almost no visual weight, so the
-                text reads shifted left of screen center. This invisible spacer
-                mirrors the chevron (width + the row's gap on both sides), which
-                shifts the group right until the text itself sits on center. */}
-                {titleMenu && !adaptive ? (
-                  <View
-                    isUserInteractionEnabled={false}
-                    layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                  />
-                ) : null}
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleLg.fontSize}
-                  lineHeight={typography.titleLg.lineHeight}
-                  fontWeight={typography.titleLg.fontWeight}
-                  numberOfLines={1}
-                  layout={{ flexShrink: 1 }}
-                >
-                  {title}
-                </Text>
-                {titleMenu ? (
-                  <View
-                    ref={titleMenuChevronRef}
-                    layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                  >
-                    <Icon
-                      name="arrow"
-                      resizeMode="contain"
-                      layout={{ width: TITLE_MENU_ICON_SIZE, height: TITLE_MENU_ICON_SIZE }}
-                      style={{ tintColor: colors.onSurfaceVariant }}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            </FloatingPill>
+              {title}
+            </Text>
           </View>
         ) : null}
 
@@ -1154,18 +1001,50 @@ export function FloatingHeader({
                 onPress={handleToggleSearch}
               />
             ) : null}
-            {showAvatarMenu ? (
-              <FloatingPill
-                onPress={handleToggleAvatarMenu}
-                accessibilityLabel="Menú de perfil y modos de color"
-                layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
+            {directAction ? (
+              <FloatingIconButton
+                icon={directAction.icon}
+                tintColor={
+                  directAction.destructive
+                    ? colors.error
+                    : directAction.selected
+                      ? colors.primary
+                      : colors.onSurface
+                }
+                accessibilityLabel={directAction.accessibilityLabel ?? directAction.label}
+                disabled={directAction.disabled}
+                onPress={directAction.onPress}
+              />
+            ) : null}
+            {actionsMode === 'menu' ? (
+              <View
+                layout={{
+                  position: 'relative',
+                  width: FLOATING_HEADER_BAR_HEIGHT,
+                  height: FLOATING_HEADER_BAR_HEIGHT,
+                }}
               >
-                <AvatarBadge
-                  name={profileName}
-                  size={FLOATING_HEADER_BAR_HEIGHT}
-                  background="none"
+                <View
+                  isUserInteractionEnabled={false}
+                  layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+                >
+                  <GlassBackdrop
+                    cornerRadius={radii.full}
+                    blurSourceRef={blurSourceRef}
+                    borderColor={colors.outlineVariant}
+                  />
+                </View>
+                <FloatingIconButton
+                  icon="moreVertical"
+                  surface={false}
+                  accessibilityLabel={actionsMenuLabel}
+                  onPress={handleToggleActionsMenu}
                 />
-              </FloatingPill>
+                <AnimatedUnseenDot
+                  visible={Boolean(actions?.menuActive)}
+                  pulseValue={actions?.menuActiveKey ?? actions?.menuActive}
+                />
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -1185,56 +1064,7 @@ export function FloatingHeader({
         ) : null}
       </View>
       {/* Shared scrim: dismisses whichever dropdown is open */}
-      <PopupScrim active={menuOpen || titleMenuOpen || searchOpen} onDismiss={dismissMenus} />
-
-      {/* Title dropdown (e.g. timeline filter) */}
-      {titleMenu ? (
-        <PopupMenu
-          open={titleMenuOpen}
-          origin="top-left"
-          translateZ={12}
-          layout={{
-            position: 'absolute',
-            top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            left: contentInsets.left + (adaptive ? spacing.pageMargin : sideInset),
-            width: menuWidth,
-          }}
-        >
-          <MenuSurface
-            layout={{}}
-            cornerRadius={radii.lg}
-            snapshotBackdrop={backdropImage}
-            contentLayout={{ padding: spacing.xs, gap: spacing.xs }}
-          >
-            <HeaderMenuContent maxHeight={menuHeight}>
-              {titleMenu.sectionLabel ? (
-                <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    {titleMenu.sectionLabel}
-                  </Text>
-                </View>
-              ) : null}
-
-              {titleMenu.items.map((item, index) => (
-                <DropdownMenuRow
-                  key={item.id}
-                  label={item.label}
-                  icon={item.icon}
-                  selected={item.selected}
-                  accessibilityLabel={item.label}
-                  index={index}
-                  onPress={() => handleSelectTitleMenuItem(item.id)}
-                />
-              ))}
-            </HeaderMenuContent>
-          </MenuSurface>
-        </PopupMenu>
-      ) : null}
+      <PopupScrim active={actionsMenuOpen || searchOpen} onDismiss={dismissMenus} />
 
       {/* Search field overlays the header row, like the FAB menu over its trigger */}
       {search ? (
@@ -1263,13 +1093,12 @@ export function FloatingHeader({
         </PopupMenu>
       ) : null}
 
-      {/* Avatar dropdown menu overlay */}
-      {showAvatarMenu ? (
+      {/* Actions dropdown menu overlay */}
+      {actionsMode === 'menu' ? (
         <PopupMenu
-          open={menuOpen}
+          open={actionsMenuOpen}
           origin="top-right"
           translateZ={12}
-          onClosed={handleAvatarMenuClosed}
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
@@ -1284,29 +1113,32 @@ export function FloatingHeader({
             contentLayout={{ padding: spacing.xs, gap: spacing.xs }}
           >
             <HeaderMenuContent maxHeight={menuHeight}>
-              <ProfileMenuHeaderRow
-                profileName={profileName}
-                index={0}
-                onPress={handleOpenProfile}
-              />
+              {actions?.menuSectionLabel ? (
+                <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                  >
+                    {actions.menuSectionLabel}
+                  </Text>
+                </View>
+              ) : null}
 
-              <View
-                layout={{ height: 1, marginHorizontal: spacing.sm }}
-                style={{ background: colors.outlineVariant }}
-              />
-
-              <View layout={{ paddingHorizontal: spacing.md, paddingTop: spacing.xs }}>
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
-                >
-                  Modo de color
-                </Text>
-              </View>
-
-              <AvatarThemeModeRows onSelectTheme={handleSelectTheme} />
+              {actionItems.map((item, index) => (
+                <DropdownMenuRow
+                  key={item.id}
+                  label={item.label}
+                  icon={item.icon}
+                  selected={item.selected}
+                  destructive={item.destructive}
+                  disabled={item.disabled}
+                  accessibilityLabel={item.accessibilityLabel ?? item.label}
+                  index={index}
+                  onPress={() => handleSelectAction(item)}
+                />
+              ))}
             </HeaderMenuContent>
           </MenuSurface>
         </PopupMenu>

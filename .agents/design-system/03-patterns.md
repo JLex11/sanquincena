@@ -105,7 +105,7 @@ return (
 - `MainTabBar` monta `QuickAddFab docked` en el centro. Hoy y Plan quedan a la izquierda, Plata y Asistente a la derecha. Las pantallas usan el offset inferior común.
 - El título queda centrado en pantalla: ambos lados reservan el inset del cluster más grande (`getFloatingHeaderTitleInsets`, `src/components/ui/floatingHeaderLayout.ts`); agregar un botón a un lado nunca desplaza el título.
 - El botón del sidebar es circular y transparente al inicio; al desplazar, su fondo de cristal/blur (`GlassBackdrop`) aparece gradualmente junto al velo de la cabecera. Sin señal de scroll permanece transparente.
-- El resto de botones del `FloatingHeader` (avatar en cristal, lupa, acciones y `FloatingBackButton` de detalle) muestran siempre el mismo material de cristal/blur. El título sigue sin superficie. Cada pantalla pasa `blurSourceRef` a un `View` que envuelva solo su contenido scrollable (o `contentRef` de `AdaptiveScrollColumns`), nunca un árbol que contenga el header.
+- El resto de botones del `FloatingHeader` (lupa, acciones elevadas y `FloatingBackButton` de detalle) muestran siempre el mismo material de cristal/blur. El título sigue sin superficie, no es interactivo y se desvanece continuamente (`opacity: 1 → 0`) al desplazar usando `useScrollingHeader`. El perfil vive solo en el sidebar. Las acciones propias de cada vista se pasan por `actions` (`FloatingHeaderActions`): `0` = vacío, `1` = botón directo a la derecha, `>1` = botón `⋮` (`moreVertical`; `ellipsis` rotado 90° en iOS) que despliega un `PopupMenu` anclado en `top-right`, con `AnimatedUnseenDot` cuando `menuActive` está activo. Cada pantalla pasa `blurSourceRef` a un `View` que envuelva solo su contenido scrollable (o `contentRef` de `AdaptiveScrollColumns`), nunca un árbol que contenga el header.
 
 ## 3. Pantallas de detalle
 
@@ -121,7 +121,7 @@ return (
 
 | Dialecto | Forma | Cuándo toca según el código |
 | --- | --- | --- |
-| Flotante centrada sin superficie | `FloatingHeader` con título `FloatingPill surface={false}`; botones laterales con `GlassBackdrop` (cristal/blur), inset simétrico, velo superior sobre el scroll y `blurSourceRef` del contenido | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto y Asistente) |
+| Flotante centrada sin superficie | `FloatingHeader` con título no interactivo que se oculta al hacer scroll; botones laterales con `GlassBackdrop` (cristal/blur), inset simétrico, velo superior sobre el scroll, acciones `0 / 1 / ⋮` a la derecha y `blurSourceRef` del contenido | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto y Asistente) |
 | Detalle | `FloatingHeader` con `FloatingBackButton` de regreso | Movimiento, regla, deuda y prestaciones |
 | Comprobantes | Título, regreso y buscador en la lista. Cierre sobre la foto en la revisión. | Comprobantes, escaneo y revisión |
 

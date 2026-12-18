@@ -748,27 +748,13 @@ function MovimientosYBolsillosScreenContent({
                     pocketNameFor={pocketNameFor}
                   />
                 ) : null}
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
-                    Ingresos y gastos
-                  </Text>
-                  {state.rules.length > 0 ? (
-                    <Button
-                      title="Programar"
-                      variant="ghost"
-                      accessibilityLabel="Programar gasto o ingreso"
-                      layout={{ paddingHorizontal: 0, gap: spacing.xs }}
-                      leftIcon={
-                        <Icon
-                          name="plus"
-                          layout={{ width: 16, height: 16 }}
-                          style={{ tintColor: colors.primary }}
-                        />
-                      }
-                      onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
-                    />
-                  ) : null}
-                </View>
+                <Text
+                  {...typography.headlineMd}
+                  color={colors.onSurface}
+                  layout={{ paddingVertical: spacing.xs }}
+                >
+                  Ingresos y gastos
+                </Text>
                 {showFilters ? (
                   <SegmentedControl<RuleFilter>
                     options={FILTER_OPTIONS}
@@ -944,7 +930,25 @@ function MovimientosYBolsillosScreenContent({
         />
       </View>
 
-      <FloatingHeader title="Plata" scroll={header} blurSourceRef={contentRef} />
+      <FloatingHeader
+        title="Plata"
+        scroll={header}
+        blurSourceRef={contentRef}
+        actions={
+          state.rules.length > 0
+            ? {
+                items: [
+                  {
+                    id: 'programar',
+                    label: 'Programar gasto o ingreso',
+                    icon: 'plus',
+                    onPress: () => rootNavigation.navigate('MovimientoFormSheet', {}),
+                  },
+                ],
+              }
+            : undefined
+        }
+      />
     </View>
   )
 }

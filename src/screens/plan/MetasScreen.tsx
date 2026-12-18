@@ -241,25 +241,13 @@ export function MetasScreen() {
         second={
           empty ? null : (
             <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
+              <Text
+                layout={{ paddingVertical: spacing.xs }}
+                {...typography.titleLg}
+                color={colors.onSurface}
               >
-                <Text {...typography.titleLg} color={colors.onSurface}>
-                  {choosing ? 'Elige una meta' : 'Tus metas'}
-                </Text>
-                {!choosing && goals.length ? (
-                  <Button
-                    title="+ Nueva"
-                    variant="ghost"
-                    accessibilityLabel="Nueva meta"
-                    onPress={create}
-                  />
-                ) : null}
-              </View>
+                {choosing ? 'Elige una meta' : 'Tus metas'}
+              </Text>
               <EnteringView key={choosing ? 'choosing' : 'goals'}>
                 {(choosing
                   ? choices
@@ -304,6 +292,20 @@ export function MetasScreen() {
         blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
+        actions={
+          !empty
+            ? {
+                items: [
+                  {
+                    id: 'create',
+                    label: 'Nueva meta',
+                    icon: 'plus',
+                    onPress: create,
+                  },
+                ],
+              }
+            : undefined
+        }
       />
     </View>
   )

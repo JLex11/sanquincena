@@ -328,15 +328,7 @@ function ForecastDetail({
   )
 }
 
-function ProjectionHeader({
-  onOpenScenarios,
-  advanced,
-  hasCashFlow,
-}: {
-  onOpenScenarios: () => void
-  advanced: boolean
-  hasCashFlow: boolean
-}) {
+function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
   const projection = useProjection()
   const simulated = useSimulatedProjection()
   const simulation = useFinancialSimulation()
@@ -447,7 +439,8 @@ function ProjectionHeader({
             flexDirection: 'row',
             alignItems: 'center',
             gap: spacing.sm,
-            paddingVertical: spacing.lg,
+            paddingTop: spacing.lg,
+            paddingBottom: spacing.xs,
           }}
         >
           <Icon
@@ -468,21 +461,6 @@ function ProjectionHeader({
             {formatCOP(minimum.total)}
           </Text>
         </View>
-      ) : null}
-      {advanced || simulation.enabled ? (
-        <Button
-          title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
-          fullWidth
-          layout={{ minHeight: 50, marginTop: spacing.sm }}
-          leftIcon={
-            <Icon
-              name="sliders"
-              layout={{ width: 20, height: 20 }}
-              style={{ tintColor: colors.onPrimary }}
-            />
-          }
-          onPress={onOpenScenarios}
-        />
       ) : null}
     </View>
   )
@@ -614,6 +592,7 @@ function PlanScreenContent() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
+  const simulation = useFinancialSimulation()
   const [moreTools, setMoreTools] = useState(false)
   const projection = useProjection()
   const todayISO = useTodayISO()
@@ -719,11 +698,7 @@ function PlanScreenContent() {
             }}
             style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
           >
-            <ProjectionHeader
-              hasCashFlow={hasCashFlow}
-              advanced={advanced}
-              onOpenScenarios={() => navigation.navigate('WhatIfSheet')}
-            />
+            <ProjectionHeader hasCashFlow={hasCashFlow} />
           </View>
         }
         second={
@@ -807,7 +782,26 @@ function PlanScreenContent() {
           </ConnectedSurface>
         }
       />
-      <FloatingHeader title="Plan" scroll={header} blurSourceRef={contentRef} />
+      <FloatingHeader
+        title="Plan"
+        scroll={header}
+        blurSourceRef={contentRef}
+        actions={
+          advanced || simulation.enabled
+            ? {
+                items: [
+                  {
+                    id: 'simulate',
+                    label: simulation.enabled ? 'Editar escenario' : 'Simular un cambio',
+                    icon: 'sliders',
+                    selected: simulation.enabled,
+                    onPress: () => navigation.navigate('WhatIfSheet'),
+                  },
+                ],
+              }
+            : undefined
+        }
+      />
     </View>
   )
 }

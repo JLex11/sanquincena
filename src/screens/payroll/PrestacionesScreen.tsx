@@ -76,25 +76,32 @@ function PayrollRow({
   amount?: number
   warning?: boolean
   highlight?: boolean
-  onPress: () => void
+  onPress?: () => void
 }) {
   const { colors, spacing, typography, fonts } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  const interactive = Boolean(onPress)
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: interactive,
+    onPress: () => onPress?.(),
+    pressedScale: 0.985,
+  })
   useAccessibility(
     viewRef,
-    [title, detail, amount !== undefined ? formatCOP(amount) : undefined]
-      .filter(Boolean)
-      .join('. '),
+    interactive
+      ? [title, detail, amount !== undefined ? formatCOP(amount) : undefined]
+          .filter(Boolean)
+          .join('. ')
+      : undefined,
     'button',
-    true,
+    interactive,
     false,
-    onPress,
+    () => onPress?.(),
   )
   return (
     <View
       ref={viewRef}
       gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
+      isUserInteractionEnabled={interactive}
       layout={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -127,11 +134,13 @@ function PayrollRow({
           {formatCOP(amount)}
         </Text>
       ) : null}
-      <Icon
-        name="arrow"
-        layout={{ width: 16, height: 16 }}
-        style={{ tintColor: colors.onSurfaceVariant }}
-      />
+      {interactive ? (
+        <Icon
+          name="arrow"
+          layout={{ width: 16, height: 16 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+      ) : null}
     </View>
   )
 }
@@ -157,7 +166,6 @@ export function PrestacionesScreen() {
       scroll={header}
       blurSourceRef={contentRef}
       showSidebarButton={false}
-      showAvatarMenu={false}
       leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
     />
   )
@@ -271,6 +279,33 @@ export function PrestacionesScreen() {
           : `${result.created} pagos creados y ${result.updated} actualizados.`,
     })
   }
+
+  const configuredTopBar = (
+    <FloatingHeader
+      title="Prestaciones"
+      scroll={header}
+      blurSourceRef={contentRef}
+      showSidebarButton={false}
+      leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
+      actions={{
+        menuAccessibilityLabel: 'Opciones de prestaciones',
+        items: [
+          {
+            id: 'edit-salary',
+            label: 'Editar salario',
+            icon: 'edit',
+            onPress: () => navigation.navigate('PrestacionesConfigSheet', { firstRun: false }),
+          },
+          {
+            id: 'history',
+            label: 'Historial de salario',
+            icon: 'clock',
+            onPress: () => navigation.navigate('HistorialSalarialSheet'),
+          },
+        ],
+      }}
+    />
+  )
 
   return (
     <View layout={frame} style={{ background: colors.canvas }}>
@@ -499,26 +534,18 @@ export function PrestacionesScreen() {
                   <Text {...typography.headlineMd} color={colors.onSurface}>
                     Tu trabajo
                   </Text>
-                  <View>
+                  <View layout={{ gap: spacing.xs }}>
                     <PayrollRow
                       icon="briefcase"
                       title="Salario mensual bruto"
                       detail={
                         currentChange
-                          ? 'Editar · Desde ' +
-                            formatSpanishDate(currentChange.effectiveFromISO, 'short')
-                          : 'Editar configuración'
+                          ? `Desde ${formatSpanishDate(currentChange.effectiveFromISO, 'short')}`
+                          : historyEntries.length > 0
+                            ? historySubtitle
+                            : undefined
                       }
                       amount={calculation.base.monthlySalary}
-                      onPress={() =>
-                        navigation.navigate('PrestacionesConfigSheet', { firstRun: false })
-                      }
-                    />
-                    <PayrollRow
-                      icon="clock"
-                      title="Historial de salario"
-                      detail={historySubtitle}
-                      onPress={() => navigation.navigate('HistorialSalarialSheet')}
                     />
                     <Text
                       {...typography.bodySm}
@@ -579,7 +606,7 @@ export function PrestacionesScreen() {
           </ScrollViewContent>
         </ScrollView>
       </View>
-      {topBar}
+      {configuredTopBar}
     </View>
   )
 }

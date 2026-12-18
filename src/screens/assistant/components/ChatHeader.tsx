@@ -2,6 +2,7 @@ import type { ViewRef } from 'nitro-ui-renderer'
 import type { RefObject } from 'react'
 import {
   FloatingHeader,
+  type FloatingHeaderAction,
   type FloatingHeaderProps,
   FloatingIconButton,
 } from '../../../components/ui'
@@ -27,10 +28,15 @@ export function ChatHeader({
   historyVisible,
   onToggleHistory,
 }: ChatHeaderProps) {
-  const items = []
-  if (canReset) items.push({ id: 'new', label: 'Nueva conversación', icon: 'plus' as const })
+  const items: FloatingHeaderAction[] = []
+  if (canReset) items.push({ id: 'new', label: 'Nueva conversación', icon: 'plus', onPress: onNew })
   if (archivedCount)
-    items.push({ id: 'history', label: `Historial (${archivedCount})`, icon: 'clock' as const })
+    items.push({
+      id: 'history',
+      label: `Historial (${archivedCount})`,
+      icon: 'clock',
+      onPress: onOpenHistory,
+    })
   return (
     <FloatingHeader
       title="Asistente"
@@ -45,15 +51,11 @@ export function ChatHeader({
           />
         ) : undefined
       }
-      titleMenu={
+      actions={
         items.length
           ? {
-              accessibilityLabel: 'Asistente, opciones de conversación',
               items,
-              onSelect: (id) => {
-                if (id === 'new') onNew()
-                else if (id === 'history') onOpenHistory()
-              },
+              menuAccessibilityLabel: 'Asistente, opciones de conversación',
             }
           : undefined
       }

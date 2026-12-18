@@ -129,6 +129,7 @@ export const iconCatalog = {
     weight: 'regular',
   },
   menu: { sfSymbol: 'line.3.horizontal', phosphor: 'list', weight: 'regular' },
+  moreVertical: { sfSymbol: 'ellipsis', phosphor: 'dots-three-vertical', weight: 'regular' },
   moon: {
     sfSymbol: 'moon',
     filledSfSymbol: 'moon.fill',

@@ -46,6 +46,26 @@ export function getFloatingHeaderTitleInsets({
   return { leftInset, rightInset, sideInset: Math.max(leftInset, rightInset) }
 }
 
+export type FloatingHeaderActionsMode = 'none' | 'direct' | 'menu'
+
+export interface FloatingHeaderActionsLayout {
+  mode: FloatingHeaderActionsMode
+  /** Right-side header slots reserved for the elevated view actions. */
+  slots: 0 | 1
+}
+
+/**
+ * Resolves how elevated view actions render on the right of `FloatingHeader`:
+ * 0 items renders nothing, 1 renders its direct icon button, and 2+ collapses
+ * behind the vertical overflow button (⋮).
+ */
+export function resolveFloatingHeaderActionsMode(count: number): FloatingHeaderActionsLayout {
+  const normalized = Math.max(0, Math.trunc(count) || 0)
+  if (normalized === 0) return { mode: 'none', slots: 0 }
+  if (normalized === 1) return { mode: 'direct', slots: 1 }
+  return { mode: 'menu', slots: 1 }
+}
+
 /**
  * Counts direct header actions in a React tree so the title reservation grows
  * automatically when a button is added. Fragments and arrays are flattened;

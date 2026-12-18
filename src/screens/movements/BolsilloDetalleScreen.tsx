@@ -180,6 +180,23 @@ export function BolsilloDetalleScreen({
     <MovementPage
       title="Bolsillo"
       onBack={onBack}
+      headerActions={{
+        menuAccessibilityLabel: 'Opciones del bolsillo',
+        items: [
+          {
+            id: 'adjust',
+            label: 'Ajustar saldo',
+            icon: 'sliders',
+            onPress: () => navigation.navigate('AjustarSaldoSheet', { pocketId: pocket.id }),
+          },
+          {
+            id: 'edit',
+            label: 'Editar bolsillo',
+            icon: 'edit',
+            onPress: () => navigation.navigate('ConfigurarBolsilloSheet', { pocketId: pocket.id }),
+          },
+        ],
+      }}
       hero={
         <>
           <MovementAmount
@@ -189,41 +206,23 @@ export function BolsilloDetalleScreen({
             color={negative ? colors.error : colors.onSurface}
             description={description}
           />
-          <View layout={{ gap: spacing.sm }}>
-            <Button
-              title="Transferir"
-              fullWidth
-              leftIcon={
-                <Icon
-                  name="transfer"
-                  layout={{ width: 18, height: 18 }}
-                  resizeMode="contain"
-                  style={{ tintColor: colors.onPrimary }}
-                />
-              }
-              onPress={() =>
-                navigation.navigate('TransferirBolsillosSheet', {
-                  prefill: { from: pocket.id },
-                })
-              }
-            />
-            <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
-              <Button
-                title="Ajustar saldo"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={() => navigation.navigate('AjustarSaldoSheet', { pocketId: pocket.id })}
+          <Button
+            title="Transferir"
+            fullWidth
+            leftIcon={
+              <Icon
+                name="transfer"
+                layout={{ width: 18, height: 18 }}
+                resizeMode="contain"
+                style={{ tintColor: colors.onPrimary }}
               />
-              <Button
-                title="Editar"
-                variant="secondary"
-                layout={{ flex: 1 }}
-                onPress={() =>
-                  navigation.navigate('ConfigurarBolsilloSheet', { pocketId: pocket.id })
-                }
-              />
-            </View>
-          </View>
+            }
+            onPress={() =>
+              navigation.navigate('TransferirBolsillosSheet', {
+                prefill: { from: pocket.id },
+              })
+            }
+          />
         </>
       }
     >

@@ -21,7 +21,7 @@ import {
   EnteringView,
   FloatingBackButton,
   FloatingHeader,
-  type FloatingHeaderMenuItem,
+  type FloatingHeaderAction,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
@@ -89,7 +89,7 @@ export interface LineaTemporalScreenProps {
 interface FilterOption {
   id: TimelineFilterValue
   label: string
-  icon: FloatingHeaderMenuItem['icon']
+  icon: FloatingHeaderAction['icon']
 }
 
 const FILTER_OPTIONS: readonly FilterOption[] = [
@@ -756,17 +756,6 @@ export function LineaTemporalScreen({
     [filter],
   )
 
-  const titleMenuItems = useMemo<FloatingHeaderMenuItem[]>(
-    () =>
-      FILTER_OPTIONS.map((opt) => ({
-        id: opt.id,
-        label: opt.label,
-        icon: opt.icon,
-        selected: filter === opt.id,
-      })),
-    [filter],
-  )
-
   const handleSelectFilterById = useCallback(
     (id: string) => {
       const next = FILTER_OPTIONS.find((opt) => opt.id === id)
@@ -776,6 +765,18 @@ export function LineaTemporalScreen({
       updateOrigin({ ...latestCriteriaRef.current, filter: next.id })
     },
     [updateOrigin],
+  )
+
+  const headerActions = useMemo<FloatingHeaderAction[]>(
+    () =>
+      FILTER_OPTIONS.map((opt) => ({
+        id: opt.id,
+        label: opt.label,
+        icon: opt.icon,
+        selected: filter === opt.id,
+        onPress: () => handleSelectFilterById(opt.id),
+      })),
+    [filter, handleSelectFilterById],
   )
 
   const handleOpenDetail = useCallback(
@@ -1212,18 +1213,18 @@ export function LineaTemporalScreen({
             title="Línea temporal"
             scroll={header}
             blurSourceRef={contentRef}
-            showAvatarMenu={false}
             showSidebarButton={false}
             leftContent={
               onSelectEvent ? undefined : (
                 <FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />
               )
             }
-            titleMenu={{
-              accessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
-              sectionLabel: 'Filtrar por',
-              items: titleMenuItems,
-              onSelect: handleSelectFilterById,
+            actions={{
+              items: headerActions,
+              menuAccessibilityLabel: `Filtro de la línea temporal: ${selectedFilterLabel}`,
+              menuSectionLabel: 'Filtrar por',
+              menuActive: filter !== 'all',
+              menuActiveKey: filter,
             }}
           />
           {paymentError ? (

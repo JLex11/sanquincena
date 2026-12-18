@@ -16,7 +16,6 @@ import {
   EmptyStateCard,
   FloatingBackButton,
   FloatingHeader,
-  FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
@@ -126,57 +125,45 @@ export function MiMotoScreen() {
               layout={{ paddingTop: split ? 0 : contentPadding.paddingTop, paddingHorizontal }}
               style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
             >
-              <FloatingPill
-                surface={false}
-                layout={{ height: 68 }}
-                accessibilityLabel={`Editar ficha de ${vehicle.alias}, ${caption}`}
-                onPress={() => planNavigation.navigate('MotoFormSheet')}
+              <View
+                layout={{
+                  height: 68,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: spacing.md,
+                }}
               >
-                <View
-                  layout={{
-                    flex: 1,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: spacing.md,
-                  }}
-                >
-                  {photoState.status === 'ready' ? (
-                    <View
-                      layout={{ width: 44, height: 44, overflow: 'hidden' }}
-                      style={{ cornerRadius: radii.full }}
-                    >
-                      <Image
-                        image={photoState.image}
-                        resizeMode="cover"
-                        layout={{ width: '100%', height: '100%' }}
-                      />
-                    </View>
-                  ) : (
-                    <Icon
-                      name="moto"
-                      resizeMode="contain"
-                      layout={{ width: 36, height: 36 }}
-                      style={{ tintColor: colors.primary }}
+                {photoState.status === 'ready' ? (
+                  <View
+                    layout={{ width: 44, height: 44, overflow: 'hidden' }}
+                    style={{ cornerRadius: radii.full }}
+                  >
+                    <Image
+                      image={photoState.image}
+                      resizeMode="cover"
+                      layout={{ width: '100%', height: '100%' }}
                     />
-                  )}
-                  <View layout={{ flex: 1, gap: spacing.xxs }}>
-                    <Text {...typography.headlineMd} numberOfLines={1} color={colors.onSurface}>
-                      {vehicle.alias}
-                    </Text>
-                    {caption ? (
-                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                        {caption}
-                      </Text>
-                    ) : null}
                   </View>
+                ) : (
                   <Icon
-                    name="edit"
+                    name="moto"
                     resizeMode="contain"
-                    layout={{ width: 20, height: 20 }}
-                    style={{ tintColor: colors.onSurfaceVariant }}
+                    layout={{ width: 36, height: 36 }}
+                    style={{ tintColor: colors.primary }}
                   />
+                )}
+                <View layout={{ flexShrink: 1, gap: spacing.xxs }}>
+                  <Text {...typography.headlineMd} numberOfLines={1} color={colors.onSurface}>
+                    {vehicle.alias}
+                  </Text>
+                  {caption ? (
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                      {caption}
+                    </Text>
+                  ) : null}
                 </View>
-              </FloatingPill>
+              </View>
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
               <MotoAporte
                 plan={plan}
@@ -250,16 +237,7 @@ export function MiMotoScreen() {
                         />
                       </View>
                     </View>
-                  ) : (
-                    <Button
-                      title="Archivar moto"
-                      variant="destructiveGhost"
-                      onPress={() => {
-                        hapticNotification('warning')
-                        setConfirmArchive(true)
-                      }}
-                    />
-                  )}
+                  ) : null}
                 </View>
               )}
             </View>
@@ -272,6 +250,28 @@ export function MiMotoScreen() {
         blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={backButton}
+        actions={{
+          menuAccessibilityLabel: 'Opciones de mi moto',
+          items: [
+            {
+              id: 'edit',
+              label: 'Editar moto',
+              icon: 'edit',
+              onPress: () => planNavigation.navigate('MotoFormSheet'),
+            },
+            {
+              id: 'archive',
+              label: 'Archivar moto',
+              icon: 'trash',
+              destructive: true,
+              onPress: () => {
+                hapticNotification('warning')
+                setSection('documentos')
+                setConfirmArchive(true)
+              },
+            },
+          ],
+        }}
       />
     </View>
   )

@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement, Fragment } from 'react'
-import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from '../floatingHeaderLayout'
+import {
+  countFloatingHeaderActions,
+  getFloatingHeaderTitleInsets,
+  resolveFloatingHeaderActionsMode,
+} from '../floatingHeaderLayout'
 
 // Mirror FloatingHeader's bar height and the theme's pageMargin/sm spacing.
 const OPTIONS = { pageMargin: 16, gap: 8, barHeight: 44 }
@@ -25,7 +29,7 @@ describe('getFloatingHeaderTitleInsets', () => {
   })
 
   test('applies the larger side to both ends so the title stays screen-centered', () => {
-    // Tab screens: sidebar left, avatar right.
+    // Tab screens: sidebar left, single action or overflow button right.
     expect(insets(1, 1).sideInset).toBe(68)
     // Assistant without history: new+close used to shift the title left.
     expect(insets(0, 2)).toEqual({ leftInset: 16, rightInset: 120, sideInset: 120 })
@@ -88,5 +92,26 @@ describe('countFloatingHeaderActions', () => {
   test('counts a wrapper element as one slot', () => {
     const wrapped = createElement('div', null, action(), action())
     expect(countFloatingHeaderActions(wrapped)).toBe(1)
+  })
+})
+
+describe('resolveFloatingHeaderActionsMode', () => {
+  test('renders nothing when there are no actions', () => {
+    expect(resolveFloatingHeaderActionsMode(0)).toEqual({ mode: 'none', slots: 0 })
+  })
+
+  test('renders a direct button for a single action', () => {
+    expect(resolveFloatingHeaderActionsMode(1)).toEqual({ mode: 'direct', slots: 1 })
+  })
+
+  test('collapses multiple actions into the vertical overflow menu', () => {
+    expect(resolveFloatingHeaderActionsMode(2)).toEqual({ mode: 'menu', slots: 1 })
+    expect(resolveFloatingHeaderActionsMode(5)).toEqual({ mode: 'menu', slots: 1 })
+  })
+
+  test('clamps negative and fractional counts', () => {
+    expect(resolveFloatingHeaderActionsMode(-3)).toEqual({ mode: 'none', slots: 0 })
+    expect(resolveFloatingHeaderActionsMode(1.9)).toEqual({ mode: 'direct', slots: 1 })
+    expect(resolveFloatingHeaderActionsMode(2.4)).toEqual({ mode: 'menu', slots: 1 })
   })
 })

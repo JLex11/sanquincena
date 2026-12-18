@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../../assets/icons'
 import {
   FloatingBackButton,
   FloatingHeader,
+  type FloatingHeaderActions,
   type FloatingHeaderSearch,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
@@ -20,6 +21,7 @@ export function MovementPage({
   onBack,
   standalone = false,
   hero,
+  headerActions,
   headerSearch,
   children,
 }: {
@@ -27,6 +29,7 @@ export function MovementPage({
   onBack: () => void
   standalone?: boolean
   hero?: ReactNode
+  headerActions?: FloatingHeaderActions
   headerSearch?: FloatingHeaderSearch
   children: ReactNode
 }) {
@@ -73,9 +76,9 @@ export function MovementPage({
         title={title}
         scroll={header}
         blurSourceRef={contentRef}
-        showAvatarMenu={false}
         showSidebarButton={false}
         leftContent={<FloatingBackButton label="Volver" onPress={onBack} />}
+        actions={headerActions}
         search={headerSearch}
       />
     </View>

@@ -2,7 +2,7 @@ import { SharedElement, useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { Button, EmptyStateCard, SelectField } from '../../components/ui'
+import { Button, EmptyStateCard, type FloatingHeaderAction, SelectField } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import {
@@ -612,11 +612,100 @@ function MovementDetail({
     if (hasIncompletePartials)
       explanation = 'Para editar u omitir este movimiento, deshaz primero los pagos parciales.'
   }
+  const headerActionItems: FloatingHeaderAction[] = []
+  if (recording && payment) {
+    headerActionItems.push(
+      {
+        id: 'repeat',
+        label: `Repetir ${noun}`,
+        icon: 'repeat',
+        onPress: () =>
+          rootNavigation.navigate('MovimientoFormSheet', {
+            recordedKind: recording.kind,
+            draft: {
+              title: recording.title,
+              kind: recording.kind,
+              amount: recording.amount,
+              pocketId: recording.pocketId,
+              category: recording.category,
+              startDateISO: todayISO,
+              frequency: 'once',
+              provenance: {},
+              ambiguousAmount: false,
+            },
+          }),
+      },
+      {
+        id: 'pending',
+        label: 'Volver a pendiente',
+        icon: 'clock',
+        onPress: handleTogglePaid,
+      },
+      {
+        id: 'delete',
+        label: `Eliminar ${noun}`,
+        icon: 'trash',
+        destructive: true,
+        onPress: () => {
+          setOperationError(undefined)
+          hapticNotification('warning')
+          setConfirmation('delete')
+        },
+      },
+    )
+  } else if (payment) {
+    headerActionItems.push({
+      id: 'pending',
+      label: 'Volver a pendiente',
+      icon: 'clock',
+      onPress: handleTogglePaid,
+    })
+  }
+  if (isRule && event.paid && rule && rule.frequency !== 'once') {
+    headerActionItems.push({
+      id: 'edit-rule',
+      label: 'Editar programación',
+      icon: 'calendar',
+      onPress: () => rootNavigation.navigate('MovimientoFormSheet', { ruleId: rule.id }),
+    })
+  }
+  if (isRule && !event.paid && !hasIncompletePartials) {
+    headerActionItems.push({
+      id: 'edit-once',
+      label: 'Editar solo esta vez',
+      icon: 'edit',
+      onPress: handleEditOccurrence,
+    })
+    if (!event.skipped && !overdue) {
+      headerActionItems.push({
+        id: 'skip-once',
+        label: 'Omitir esta vez',
+        icon: 'arrowRight',
+        onPress: handleToggleSkipped,
+      })
+    }
+    if (event.isException && (!event.skipped || hasOverrides)) {
+      headerActionItems.push({
+        id: 'restore',
+        label: 'Restaurar original',
+        icon: 'repeat',
+        onPress: handleRestoreRule,
+      })
+    }
+  }
   return (
     <MovementPage
       title="Movimiento"
       onBack={onBack}
       standalone={standalone}
+      headerActions={
+        headerActionItems.length > 0
+          ? {
+              menuAccessibilityLabel: 'Opciones del movimiento',
+              items: headerActionItems,
+            }
+          : undefined
+      }
       hero={
         <>
           <SharedElement id={`event-${occurrenceKey}`}>
@@ -749,50 +838,6 @@ function MovementDetail({
         layout={{ height: 1, marginBottom: spacing.xl }}
         style={{ background: colors.outlineVariant }}
       />
-      {recording ? (
-        <View layout={{ marginTop: spacing.md }}>
-          <MovementRow
-            title={`Repetir ${noun}`}
-            icon="repeat"
-            onPress={() =>
-              rootNavigation.navigate('MovimientoFormSheet', {
-                recordedKind: recording.kind,
-                draft: {
-                  title: recording.title,
-                  kind: recording.kind,
-                  amount: recording.amount,
-                  pocketId: recording.pocketId,
-                  category: recording.category,
-                  startDateISO: todayISO,
-                  frequency: 'once',
-                  provenance: {},
-                  ambiguousAmount: false,
-                },
-              })
-            }
-          />
-          <MovementRow title="Volver a pendiente" icon="clock" onPress={handleTogglePaid} />
-          <Button
-            title={`Eliminar ${noun}`}
-            variant="destructiveGhost"
-            onPress={() => {
-              setOperationError(undefined)
-              hapticNotification('warning')
-              setConfirmation('delete')
-            }}
-          />
-        </View>
-      ) : null}
-      {payment && !recording ? (
-        <MovementRow title="Volver a pendiente" icon="clock" onPress={handleTogglePaid} />
-      ) : null}
-      {isRule && event.paid && rule && rule.frequency !== 'once' ? (
-        <MovementRow
-          title="Editar programación"
-          icon="calendar"
-          onPress={() => rootNavigation.navigate('MovimientoFormSheet', { ruleId: rule.id })}
-        />
-      ) : null}
       {event.historicalDetailsUnknown ? (
         <Text
           {...typography.bodySm}
@@ -823,18 +868,6 @@ function MovementDetail({
             setConfirmation('partial')
           }}
         />
-      ) : null}
-      {isRule && !event.paid && !hasIncompletePartials ? (
-        <View layout={{ marginTop: spacing.lg }}>
-          <MovementHeading title="Solo para esta fecha" />
-          <MovementRow title="Editar solo esta vez" icon="edit" onPress={handleEditOccurrence} />
-          {!event.skipped && !overdue ? (
-            <MovementRow title="Omitir esta vez" icon="arrowRight" onPress={handleToggleSkipped} />
-          ) : null}
-          {event.isException && (!event.skipped || hasOverrides) ? (
-            <MovementRow title="Restaurar original" icon="repeat" onPress={handleRestoreRule} />
-          ) : null}
-        </View>
       ) : null}
       {explanation ? (
         <Text

@@ -574,7 +574,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', undefined)")
     expect(screen).toContain("navigation.navigate('BolsilloDetalle', { pocketId })")
     expect(screen).toContain('accessibilityLabel="Nuevo bolsillo"')
-    expect(screen).toContain('title="Programar"')
+    expect(screen).toContain("label: 'Programar gasto o ingreso'")
     expect(screen).toContain("rootNavigation.navigate('MovimientoFormSheet', {})")
     expect(screen).toContain('accessibilityLabel="Registrar transferencia"')
     expect(screen).toContain("rootNavigation.navigate('TransferirBolsillosSheet')")
@@ -866,9 +866,12 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(header).toContain('blurSourceRef?: RefObject<ViewRef | null>')
     expect(header).toContain('HeaderBlurContext.Provider value={blurSourceRef}')
     expect(header).toContain('export function FloatingBackButton')
-    expect(header).toMatch(
-      /onPress=\{handleToggleAvatarMenu\}[\s\S]*?<AvatarBadge[\s\S]*?background="none"/,
-    )
+    expect(header).toContain('if (title.current) title.current.opacity = 1 - next')
+    expect(header).toContain('icon="moreVertical"')
+    expect(header).toContain('resolveFloatingHeaderActionsMode')
+    expect(header).not.toContain('showAvatarMenu')
+    expect(header).not.toContain('titleMenu')
+    expect(header).not.toContain('handleToggleAvatarMenu')
     const screens = [
       'src/screens/hoy/HoyScreen.tsx',
       'src/screens/plan/PlanScreen.tsx',
@@ -1181,7 +1184,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(header).toContain("inputRef.current?.setText('')")
     const overlay = header.slice(
       header.indexOf('Search field overlays the header row'),
-      header.indexOf('Avatar dropdown menu overlay'),
+      header.indexOf('Actions dropdown menu overlay'),
     )
     expect(overlay).toContain('top: topY - spacing.xs')
     expect(overlay).toContain('left: contentInsets.left + spacing.pageMargin')
