@@ -140,6 +140,8 @@ export interface ChatSession {
   clear: () => void
   clearReceiptFlight: (turnId: string) => void
   appendReceipts: (itemIds: string[]) => void
+  /** Answer turn IDs currently syncing/refreshing in-place so they never flash stale for a frame. */
+  pendingFreshTurnIds?: ReadonlySet<string>
   /** Archived conversations available to resume from the history sheet. */
   historyEntries: ReturnType<typeof useChatHistory>['entries']
   /** Read-only archived messages shown above the active conversation. */
@@ -1943,6 +1945,15 @@ export function useChatSession(options?: {
     [chatHistory.clearArchived],
   )
 
+  const hasPendingFresh =
+    pendingSyncTurnIdsRef.current.size > 0 || pendingRefreshRef.current !== null
+  const pendingFreshTurnIds: ReadonlySet<string> | undefined = hasPendingFresh
+    ? new Set([
+        ...pendingSyncTurnIdsRef.current,
+        ...(pendingRefreshRef.current ? [pendingRefreshRef.current.turnId] : []),
+      ])
+    : undefined
+
   return {
     turns,
     settlement,
@@ -1983,6 +1994,7 @@ export function useChatSession(options?: {
     clear,
     clearReceiptFlight,
     appendReceipts,
+    pendingFreshTurnIds,
     historyEntries: chatHistory.entries,
     historyBlocks,
     loadPreviousHistory,

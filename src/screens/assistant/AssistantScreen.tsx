@@ -575,6 +575,7 @@ function AssistantSession() {
     clear,
     clearReceiptFlight,
     appendReceipts,
+    pendingFreshTurnIds,
     historyEntries,
     historyBlocks,
     loadPreviousHistory,
@@ -871,7 +872,9 @@ function AssistantSession() {
           columns,
         },
       })
-    items.push(...buildAssistantTurnItems(turns, stateRevision, false, triageRevision))
+    items.push(
+      ...buildAssistantTurnItems(turns, stateRevision, false, triageRevision, pendingFreshTurnIds),
+    )
     if (!showIntro)
       items.push({
         key: 'conversationClear',
@@ -891,6 +894,7 @@ function AssistantSession() {
     turns,
     stateRevision,
     triageRevision,
+    pendingFreshTurnIds,
   ])
 
   const questionId = turns.findLast((turn) => turn.kind === 'user')?.id

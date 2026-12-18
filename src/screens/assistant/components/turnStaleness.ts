@@ -22,8 +22,10 @@ export function isAnswerTurnStale(
   turn: AssistantTurn,
   stateRevision: number,
   triageRevision?: string,
+  freshTurnIds?: ReadonlySet<string>,
 ): boolean {
   if (turn.kind !== 'answer') return false
+  if (freshTurnIds?.has(turn.id)) return false
   if (turn.stateRevision !== stateRevision) return true
   const isTriage = turn.query.kind === 'inbox' || turn.query.kind === 'receipts'
   return isTriage && turn.triageRevision !== triageRevision
@@ -34,13 +36,14 @@ export function buildAssistantTurnItems(
   stateRevision: number,
   readOnly = false,
   triageRevision?: string,
+  freshTurnIds?: ReadonlySet<string>,
 ): AssistantTurnListItem[] {
   return turns.map((turn) => ({
     key: turn.id,
     type: 'turn',
     data: {
       turn,
-      stale: isAnswerTurnStale(turn, stateRevision, triageRevision),
+      stale: isAnswerTurnStale(turn, stateRevision, triageRevision, freshTurnIds),
       ...(readOnly ? { readOnly: true } : {}),
     },
   }))

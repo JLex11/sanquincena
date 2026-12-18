@@ -115,4 +115,10 @@ describe('buildAssistantTurnItems', () => {
     expect(isTurnItemContentEqual(stale, fresh)).toBe(false)
     expect(isTurnItemContentEqual(stale, { turn: { ...turn }, stale: true })).toBe(false)
   })
+
+  test('keeps turns fresh while an inline sync or refresh is pending', () => {
+    const turns = [answerTurn('a1', 2), answerTurn('a2', 2)]
+    const items = buildAssistantTurnItems(turns, 3, false, undefined, new Set(['a2']))
+    expect(items.map((item) => item.data.stale)).toEqual([true, false])
+  })
 })

@@ -49,6 +49,11 @@ const MARK_PAID_BUTTON_LAYOUT: LayoutProps = {
   paddingVertical: 0,
   flexShrink: 0,
 }
+const MARK_PAID_SPACER_LAYOUT: LayoutProps = {
+  width: MARK_PAID_SLOT_SIZE,
+  height: MARK_PAID_SLOT_SIZE,
+  flexShrink: 0,
+}
 const TRAILING_BADGE_LAYOUT: LayoutProps = { alignSelf: 'flex-end' }
 
 const EventRow = memo(function EventRow({
@@ -182,30 +187,32 @@ const EventRow = memo(function EventRow({
         </View>
 
         {reserveMarkPaidSlot ? (
-          <Button
-            variant="ghost"
-            disabled={!canTogglePaid}
-            accessibilityLabel={
-              isChecked
-                ? `Deshacer pago: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
-                : canTogglePaid
-                  ? `Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
-                  : event.recordStatus === 'paid'
-                    ? `${event.title}, ya pagado`
-                    : `${event.title}, no se puede marcar como pagado desde aquí`
-            }
-            onPress={handleMarkPaid}
-            leftIcon={
-              <Icon
-                name="checkCircle"
-                filled={isChecked}
-                resizeMode="contain"
-                layout={{ width: 22, height: 22 }}
-                style={{ tintColor: canTogglePaid ? colors.primary : colors.onSurfaceVariant }}
-              />
-            }
-            layout={MARK_PAID_BUTTON_LAYOUT}
-          />
+          canTogglePaid ? (
+            <Button
+              variant="ghost"
+              accessibilityLabel={
+                isChecked
+                  ? `Deshacer pago: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
+                  : `Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
+              }
+              onPress={handleMarkPaid}
+              leftIcon={
+                <Icon
+                  name="checkCircle"
+                  filled={isChecked}
+                  resizeMode="contain"
+                  layout={{ width: 22, height: 22 }}
+                  style={{
+                    tintColor: isChecked ? colors.primary : colors.onSurfaceVariant,
+                    opacity: isChecked ? 1 : 0.45,
+                  }}
+                />
+              }
+              layout={MARK_PAID_BUTTON_LAYOUT}
+            />
+          ) : (
+            <View isUserInteractionEnabled={false} layout={MARK_PAID_SPACER_LAYOUT} />
+          )
         ) : null}
       </View>
     </View>
