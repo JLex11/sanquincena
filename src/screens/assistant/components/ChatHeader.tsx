@@ -1,3 +1,5 @@
+import type { ViewRef } from 'nitro-ui-renderer'
+import type { RefObject } from 'react'
 import {
   FloatingHeader,
   type FloatingHeaderProps,
@@ -6,6 +8,7 @@ import {
 
 interface ChatHeaderProps {
   scroll: FloatingHeaderProps['scroll']
+  blurSourceRef?: RefObject<ViewRef | null>
   onNew: () => void
   canReset: boolean
   archivedCount: number
@@ -16,6 +19,7 @@ interface ChatHeaderProps {
 
 export function ChatHeader({
   scroll,
+  blurSourceRef,
   onNew,
   canReset,
   archivedCount,
@@ -31,6 +35,7 @@ export function ChatHeader({
     <FloatingHeader
       title="Asistente"
       scroll={scroll}
+      blurSourceRef={blurSourceRef}
       leftContent={
         onToggleHistory ? (
           <FloatingIconButton

@@ -479,7 +479,6 @@ export function QuickAddFab({
             >
               <FloatingPill
                 surface={false}
-                shadow={false}
                 layout={{ width: size, height: size }}
                 onPress={toggleMenu}
                 accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}

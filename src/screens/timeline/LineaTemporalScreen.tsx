@@ -19,12 +19,12 @@ import {
   Button,
   EmptyStateCard,
   EnteringView,
+  FloatingBackButton,
   FloatingHeader,
   type FloatingHeaderMenuItem,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -618,6 +618,7 @@ export function LineaTemporalScreen({
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const layout = useAdaptiveLayout()
   const contentTopOffset = getFloatingHeaderContentOffset(
     insets.top,
@@ -1134,66 +1135,71 @@ export function LineaTemporalScreen({
       }
       list={
         <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-          {allEvents.length === 0 ? (
-            <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-              <ScrollViewContent
-                layout={{
-                  paddingHorizontal: spacing.pageMargin,
-                  paddingTop: contentTopOffset + spacing.md,
-                  paddingBottom: bottom,
-                  ...(layout.adaptive ? { width: '100%', alignSelf: 'center', maxWidth: 560 } : {}),
-                }}
-              >
-                <EmptyStateCard
-                  title="Sin movimientos proyectados"
-                  description={
-                    state.initialized || recoveryRawJson !== undefined
-                      ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
-                      : 'Agrega ingresos y pagos para ver cómo cambia tu saldo.'
-                  }
-                  icon={
-                    <Icon
-                      name="timeline"
-                      resizeMode="contain"
-                      layout={{ width: 22, height: 22 }}
-                      style={{ tintColor: colors.primary }}
-                    />
-                  }
-                  primaryAction={
-                    !state.initialized && recoveryRawJson === undefined
-                      ? {
-                          label: 'Ver un ejemplo',
-                          onPress: () => rootNavigation.navigate('EjemploSheet'),
-                        }
-                      : undefined
-                  }
-                />
-              </ScrollViewContent>
-            </ScrollView>
-          ) : (
-            <List
-              dataSource={dataSource}
-              onScroll={layout.adaptive ? undefined : header.onScroll}
-              anchorItem={
-                selectedKey
-                  ? { type: 'eventRow', key: `event:${selectedKey}`, alignment: 0.5 }
-                  : undefined
-              }
-              renderers={renderers}
-              estimatedItemSize={80}
-              contentPadding={{ bottom }}
-              layout={{ flex: 1, marginTop: layout.adaptive ? contentTopOffset : 0 }}
-            />
-          )}
+          <View ref={contentRef} layout={{ flex: 1 }}>
+            {allEvents.length === 0 ? (
+              <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+                <ScrollViewContent
+                  layout={{
+                    paddingHorizontal: spacing.pageMargin,
+                    paddingTop: contentTopOffset + spacing.md,
+                    paddingBottom: bottom,
+                    ...(layout.adaptive
+                      ? { width: '100%', alignSelf: 'center', maxWidth: 560 }
+                      : {}),
+                  }}
+                >
+                  <EmptyStateCard
+                    title="Sin movimientos proyectados"
+                    description={
+                      state.initialized || recoveryRawJson !== undefined
+                        ? 'Agrega ingresos, gastos o deudas para ver tu cronograma de caja a 12 meses.'
+                        : 'Agrega ingresos y pagos para ver cómo cambia tu saldo.'
+                    }
+                    icon={
+                      <Icon
+                        name="timeline"
+                        resizeMode="contain"
+                        layout={{ width: 22, height: 22 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    }
+                    primaryAction={
+                      !state.initialized && recoveryRawJson === undefined
+                        ? {
+                            label: 'Ver un ejemplo',
+                            onPress: () => rootNavigation.navigate('EjemploSheet'),
+                          }
+                        : undefined
+                    }
+                  />
+                </ScrollViewContent>
+              </ScrollView>
+            ) : (
+              <List
+                dataSource={dataSource}
+                onScroll={layout.adaptive ? undefined : header.onScroll}
+                anchorItem={
+                  selectedKey
+                    ? { type: 'eventRow', key: `event:${selectedKey}`, alignment: 0.5 }
+                    : undefined
+                }
+                renderers={renderers}
+                estimatedItemSize={80}
+                contentPadding={{ bottom }}
+                layout={{ flex: 1, marginTop: layout.adaptive ? contentTopOffset : 0 }}
+              />
+            )}
+          </View>
 
           <FloatingHeader
             title="Línea temporal"
             scroll={header}
+            blurSourceRef={contentRef}
             showAvatarMenu={false}
             showSidebarButton={false}
             leftContent={
               onSelectEvent ? undefined : (
-                <SheetBackButton label="Volver" onPress={() => navigation.goBack()} />
+                <FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />
               )
             }
             titleMenu={{

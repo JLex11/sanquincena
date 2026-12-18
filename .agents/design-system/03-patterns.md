@@ -104,13 +104,14 @@ return (
 - `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow)` y `getFloatingBottomContentOffset(insetBottom)` (`src/components/ui/FloatingHeader.tsx:37`) son obligatorios; no se usan números mágicos de safe area. Con `hasSecondaryRow`, el offset suma la fila secundaria (40 + gap 8).
 - `MainTabBar` monta `QuickAddFab docked` en el centro. Hoy y Plan quedan a la izquierda, Plata y Asistente a la derecha. Las pantallas usan el offset inferior común.
 - El título queda centrado en pantalla: ambos lados reservan el inset del cluster más grande (`getFloatingHeaderTitleInsets`, `src/components/ui/floatingHeaderLayout.ts`); agregar un botón a un lado nunca desplaza el título.
-- El botón del sidebar es circular y transparente al inicio; al desplazar, su fondo `surfaceContainer` aparece gradualmente junto al velo de la cabecera. Sin señal de scroll permanece transparente.
+- El botón del sidebar es circular y transparente al inicio; al desplazar, su fondo de cristal/blur (`GlassBackdrop`) aparece gradualmente junto al velo de la cabecera. Sin señal de scroll permanece transparente.
+- El resto de botones del `FloatingHeader` (avatar en cristal, lupa, acciones y `FloatingBackButton` de detalle) muestran siempre el mismo material de cristal/blur. El título sigue sin superficie. Cada pantalla pasa `blurSourceRef` a un `View` que envuelva solo su contenido scrollable (o `contentRef` de `AdaptiveScrollColumns`), nunca un árbol que contenga el header.
 
 ## 3. Pantallas de detalle
 
 | Regla | Detalle |
 | --- | --- |
-| Apertura | Cada detalle hereda `headerShown: false` y ofrece regreso con `SheetBackButton` en su cabecera. |
+| Apertura | Cada detalle hereda `headerShown: false` y ofrece regreso con `FloatingBackButton` en su cabecera `FloatingHeader` (en sheets, `SheetBackButton`). |
 | Transición | `SharedElement` conecta la tarjeta de origen con el detalle: `event-<key>` en Línea temporal (`LineaTemporalScreen.tsx:508`), `debt-<id>` en Deudas (`DeudaDetalleScreen.tsx:1065`) |
 | Contenido | La cifra principal se integra en la cabecera tonal y el detalle continúa en `ConnectedSurface`. |
 | Acciones | Pago, abono o eliminación al final del contenido; lo irreversible lleva confirmación en dos pasos (§11) |
@@ -120,8 +121,8 @@ return (
 
 | Dialecto | Forma | Cuándo toca según el código |
 | --- | --- | --- |
-| Flotante centrada sin superficie | `FloatingHeader` + `FloatingPill surface={false} shadow={false}`; título centrado, acciones laterales con inset simétrico, velo superior sobre el scroll | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto y Asistente) |
-| Detalle | `FloatingHeader` con botón de regreso | Movimiento, regla, deuda y prestaciones |
+| Flotante centrada sin superficie | `FloatingHeader` con título `FloatingPill surface={false}`; botones laterales con `GlassBackdrop` (cristal/blur), inset simétrico, velo superior sobre el scroll y `blurSourceRef` del contenido | Pantallas raíz de tab y subpáginas con `FloatingHeader` (Hoy, Plan, Plata, Línea temporal, Deudas, Metas, Mi Moto y Asistente) |
+| Detalle | `FloatingHeader` con `FloatingBackButton` de regreso | Movimiento, regla, deuda y prestaciones |
 | Comprobantes | Título, regreso y buscador en la lista. Cierre sobre la foto en la revisión. | Comprobantes, escaneo y revisión |
 
 ## 5. Sheets modales

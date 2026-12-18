@@ -1,17 +1,17 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
   EnteringView,
+  FloatingBackButton,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   ProgressBar,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -120,6 +120,7 @@ export function MetasScreen() {
   const cycle = usePayCycle()
   const today = useTodayISO()
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
@@ -144,6 +145,7 @@ export function MetasScreen() {
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={top}
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
@@ -299,8 +301,9 @@ export function MetasScreen() {
       <FloatingHeader
         title="Metas"
         scroll={header}
+        blurSourceRef={contentRef}
         showSidebarButton={false}
-        leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
+        leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
       />
     </View>
   )

@@ -849,9 +849,49 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(header).toContain('if (sidebarSurface.current) sidebarSurface.current.opacity = next')
     expect(header).toContain('if (view) view.opacity = opacity.current')
     expect(header).toMatch(
-      /ref=\{scroll\?\.setSidebarSurface\}[\s\S]*?isUserInteractionEnabled=\{false\}[\s\S]*?background: colors\.surfaceContainer,[\s\S]*?cornerRadius: radii\.full,[\s\S]*?opacity: 0/,
+      /ref=\{scroll\?\.setSidebarSurface\}[\s\S]*?isUserInteractionEnabled=\{false\}[\s\S]*?style=\{\{ opacity: 0 \}\}[\s\S]*?<GlassBackdrop[\s\S]*?cornerRadius=\{radii\.full\}[\s\S]*?blurSourceRef=\{blurSourceRef\}/,
     )
     expect(header).toContain('accessibilityLabel={sidebarButtonLabel}')
+  })
+
+  test('floating header buttons share the glass backdrop and receive the content source', () => {
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    const backdrop = readProjectFile('src/components/ui/GlassBackdrop.tsx')
+    const menu = readProjectFile('src/components/ui/MenuSurface.tsx')
+    expect(menu).toContain('<GlassBackdrop')
+    expect(backdrop).toContain('<LiquidGlassView')
+    expect(backdrop).toContain('attachLiveBlur(source, target, blurRadius, cornerRadius, isDark)')
+    expect(backdrop).toContain('hairlineBorderStyle')
+    expect(header).toContain('blurSourceRef?: RefObject<ViewRef | null>')
+    expect(header).toContain('HeaderBlurContext.Provider value={blurSourceRef}')
+    expect(header).toContain('export function FloatingBackButton')
+    expect(header).toMatch(
+      /onPress=\{handleToggleAvatarMenu\}[\s\S]*?<AvatarBadge[\s\S]*?background="none"/,
+    )
+    const screens = [
+      'src/screens/hoy/HoyScreen.tsx',
+      'src/screens/plan/PlanScreen.tsx',
+      'src/screens/movements/MovimientosYBolsillosScreen.tsx',
+      'src/screens/movements/MovementPresentation.tsx',
+      'src/screens/plan/MetasScreen.tsx',
+      'src/screens/vehicle/MiMotoScreen.tsx',
+      'src/screens/payroll/PrestacionesScreen.tsx',
+      'src/screens/timeline/LineaTemporalScreen.tsx',
+      'src/screens/debts/DeudasYPorCobrarScreen.tsx',
+      'src/screens/debts/DeudaDetalleScreen.tsx',
+      'src/screens/debts/PorCobrarDeudorScreen.tsx',
+      'src/screens/resumen/ResumenScreen.tsx',
+      'src/screens/assistant/components/ChatHeader.tsx',
+    ]
+    for (const file of screens) {
+      expect(readProjectFile(file)).toContain('blurSourceRef')
+    }
+    expect(readProjectFile('src/screens/assistant/AssistantScreen.tsx')).toContain(
+      'blurSourceRef={backdropRef}',
+    )
+    expect(readProjectFile('src/screens/movements/MovementPresentation.tsx')).toContain(
+      '<FloatingBackButton',
+    )
   })
 
   test('each registered screen has an adaptive acceptance scenario', () => {

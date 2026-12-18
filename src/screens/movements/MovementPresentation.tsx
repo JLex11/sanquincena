@@ -1,12 +1,12 @@
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { type ReactNode, useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
+  FloatingBackButton,
   FloatingHeader,
   type FloatingHeaderSearch,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -31,6 +31,7 @@ export function MovementPage({
   children: ReactNode
 }) {
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
@@ -41,6 +42,7 @@ export function MovementPage({
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={top}
         bottom={bottom}
@@ -70,9 +72,10 @@ export function MovementPage({
       <FloatingHeader
         title={title}
         scroll={header}
+        blurSourceRef={contentRef}
         showAvatarMenu={false}
         showSidebarButton={false}
-        leftContent={<SheetBackButton label="Volver" onPress={onBack} />}
+        leftContent={<FloatingBackButton label="Volver" onPress={onBack} />}
         search={headerSearch}
       />
     </View>

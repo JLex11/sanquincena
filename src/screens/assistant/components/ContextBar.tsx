@@ -50,7 +50,6 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
         >
           <FloatingPill
             surface={false}
-            shadow={false}
             onPress={() => onPick(item.data.prompt)}
             accessibilityLabel={`Usar sugerencia: ${item.data.label}`}
             layout={{ height: railHeight }}

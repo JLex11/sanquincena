@@ -1767,6 +1767,7 @@ function AssistantSession() {
 
         <ChatHeader
           scroll={header}
+          blurSourceRef={backdropRef}
           onNew={handleClear}
           canReset={turns.length > 0 || input.trim() !== ''}
           historyVisible={split}

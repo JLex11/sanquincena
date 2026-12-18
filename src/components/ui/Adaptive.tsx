@@ -137,6 +137,7 @@ export function AdaptiveScrollColumns({
   onScroll,
   first,
   second,
+  contentRef,
 }: {
   split: boolean
   top: number
@@ -144,6 +145,8 @@ export function AdaptiveScrollColumns({
   onScroll: (event: ScrollEvent) => void
   first: ReactNode
   second: ReactNode
+  /** Wraps the scroll columns so a FloatingHeader can sample them for live blur. */
+  contentRef?: RefObject<ViewRef | null>
 }) {
   const { spacing } = useTheme()
   const scrollProps = {
@@ -153,6 +156,7 @@ export function AdaptiveScrollColumns({
   } as const
   return (
     <View
+      ref={contentRef}
       layout={{
         flex: 1,
         flexDirection: split ? 'row' : 'column',

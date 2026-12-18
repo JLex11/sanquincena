@@ -627,6 +627,7 @@ function PlanScreenContent() {
   const split = layout.supportsColumns
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing, typography, fontScale } = useTheme()
   const advanced = experience === 'advanced'
   const moto = useVehicleSummary()
@@ -704,6 +705,7 @@ function PlanScreenContent() {
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={top}
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
@@ -805,7 +807,7 @@ function PlanScreenContent() {
           </ConnectedSurface>
         }
       />
-      <FloatingHeader title="Plan" scroll={header} />
+      <FloatingHeader title="Plan" scroll={header} blurSourceRef={contentRef} />
     </View>
   )
 }

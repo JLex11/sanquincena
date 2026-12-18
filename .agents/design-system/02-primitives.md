@@ -5,7 +5,7 @@
 
 ## Reglas transversales
 
-- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`/`QuickAddMenuSurface`/`MenuSurface`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
+- **Importar desde el barrel** `src/components/ui` (`index.ts`). Excepciones reales: `MoneyInput` vive fuera del barrel (`src/components/MoneyInput`, 23 imports); `useAccessibility` y `usePressFeedback` **no** se exportan desde el barrel (ruta directa obligada); `useDisclosureChevron`, `useValuePulse` y `useMenuRowEntrance` **sí** están en el barrel; `QuickAddRow`/`QUICK_ADD_ACTIONS`/`QuickAddMenuSurface`/`MenuSurface`/`GlassBackdrop`, `FieldActionMenuHost`, `floatingHeaderLayout.ts` y `sidebarGesture.ts` son internos, no públicos.
 - **Si existe primitiva, se usa.** Prohibida la copia local con otro estilo (botón propio, campo propio, menú propio) cuando la primitiva cubre el caso.
 - **Primitiva nueva = ficha aquí en el mismo cambio**, con props copiadas de la firma real y conteo de uso real; si el uso es escaso, se dice.
 - **`layout`/`style` son de paso** en casi todas: la primitiva los mezcla sobre su geometría base; el llamante no debe redefinir radio, fondo semántico ni altura de la primitiva por esa vía.
@@ -480,15 +480,15 @@
 | `children` | `ReactNode` — requerido |
 | `onPress`, `accessibilityLabel`, `accessibilityIdentifier` | opcionales |
 | `surface` | `boolean` (default `true`) |
-| `shadow` | `boolean` (default `true`) |
+| `blurSourceRef` | `RefObject<ViewRef \| null>` opcional — origen del blur vivo Android; por defecto toma el del `FloatingHeader` por contexto |
 | `disabled` | `boolean` (default `false`) — opacidad 0.45 |
 | `layout` | paso directo |
 
 **Reglas**
 
 - Alto fijo 44 (`FLOATING_HEADER_BAR_HEIGHT`), radio `full`. Escala de presión `0.95`.
-- Con superficie y cristal líquido disponible usa `LiquidGlassView`; si no, respaldo translúcido literal (`#FFFFFFEB` claro / `#2A2A2AE8` oscuro). Sombra `0/3/12` solo con `surface && shadow`.
-- `surface={false}`: sin fondo, sin cristal y sin sombra — así va el título del `FloatingHeader` (solo texto).
+- Con superficie usa el material compartido `GlassBackdrop`: `LiquidGlassView` en iOS 26, blur vivo en Android 12+ si hay `blurSourceRef`, o respaldo `${colors.surface}E6` con hairline `outlineVariant`. Sin sombra.
+- `surface={false}`: sin fondo, sin cristal y sin blur — así va el título del `FloatingHeader` (solo texto).
 
 ### FloatingIconButton
 
@@ -505,10 +505,18 @@
 
 **Reglas**
 
-- 44×44 vía `FloatingPill` (hereda escala `0.95`, cristal/respaldo y opacidad de `disabled`).
+- 44×44 vía `FloatingPill` (hereda escala `0.95`, cristal/blur y opacidad de `disabled`).
 - Sin `accessibilityLabel` no compila: es `string` requerido, no opcional como en `FloatingPill` suelto.
+- Dentro de `FloatingHeader` hereda el `blurSourceRef` del header por contexto; la lupa y las acciones del header muestran siempre el material.
 
-### AvatarBadge
+### FloatingBackButton
+
+**Uso:** botón circular de regreso en pantallas de detalle con `FloatingHeader`.
+
+**Props clave:** `label` (requerida), `onPress` (requerida), `accessibilityIdentifier`, `tintColor` opcionales.
+
+**Reglas:** 44×44 vía `FloatingPill` con superficie de cristal/blur; flecha `arrow` girada 180° a 22. Sustituye a `SheetBackButton` únicamente en `leftContent` de `FloatingHeader`; los sheets y el overlay de búsqueda siguen usando `SheetBackButton`.
+
 
 **Uso:** avatar de iniciales (o ícono de usuario sin nombre) en el menú de perfil del header.
 
@@ -518,10 +526,11 @@
 |---|---|
 | `name` | `string` — requerida |
 | `size` | `number` (default 30) |
+| `background` | `'container' \| 'none'` (default `'container'`) |
 
 **Reglas**
 
-- Círculo `primaryContainer`, iniciales `primary` en negrita: 1 palabra → 1 letra; ≥2 → iniciales de las dos primeras palabras (`getAvatarInitials`, exportada).
+- `background='container'` pinta el círculo `primaryContainer`; `'none'` deja el fondo a la superficie que envuelve (el avatar del `FloatingHeader` va así sobre el cristal). Iniciales/ícono `primary` en negrita: 1 palabra → 1 letra; ≥2 → iniciales de las dos primeras palabras (`getAvatarInitials`, exportada).
 - Sin nombre útil: ícono `user` a `size × 0.56`. Tipografía por tamaño: ≥48 `headlineMd`, ≥34 `labelLg`, resto `labelMd`.
 - **No es interactiva**: sin `onPress` ni a11y propios. La interacción la aporta quien la envuelve (el menú de perfil vive en `FloatingHeader`).
 
@@ -542,9 +551,12 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 | `showSidebarButton` | `boolean` (default `true`) |
 | `titleMenu` | `{ accessibilityLabel; sectionLabel?; items: { id; label; icon?; selected? }[]; onSelect(id) }` |
 | `search` | `{ value; onChangeText; accessibilityLabel?; placeholder?; clearAccessibilityLabel?; closeAccessibilityLabel? }` — lupa en la acción derecha y campo superpuesto en la fila del header |
+| `blurSourceRef` | `RefObject<ViewRef \| null>` opcional — vista del contenido scrollable detrás del header para el blur vivo Android |
 
 **Reglas**
 
+- Todos los botones de acción del header usan `FloatingPill` con superficie compartida (`GlassBackdrop`): sidebar, lupa, avatar (cristal con iniciales `primary` vía `AvatarBadge background="none"`), acciones de `leftContent`/`rightContent` y `FloatingBackButton` en detalles. El título sigue sin superficie. En raíces el botón del sidebar es transparente arriba y su blur aparece al desplazar junto al velo (`scroll`); sin `scroll` permanece transparente. El resto de botones muestra el material siempre.
+- `blurSourceRef` debe apuntar a un `View` que envuelva **solo** el contenido scrollable de la pantalla (o `AdaptiveScrollColumns contentRef`) y nunca contener al header: `LiveBlur` no dibuja si el origen es ancestro del botón. El header la distribuye por contexto a sus botones; en Android sin fuente se cae al respaldo `E6` con hairline.
 - Alturas fijas, no tocar a mano: barra 44, gap superior 6, fila secundaria 40 con gap 8. Insets de contenido con `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow?)` y `getFloatingBottomContentOffset(insetBottom)` (exportadas; constantes `FLOATING_HEADER_*`, `TAB_BAR_HEIGHT`=72 también en el barrel).
 - Título centrado en pantalla: ambos lados reservan el inset del cluster mayor (`sideInset = max(left, right)`) vía `getFloatingHeaderTitleInsets` + `countFloatingHeaderActions` en `floatingHeaderLayout.ts` — **helpers internos, no están en el barrel**. Añadir un botón a un lado no desplaza el título; contar acciones directas (un wrapper cuenta 1).
 - El botón de sidebar (izquierda, «Abrir menú de páginas») solo aparece con `showSidebarButton` **y** con provider montado (`useAppSidebar() !== null`); sin provider se oculta entero.

@@ -6,19 +6,20 @@ import {
   Text,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
+  FloatingBackButton,
   FloatingHeader,
   FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -52,7 +53,8 @@ export function MiMotoScreen() {
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const header = useScrollingHeader()
-  const backButton = <SheetBackButton label="Volver" onPress={() => planNavigation.goBack()} />
+  const contentRef = useRef<ViewRef | null>(null)
+  const backButton = <FloatingBackButton label="Volver" onPress={() => planNavigation.goBack()} />
   const { colors, spacing, radii, typography } = useTheme()
   const photoState = useVehiclePhotoImageState(summary?.vehicle.photoFileName)
   const contentPadding = {
@@ -63,34 +65,43 @@ export function MiMotoScreen() {
   if (summary === null) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-        <ScrollView
-          layout={{ flex: 1 }}
-          showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior={layout.adaptive ? 'never' : undefined}
-        >
-          <ScrollViewContent layout={contentPadding}>
-            <EmptyStateCard
-              layout={
-                layout.adaptive ? { alignSelf: 'center', width: '100%', maxWidth: 560 } : undefined
-              }
-              title="Registra tu moto"
-              description="Registra tu moto y lleva en un solo lugar el SOAT, la revisión técnico-mecánica, el impuesto vehicular y la gasolina."
-              icon={
-                <Icon
-                  name="moto"
-                  resizeMode="contain"
-                  layout={{ width: 24, height: 24 }}
-                  style={{ tintColor: colors.onPrimaryContainer }}
-                />
-              }
-              primaryAction={{
-                label: 'Registrar mi moto',
-                onPress: () => planNavigation.navigate('MotoFormSheet'),
-              }}
-            />
-          </ScrollViewContent>
-        </ScrollView>
-        <FloatingHeader title="Mi moto" showSidebarButton={false} leftContent={backButton} />
+        <View ref={contentRef} layout={{ flex: 1 }}>
+          <ScrollView
+            layout={{ flex: 1 }}
+            showsVerticalScrollIndicator={false}
+            contentInsetAdjustmentBehavior={layout.adaptive ? 'never' : undefined}
+          >
+            <ScrollViewContent layout={contentPadding}>
+              <EmptyStateCard
+                layout={
+                  layout.adaptive
+                    ? { alignSelf: 'center', width: '100%', maxWidth: 560 }
+                    : undefined
+                }
+                title="Registra tu moto"
+                description="Registra tu moto y lleva en un solo lugar el SOAT, la revisión técnico-mecánica, el impuesto vehicular y la gasolina."
+                icon={
+                  <Icon
+                    name="moto"
+                    resizeMode="contain"
+                    layout={{ width: 24, height: 24 }}
+                    style={{ tintColor: colors.onPrimaryContainer }}
+                  />
+                }
+                primaryAction={{
+                  label: 'Registrar mi moto',
+                  onPress: () => planNavigation.navigate('MotoFormSheet'),
+                }}
+              />
+            </ScrollViewContent>
+          </ScrollView>
+        </View>
+        <FloatingHeader
+          title="Mi moto"
+          blurSourceRef={contentRef}
+          showSidebarButton={false}
+          leftContent={backButton}
+        />
       </View>
     )
   }
@@ -104,6 +115,7 @@ export function MiMotoScreen() {
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={contentPadding.paddingTop}
         bottom={contentPadding.paddingBottom}
@@ -257,6 +269,7 @@ export function MiMotoScreen() {
       <FloatingHeader
         title="Mi moto"
         scroll={header}
+        blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={backButton}
       />

@@ -1,17 +1,17 @@
 import { useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo, useState } from 'react'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
   Button,
   EmptyStateCard,
   EnteringView,
+  FloatingBackButton,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -53,6 +53,7 @@ export function DeudasYPorCobrarScreen({
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing, typography } = useTheme()
   const advanced = useExperience() === 'advanced'
   const [segment, setSegment] = useState<'debts' | 'receivables'>(() =>
@@ -330,6 +331,7 @@ export function DeudasYPorCobrarScreen({
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={top}
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
@@ -358,8 +360,9 @@ export function DeudasYPorCobrarScreen({
       <FloatingHeader
         title="Deudas y cobros"
         scroll={header}
+        blurSourceRef={contentRef}
         showSidebarButton={false}
-        leftContent={<SheetBackButton label="Volver" onPress={() => navigation.goBack()} />}
+        leftContent={<FloatingBackButton label="Volver" onPress={() => navigation.goBack()} />}
       />
     </View>
   )

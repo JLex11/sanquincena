@@ -31,6 +31,8 @@ export {
   type AvatarBadgeProps,
   FLOATING_HEADER_BAR_HEIGHT,
   FLOATING_HEADER_SECONDARY_HEIGHT,
+  FloatingBackButton,
+  type FloatingBackButtonProps,
   FloatingHeader,
   type FloatingHeaderMenuItem,
   type FloatingHeaderProps,

@@ -1,5 +1,5 @@
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useCallback, useMemo, useRef } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
@@ -732,6 +732,7 @@ function HoyScreenContent() {
   const uncovered = byPocket.size > 1 ? [...byPocket].filter(([, row]) => row.remaining < 0) : []
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing } = useTheme()
 
   const openPlanScreen = (
@@ -780,6 +781,7 @@ function HoyScreenContent() {
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
+        contentRef={contentRef}
         split={split}
         top={paddingTop}
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
@@ -898,7 +900,7 @@ function HoyScreenContent() {
           ) : null
         }
       />
-      <FloatingHeader title="Hoy" scroll={header} />
+      <FloatingHeader title="Hoy" scroll={header} blurSourceRef={contentRef} />
     </View>
   )
 }

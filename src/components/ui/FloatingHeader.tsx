@@ -1,5 +1,5 @@
 import { Platform } from 'nitro-ui-core'
-import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
+import { isLiquidGlassSupported } from 'nitro-ui-glass'
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import {
   type ScrollEvent,
@@ -13,9 +13,11 @@ import {
 } from 'nitro-ui-renderer'
 import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
 import {
+  createContext,
   type ReactNode,
   type RefObject,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -33,10 +35,11 @@ import {
   useProfileName,
 } from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
-import { type LayoutProps, safeBoxShadow, spacing, useTheme } from '../../theme/tokens'
+import { type LayoutProps, spacing, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
+import { GlassBackdrop } from './GlassBackdrop'
 import { MenuSurface } from './MenuSurface'
 import { PopupMenu, PopupScrim, useMenuRowEntrance } from './PopupMenu'
 import { SheetBackButton } from './SheetHeader'
@@ -82,6 +85,12 @@ export function getFloatingBottomContentOffset(insetBottom: number, adaptive = f
   return insetBottom + (adaptive ? 0 : TAB_BAR_HEIGHT) + 12
 }
 
+const HeaderBlurContext = createContext<RefObject<ViewRef | null> | undefined>(undefined)
+
+function useHeaderBlurSource() {
+  return useContext(HeaderBlurContext)
+}
+
 export interface FloatingPillProps {
   children: ReactNode
   onPress?: () => void
@@ -90,8 +99,8 @@ export interface FloatingPillProps {
   layout?: LayoutProps
   /** Draws the translucent pill surface (background or glass). Defaults to true. */
   surface?: boolean
-  /** Draws the elevation shadow. Defaults to true. */
-  shadow?: boolean
+  /** Backdrop source for Android live blur; defaults to the FloatingHeader source. */
+  blurSourceRef?: RefObject<ViewRef | null>
   /** Fades the pill and blocks interaction. Defaults to false. */
   disabled?: boolean
 }
@@ -103,10 +112,12 @@ export function FloatingPill({
   accessibilityIdentifier,
   layout,
   surface = true,
-  shadow = true,
+  blurSourceRef,
   disabled = false,
 }: FloatingPillProps) {
-  const { isDark, radii, scheme } = useTheme()
+  const { colors, radii } = useTheme()
+  const inheritedBlurSource = useHeaderBlurSource()
+  const sourceRef = blurSourceRef ?? inheritedBlurSource
   const interactive = Boolean(onPress) && !disabled
   const { viewRef, gestureRecognizers } = usePressFeedback({
     enabled: interactive,
@@ -125,51 +136,6 @@ export function FloatingPill({
     accessibilityIdentifier,
   )
 
-  const fallbackBackground = isDark ? '#2A2A2AE8' : '#FFFFFFEB'
-  const pillShadow =
-    surface && shadow
-      ? safeBoxShadow([
-          {
-            offsetX: 0,
-            offsetY: 3,
-            blurRadius: 12,
-            color: isDark ? '#00000050' : '#00000014',
-          },
-        ])
-      : undefined
-
-  if (surface && isLiquidGlassSupported) {
-    return (
-      <View
-        ref={viewRef}
-        gestureRecognizers={gestureRecognizers}
-        isUserInteractionEnabled={interactive}
-        layout={{
-          height: FLOATING_HEADER_BAR_HEIGHT,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          ...layout,
-        }}
-        style={{ cornerRadius: radii.full, opacity: disabled ? 0.45 : 1 }}
-      >
-        <LiquidGlassView
-          interactive={interactive}
-          colorScheme={scheme}
-          layout={{
-            height: FLOATING_HEADER_BAR_HEIGHT,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-          style={{ cornerRadius: radii.full }}
-        >
-          {children}
-        </LiquidGlassView>
-      </View>
-    )
-  }
-
   return (
     <View
       ref={viewRef}
@@ -183,12 +149,18 @@ export function FloatingPill({
         ...layout,
       }}
       style={{
-        background: surface ? fallbackBackground : undefined,
         cornerRadius: radii.full,
         opacity: disabled ? 0.45 : 1,
-        ...(surface && shadow && pillShadow ? { boxShadow: pillShadow } : {}),
       }}
     >
+      {surface ? (
+        <GlassBackdrop
+          cornerRadius={radii.full}
+          blurSourceRef={sourceRef}
+          glassInteractive={interactive}
+          borderColor={colors.outlineVariant}
+        />
+      ) : null}
       {children}
     </View>
   )
@@ -242,6 +214,47 @@ export function FloatingIconButton({
   )
 }
 
+export interface FloatingBackButtonProps {
+  label: string
+  onPress: () => void
+  accessibilityIdentifier?: string
+  tintColor?: string
+}
+
+/** Floating circular back action for detail headers. */
+export function FloatingBackButton({
+  label,
+  onPress,
+  accessibilityIdentifier,
+  tintColor,
+}: FloatingBackButtonProps) {
+  const { colors } = useTheme()
+  return (
+    <FloatingPill
+      onPress={onPress}
+      accessibilityLabel={label}
+      accessibilityIdentifier={accessibilityIdentifier}
+      layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
+    >
+      <View
+        layout={{
+          width: FLOATING_HEADER_BAR_HEIGHT,
+          height: FLOATING_HEADER_BAR_HEIGHT,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Icon
+          name="arrow"
+          resizeMode="contain"
+          layout={{ width: 22, height: 22 }}
+          style={{ rotate: 180, tintColor: tintColor ?? colors.onSurface }}
+        />
+      </View>
+    </FloatingPill>
+  )
+}
+
 export function getAvatarInitials(name: string): string {
   const parts = name
     .trim()
@@ -257,9 +270,11 @@ export function getAvatarInitials(name: string): string {
 export interface AvatarBadgeProps {
   name: string
   size?: number
+  /** 'container' draws the solid primaryContainer circle; 'none' relies on a wrapping surface. */
+  background?: 'container' | 'none'
 }
 
-export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
+export function AvatarBadge({ name, size = 30, background = 'container' }: AvatarBadgeProps) {
   const { colors, radii, typography } = useTheme()
   const initials = getAvatarInitials(name)
   const iconSize = Math.round(size * 0.56)
@@ -285,7 +300,7 @@ export function AvatarBadge({ name, size = 30 }: AvatarBadgeProps) {
         justifyContent: 'center',
       }}
       style={{
-        background: colors.primaryContainer,
+        background: background === 'none' ? undefined : colors.primaryContainer,
         cornerRadius: radii.full,
       }}
     >
@@ -775,6 +790,8 @@ export interface FloatingHeaderProps {
   titleMenu?: FloatingHeaderTitleMenu
   /** Adds a header magnifier that overlays a search field on the header row. */
   search?: FloatingHeaderSearch
+  /** Content view behind the header; Android samples it for the buttons' live blur. */
+  blurSourceRef?: RefObject<ViewRef | null>
 }
 
 export function FloatingHeader({
@@ -787,6 +804,7 @@ export function FloatingHeader({
   showSidebarButton = true,
   titleMenu,
   search,
+  blurSourceRef,
 }: FloatingHeaderProps) {
   const { colors, radii, spacing, typography } = useTheme()
   const profileName = useProfileName()
@@ -1007,7 +1025,7 @@ export function FloatingHeader({
   })
 
   return (
-    <>
+    <HeaderBlurContext.Provider value={blurSourceRef}>
       <FloatingHeaderFade headerHeight={headerHeight} veil={scroll?.veil} />
       <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: headerHeight }}>
         {/* Sidebar button and any left actions (top-left) */}
@@ -1034,12 +1052,14 @@ export function FloatingHeader({
                   ref={scroll?.setSidebarSurface}
                   isUserInteractionEnabled={false}
                   layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
-                  style={{
-                    background: colors.surfaceContainer,
-                    cornerRadius: radii.full,
-                    opacity: 0,
-                  }}
-                />
+                  style={{ opacity: 0 }}
+                >
+                  <GlassBackdrop
+                    cornerRadius={radii.full}
+                    blurSourceRef={blurSourceRef}
+                    borderColor={colors.outlineVariant}
+                  />
+                </View>
                 <FloatingIconButton
                   icon="menu"
                   surface={false}
@@ -1073,7 +1093,6 @@ export function FloatingHeader({
               onPress={titleMenu ? handleToggleTitleMenu : undefined}
               accessibilityLabel={titleMenuLabel}
               surface={false}
-              shadow={false}
               layout={{ alignSelf: 'stretch' }}
             >
               <View
@@ -1141,7 +1160,6 @@ export function FloatingHeader({
             {search ? (
               <FloatingIconButton
                 icon="search"
-                surface={false}
                 tintColor={searchActive ? colors.primary : colors.onSurface}
                 accessibilityLabel={searchTriggerLabel}
                 onPress={handleToggleSearch}
@@ -1152,10 +1170,12 @@ export function FloatingHeader({
                 onPress={handleToggleAvatarMenu}
                 accessibilityLabel="Menú de perfil y modos de color"
                 layout={{ width: FLOATING_HEADER_BAR_HEIGHT }}
-                surface={false}
-                shadow={false}
               >
-                <AvatarBadge name={profileName} size={FLOATING_HEADER_BAR_HEIGHT} />
+                <AvatarBadge
+                  name={profileName}
+                  size={FLOATING_HEADER_BAR_HEIGHT}
+                  background="none"
+                />
               </FloatingPill>
             ) : null}
           </View>
@@ -1302,7 +1322,7 @@ export function FloatingHeader({
           </MenuSurface>
         </PopupMenu>
       ) : null}
-    </>
+    </HeaderBlurContext.Provider>
   )
 }
 

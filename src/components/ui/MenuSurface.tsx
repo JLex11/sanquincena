@@ -1,21 +1,16 @@
-import { Platform } from 'nitro-ui-core'
-import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
-import { Image, useRootContext, View, type ViewRef } from 'nitro-ui-renderer'
+import { isLiquidGlassSupported } from 'nitro-ui-glass'
+import { View, type ViewRef } from 'nitro-ui-renderer'
 import type { Image as LoadedImage } from 'nitro-ui-renderer/hybrids'
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
-import { attachLiveBlur } from '../../native/backdropBlur'
+import { type ReactNode, type RefObject, useRef } from 'react'
 import {
   hairlineBorderLayout,
   hairlineBorderStyle,
   type LayoutProps,
   useTheme,
 } from '../../theme/tokens'
+import { GlassBackdrop } from './GlassBackdrop'
 
-const GLASS_TINT = '99'
-const BLUR_TINT = 'B8'
-const FALLBACK_ALPHA = 'E6'
 const TRANSPARENT_ALPHA = '00'
-const DEFAULT_BLUR_RADIUS = 18
 
 export interface MenuSurfaceProps {
   /** Animated root owned by the caller when the surface itself is animated. */
@@ -53,60 +48,15 @@ export function MenuSurface({
   contentLayout,
   fill = false,
   blurSourceRef,
-  blurRadius = DEFAULT_BLUR_RADIUS,
+  blurRadius,
   snapshotBackdrop,
-  fallbackAlpha = FALLBACK_ALPHA,
+  fallbackAlpha,
   children,
 }: MenuSurfaceProps) {
-  const { colors, isDark, scheme } = useTheme()
+  const { colors } = useTheme()
   const glass = isLiquidGlassSupported
-  const root = useRootContext()
   const localSurfaceRef = useRef<ViewRef | null>(null)
   const measuredRef = surfaceRef ?? localSurfaceRef
-  const blurTargetRef = useRef<ViewRef | null>(null)
-  const [snapshotLayout, setSnapshotLayout] = useState<{
-    left: number
-    top: number
-    width: number
-    height: number
-  } | null>(null)
-  const androidBlur = Platform.OS === 'android' && !glass && blurSourceRef !== undefined
-  const snapshotBlur = Platform.OS === 'android' && !glass && snapshotBackdrop !== undefined
-  const backgroundLayout = {
-    position: 'absolute' as const,
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-  }
-
-  useLayoutEffect(() => {
-    if (!androidBlur || !blurSourceRef) return
-    const source = blurSourceRef.current
-    const target = blurTargetRef.current
-    if (!source || !target) return
-    return attachLiveBlur(source, target, blurRadius, cornerRadius, isDark)
-  }, [androidBlur, blurSourceRef, blurRadius, cornerRadius, isDark])
-
-  useLayoutEffect(() => {
-    if (!snapshotBlur) {
-      setSnapshotLayout(null)
-      return
-    }
-    const view = measuredRef.current
-    if (!view) return
-    const frame = view.getFrameInWindow()
-    const rootFrame = root.view.getFrameInWindow()
-    const rootSize = root.view.getFrame()
-    setSnapshotLayout({
-      left: rootFrame.x - frame.x,
-      top: rootFrame.y - frame.y,
-      width: rootSize.width,
-      height: rootSize.height,
-    })
-  }, [snapshotBlur, measuredRef, root])
-
-  const showSnapshot = snapshotBlur && snapshotBackdrop !== undefined && snapshotLayout !== null
 
   return (
     <View
@@ -114,72 +64,14 @@ export function MenuSurface({
       isUserInteractionEnabled
       layout={{ ...(fill ? { flex: 1 } : {}), ...layout }}
     >
-      {glass ? (
-        <LiquidGlassView
-          effect="regular"
-          interactive={false}
-          animated={false}
-          colorScheme={scheme}
-          tintColor={`${colors.surface}${GLASS_TINT}`}
-          isUserInteractionEnabled={false}
-          layout={backgroundLayout}
-          style={{ cornerRadius }}
-        />
-      ) : (
-        <>
-          <View
-            isUserInteractionEnabled={false}
-            layout={{
-              ...backgroundLayout,
-              ...(snapshotBlur ? { overflow: 'hidden' } : {}),
-            }}
-            style={{
-              background: `${colors.surface}${fallbackAlpha}`,
-              cornerRadius,
-            }}
-          >
-            {showSnapshot && snapshotLayout ? (
-              <Image
-                image={snapshotBackdrop}
-                resizeMode="cover"
-                layout={{
-                  position: 'absolute',
-                  left: snapshotLayout.left,
-                  top: snapshotLayout.top,
-                  width: snapshotLayout.width,
-                  height: snapshotLayout.height,
-                }}
-              />
-            ) : null}
-          </View>
-          {androidBlur ? (
-            <>
-              <View
-                ref={blurTargetRef}
-                isUserInteractionEnabled={false}
-                layout={backgroundLayout}
-              />
-              <View
-                isUserInteractionEnabled={false}
-                layout={backgroundLayout}
-                style={{
-                  background: `${colors.surface}${BLUR_TINT}`,
-                  cornerRadius,
-                }}
-              />
-            </>
-          ) : showSnapshot ? (
-            <View
-              isUserInteractionEnabled={false}
-              layout={backgroundLayout}
-              style={{
-                background: `${colors.surface}${BLUR_TINT}`,
-                cornerRadius,
-              }}
-            />
-          ) : null}
-        </>
-      )}
+      <GlassBackdrop
+        cornerRadius={cornerRadius}
+        blurSourceRef={blurSourceRef}
+        blurRadius={blurRadius}
+        snapshotBackdrop={snapshotBackdrop}
+        snapshotMeasureRef={measuredRef}
+        fallbackAlpha={fallbackAlpha}
+      />
       <View
         layout={{
           ...(fill ? { flex: 1 } : {}),

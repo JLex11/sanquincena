@@ -73,7 +73,6 @@ export function IntroCard({
                 {options.slice(index, index + columns).map((item) => (
                   <FloatingPill
                     key={item.id}
-                    shadow={false}
                     surface={false}
                     accessibilityLabel={`Usar sugerencia: ${item.label}`}
                     onPress={() => onPick(item.prompt)}

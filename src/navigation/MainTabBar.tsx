@@ -375,7 +375,6 @@ export function MainTabBar({
                         {!expanded && name === 'PlataTab' ? trigger : null}
                         <FloatingPill
                           surface={false}
-                          shadow={false}
                           onPress={onPress}
                           accessibilityIdentifier={name}
                           accessibilityLabel={selected ? `${label}, seleccionada` : label}
@@ -519,7 +518,6 @@ export function MainTabBar({
                 <FloatingPill
                   key={name}
                   surface={false}
-                  shadow={false}
                   layout={{
                     flex: 1,
                     height: dockHeight,
@@ -567,7 +565,6 @@ export function MainTabBar({
           {activeTab ? (
             <FloatingPill
               surface={false}
-              shadow={false}
               layout={{ width: dockHeight, height: dockHeight }}
               onPress={() => {
                 hapticSelection()

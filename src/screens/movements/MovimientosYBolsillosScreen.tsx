@@ -495,6 +495,7 @@ function MovimientosYBolsillosScreenContent({
   )
   const bottomOffset = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
 
   const [selectedFilter, setRuleFilter] = useState<RuleFilter>('all')
   const showFilters = canFilterMovements(state.rules)
@@ -902,31 +903,35 @@ function MovimientosYBolsillosScreenContent({
       }}
       style={{ background: colors.canvas }}
     >
-      {split ? (
-        <ScrollView
-          layout={{ width: panelWidth, marginLeft: spacing.pageMargin }}
-          contentInsetAdjustmentBehavior="never"
+      <View ref={contentRef} layout={{ flex: 1, flexDirection: split ? 'row' : 'column' }}>
+        {split ? (
+          <ScrollView
+            layout={{ width: panelWidth, marginLeft: spacing.pageMargin }}
+            contentInsetAdjustmentBehavior="never"
+            showsVerticalScrollIndicator={false}
+          >
+            <ScrollViewContent layout={{ paddingBottom: bottomOffset }}>
+              {pockets}
+            </ScrollViewContent>
+          </ScrollView>
+        ) : null}
+        <List
+          onScroll={split ? undefined : header.onScroll}
+          dataSource={dataSource}
+          renderers={renderers}
+          estimatedItemSize={96}
           showsVerticalScrollIndicator={false}
-        >
-          <ScrollViewContent layout={{ paddingBottom: bottomOffset }}>{pockets}</ScrollViewContent>
-        </ScrollView>
-      ) : null}
-      <List
-        onScroll={split ? undefined : header.onScroll}
-        dataSource={dataSource}
-        renderers={renderers}
-        estimatedItemSize={96}
-        showsVerticalScrollIndicator={false}
-        contentPadding={{
-          top: 0,
-          bottom: bottomOffset,
-          left: 0,
-          right: 0,
-        }}
-        layout={{ flex: 1 }}
-      />
+          contentPadding={{
+            top: 0,
+            bottom: bottomOffset,
+            left: 0,
+            right: 0,
+          }}
+          layout={{ flex: 1 }}
+        />
+      </View>
 
-      <FloatingHeader title="Plata" scroll={header} />
+      <FloatingHeader title="Plata" scroll={header} blurSourceRef={contentRef} />
     </View>
   )
 }

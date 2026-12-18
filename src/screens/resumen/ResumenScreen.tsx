@@ -549,305 +549,110 @@ export function ResumenScreen() {
       showProjectedYield: pocket.id === firstYieldId,
     }))
   }, [state])
+  const contentRef = useRef<ViewRef | null>(null)
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
-      <ScrollView
-        layout={{ flex: 1 }}
-        contentInsetAdjustmentBehavior="never"
-        showsVerticalScrollIndicator={false}
-      >
-        <ScrollViewContent
-          layout={{
-            paddingHorizontal: spacing.pageMargin,
-            paddingTop: getFloatingHeaderContentOffset(
-              insets.top,
-              false,
-              layout.headerMode === 'compact',
-            ),
-            paddingBottom:
-              getFloatingBottomContentOffset(insets.bottom, layout.adaptive) +
-              QUICK_ADD_CONTENT_INSET,
-            gap: spacing.lg,
-          }}
+      <View ref={contentRef} layout={{ flex: 1 }}>
+        <ScrollView
+          layout={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="never"
+          showsVerticalScrollIndicator={false}
         >
-          {simulatedProjection?.error ? (
-            <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-                fontWeight={typography.bodyMd.fontWeight}
-              >
-                {`No se puede calcular la simulación: ${simulatedProjection.error} Se muestra la proyección base.`}
-              </Text>
-              <Button title="Quitar escenario" variant="secondary" onPress={resetSimulation} />
-            </Card>
-          ) : null}
-          {recoveryRawJson !== undefined ? (
-            <Card variant="warning" padding={spacing.md}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-                fontWeight={typography.bodyMd.fontWeight}
-              >
-                No se pudieron leer los datos guardados. Se conservó una copia original; guárdala
-                desde Perfil y configuración → Respaldo y datos antes de reiniciar o restaurar.
-              </Text>
-            </Card>
-          ) : null}
-          {!state.initialized && recoveryRawJson === undefined ? (
-            <EmptyStateCard
-              title="Comienza tu proyección financiera"
-              description="Empieza con tu saldo de hoy o explora una quincena de ejemplo."
-              icon={
-                <Icon
-                  name="resumen"
-                  layout={{ width: 22, height: 22 }}
-                  style={{ tintColor: colors.primary }}
-                />
-              }
-              primaryAction={{
-                label: 'Ver un ejemplo',
-                onPress: () => rootNavigation.navigate('EjemploSheet'),
-              }}
-              secondaryAction={{
-                label: 'Ajustar saldo actual',
-                onPress: () => navigation.navigate('AjustarSaldoSheet'),
-              }}
-            />
-          ) : null}
-
-          <HeroBalanceCard
-            todayISO={todayISO}
-            totalToday={totalToday}
-            horizonDays={horizonDays}
-            projectedEndTotal={activeProjection.projectedEndTotal}
-            simulationEnabled={Boolean(usableSimulation)}
-            scrub={scrub}
-            dateRef={dateRef}
-            totalRef={totalRef}
-            onPressReconcile={() => navigation.navigate('AjustarSaldoSheet')}
-            onPressResetScrub={handleResetScrub}
-          />
-
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <View layout={{ flex: 1 }}>
-              <SegmentedControl<HorizonOption>
-                options={HORIZON_OPTIONS}
-                value={String(horizonDays) as HorizonOption}
-                onChange={handleHorizonChange}
-                fullWidth
-              />
-            </View>
-
-            <Button
-              title={simulation.enabled ? 'Editar' : 'Escenarios'}
-              variant={simulation.enabled ? 'tonal' : 'secondary'}
-              size="sm"
-              onPress={() => navigation.navigate('WhatIfSheet')}
-            />
-          </View>
-
-          <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: spacing.sm,
-              }}
-            >
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                fontWeight={typography.titleMd.fontWeight}
-                numberOfLines={1}
-              >
-                Saldo proyectado
-              </Text>
-              <Text
-                ref={chartDateRef}
-                layout={{ flex: 1 }}
-                font={scrub ? fonts.textTabular : undefined}
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelSm.fontSize}
-                lineHeight={typography.labelSm.lineHeight}
-                fontWeight={typography.labelSm.fontWeight}
-                numberOfLines={1}
-                textAlign="end"
-              >
-                {scrub
-                  ? `${formatScrubDate(scrub.dateISO)}${usableSimulation ? ` · Base ${formatCOP(scrub.total, { compact: true })}` : ''}`
-                  : 'Desliza o toca la curva'}
-              </Text>
-            </View>
-
-            {/* The chart and the day panel share one child so the card gap does
-                not jump when the panel mounts; its height animates instead. */}
-            <View>
-              <ProjectionChart
-                points={projection.points}
-                simulatedPoints={usableSimulation?.points ?? null}
-                liquidityFloor={state.liquidityFloor}
-                horizonDays={horizonDays}
-                onScrubChange={handleScrubChange}
-                scrubResetToken={scrubResetToken}
-              />
-
-              <DayMovementsPanel
-                store={scrubIndexStore}
-                points={activeProjection.points}
-                eventsByDate={activeEventsByDate}
-                startingTotal={projectionStartingTotal}
-                visible={scrub !== null}
-              />
-            </View>
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: spacing.md,
-              }}
-            >
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                <View
-                  layout={{ width: 8, height: 8 }}
-                  style={{ background: colors.primary, cornerRadius: radii.full }}
-                />
+          <ScrollViewContent
+            layout={{
+              paddingHorizontal: spacing.pageMargin,
+              paddingTop: getFloatingHeaderContentOffset(
+                insets.top,
+                false,
+                layout.headerMode === 'compact',
+              ),
+              paddingBottom:
+                getFloatingBottomContentOffset(insets.bottom, layout.adaptive) +
+                QUICK_ADD_CONTENT_INSET,
+              gap: spacing.lg,
+            }}
+          >
+            {simulatedProjection?.error ? (
+              <Card variant="warning" padding={spacing.md} layout={{ gap: spacing.sm }}>
                 <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.labelSm.fontSize}
-                  lineHeight={typography.labelSm.lineHeight}
-                  fontWeight={typography.labelSm.fontWeight}
+                  color={colors.onSurface}
+                  fontSize={typography.bodyMd.fontSize}
+                  lineHeight={typography.bodyMd.lineHeight}
+                  fontWeight={typography.bodyMd.fontWeight}
                 >
-                  Proyección actual
+                  {`No se puede calcular la simulación: ${simulatedProjection.error} Se muestra la proyección base.`}
                 </Text>
+                <Button title="Quitar escenario" variant="secondary" onPress={resetSimulation} />
+              </Card>
+            ) : null}
+            {recoveryRawJson !== undefined ? (
+              <Card variant="warning" padding={spacing.md}>
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.bodyMd.fontSize}
+                  lineHeight={typography.bodyMd.lineHeight}
+                  fontWeight={typography.bodyMd.fontWeight}
+                >
+                  No se pudieron leer los datos guardados. Se conservó una copia original; guárdala
+                  desde Perfil y configuración → Respaldo y datos antes de reiniciar o restaurar.
+                </Text>
+              </Card>
+            ) : null}
+            {!state.initialized && recoveryRawJson === undefined ? (
+              <EmptyStateCard
+                title="Comienza tu proyección financiera"
+                description="Empieza con tu saldo de hoy o explora una quincena de ejemplo."
+                icon={
+                  <Icon
+                    name="resumen"
+                    layout={{ width: 22, height: 22 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                }
+                primaryAction={{
+                  label: 'Ver un ejemplo',
+                  onPress: () => rootNavigation.navigate('EjemploSheet'),
+                }}
+                secondaryAction={{
+                  label: 'Ajustar saldo actual',
+                  onPress: () => navigation.navigate('AjustarSaldoSheet'),
+                }}
+              />
+            ) : null}
+
+            <HeroBalanceCard
+              todayISO={todayISO}
+              totalToday={totalToday}
+              horizonDays={horizonDays}
+              projectedEndTotal={activeProjection.projectedEndTotal}
+              simulationEnabled={Boolean(usableSimulation)}
+              scrub={scrub}
+              dateRef={dateRef}
+              totalRef={totalRef}
+              onPressReconcile={() => navigation.navigate('AjustarSaldoSheet')}
+              onPressResetScrub={handleResetScrub}
+            />
+
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View layout={{ flex: 1 }}>
+                <SegmentedControl<HorizonOption>
+                  options={HORIZON_OPTIONS}
+                  value={String(horizonDays) as HorizonOption}
+                  onChange={handleHorizonChange}
+                  fullWidth
+                />
               </View>
 
-              {simulation.enabled ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <View
-                    layout={{ width: 8, height: 8 }}
-                    style={{ background: colors.outline, cornerRadius: radii.full }}
-                  />
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    Con este escenario
-                  </Text>
-                </View>
-              ) : null}
-
-              {state.liquidityFloor > 0 ? (
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <View
-                    layout={{ width: 8, height: 8 }}
-                    style={{ background: colors.warning, cornerRadius: radii.full }}
-                  />
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.labelSm.fontSize}
-                    lineHeight={typography.labelSm.lineHeight}
-                    fontWeight={typography.labelSm.fontWeight}
-                  >
-                    {`Piso (${formatCOP(state.liquidityFloor, { compact: true })})`}
-                  </Text>
-                </View>
-              ) : null}
+              <Button
+                title={simulation.enabled ? 'Editar' : 'Escenarios'}
+                variant={simulation.enabled ? 'tonal' : 'secondary'}
+                size="sm"
+                onPress={() => navigation.navigate('WhatIfSheet')}
+              />
             </View>
 
-            {simulation.enabled ? (
-              <>
-                <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-                <View layout={{ gap: spacing.sm }}>
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: spacing.sm,
-                    }}
-                  >
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.labelMd.fontSize}
-                      lineHeight={typography.labelMd.lineHeight}
-                      fontWeight={typography.labelMd.fontWeight}
-                      layout={{ flex: 1 }}
-                      numberOfLines={1}
-                    >
-                      {activeScenarioName ?? 'Escenario activo'}
-                    </Text>
-                    <Badge label="Temporal" tone="neutral" size="sm" />
-                  </View>
-
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                  >
-                    {whatIfSummaryParts.length > 0
-                      ? whatIfSummaryParts.join(' · ')
-                      : 'Simulación activa sin ajustes adicionales.'}
-                  </Text>
-
-                  {scenarioInsight ? (
-                    <Text
-                      color={colors.onSurface}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      fontWeight={typography.bodySm.fontWeight}
-                    >
-                      {`${scenarioInsight.headline}. ${scenarioInsight.detail}`}
-                    </Text>
-                  ) : null}
-                  {usableSimulation ? (
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      fontWeight={typography.bodySm.fontWeight}
-                    >
-                      {`Al final del horizonte: ${formatCOP(simulatedEndDelta, { signed: true })} frente a la base.`}
-                    </Text>
-                  ) : null}
-
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: spacing.sm,
-                    }}
-                  >
-                    <Button
-                      title="Editar"
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => navigation.navigate('WhatIfSheet')}
-                    />
-                    <Button
-                      title="Quitar escenario"
-                      variant="ghost"
-                      size="sm"
-                      onPress={resetSimulation}
-                    />
-                  </View>
-                </View>
-              </>
-            ) : null}
-          </Card>
-
-          {firstBreach && worstBreach ? (
-            <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.sm }}>
+            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
               <View
                 layout={{
                   flexDirection: 'row',
@@ -856,147 +661,304 @@ export function ResumenScreen() {
                   gap: spacing.sm,
                 }}
               >
-                <View
-                  layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flex: 1 }}
+                <Text
+                  color={colors.onSurface}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  fontWeight={typography.titleMd.fontWeight}
+                  numberOfLines={1}
                 >
-                  <Icon
-                    name="alert"
-                    layout={{ width: 18, height: 18 }}
-                    style={{ tintColor: colors.onWarningContainer }}
-                  />
-                  <Text
-                    color={colors.onWarningContainer}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                    numberOfLines={1}
-                  >
-                    {usableSimulation ? 'Alerta en escenario' : 'Alerta de piso mínimo'}
-                  </Text>
-                </View>
+                  Saldo proyectado
+                </Text>
+                <Text
+                  ref={chartDateRef}
+                  layout={{ flex: 1 }}
+                  font={scrub ? fonts.textTabular : undefined}
+                  color={colors.onSurfaceVariant}
+                  fontSize={typography.labelSm.fontSize}
+                  lineHeight={typography.labelSm.lineHeight}
+                  fontWeight={typography.labelSm.fontWeight}
+                  numberOfLines={1}
+                  textAlign="end"
+                >
+                  {scrub
+                    ? `${formatScrubDate(scrub.dateISO)}${usableSimulation ? ` · Base ${formatCOP(scrub.total, { compact: true })}` : ''}`
+                    : 'Desliza o toca la curva'}
+                </Text>
+              </View>
 
-                <Button
-                  title="Editar piso"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => navigation.navigate('EditarPisoSheet')}
+              {/* The chart and the day panel share one child so the card gap does
+                not jump when the panel mounts; its height animates instead. */}
+              <View>
+                <ProjectionChart
+                  points={projection.points}
+                  simulatedPoints={usableSimulation?.points ?? null}
+                  liquidityFloor={state.liquidityFloor}
+                  horizonDays={horizonDays}
+                  onScrubChange={handleScrubChange}
+                  scrubResetToken={scrubResetToken}
+                />
+
+                <DayMovementsPanel
+                  store={scrubIndexStore}
+                  points={activeProjection.points}
+                  eventsByDate={activeEventsByDate}
+                  startingTotal={projectionStartingTotal}
+                  visible={scrub !== null}
                 />
               </View>
 
-              <Text
-                color={colors.onWarningContainer}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
-                fontWeight={typography.bodySm.fontWeight}
-              >
-                {`Primer cruce el ${formatSpanishDate(firstBreach.dateISO, 'medium')}. Punto más bajo: ${formatCOP(worstBreach.projectedTotal)} el ${formatSpanishDate(worstBreach.dateISO, 'medium')} (déficit de ${formatCOP(worstBreach.deficit)} frente al piso de ${formatCOP(state.liquidityFloor)}).`}
-              </Text>
-              <Button
-                title={usableSimulation ? 'Editar escenario' : 'Explorar escenarios'}
-                variant="secondary"
-                onPress={() =>
-                  usableSimulation
-                    ? navigation.navigate('WhatIfSheet')
-                    : navigation.navigate('WhatIfSheet', { intent: 'income' })
-                }
-              />
-            </Card>
-          ) : state.liquidityFloor > 0 ? (
-            <Card variant="surface" padding={spacing.lg}>
               <View
                 layout={{
                   flexDirection: 'row',
+                  flexWrap: 'wrap',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
                   gap: spacing.md,
                 }}
               >
-                <View layout={{ flex: 1, flexDirection: 'row', gap: spacing.xs }}>
-                  <Icon
-                    name="check"
-                    layout={{ width: 16, height: 16, marginTop: 3 }}
-                    style={{ tintColor: colors.primary }}
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                  <View
+                    layout={{ width: 8, height: 8 }}
+                    style={{ background: colors.primary, cornerRadius: radii.full }}
                   />
-                  <View layout={{ flex: 1, gap: spacing.xxs }}>
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                  >
+                    Proyección actual
+                  </Text>
+                </View>
+
+                {simulation.enabled ? (
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <View
+                      layout={{ width: 8, height: 8 }}
+                      style={{ background: colors.outline, cornerRadius: radii.full }}
+                    />
                     <Text
-                      color={colors.onSurface}
-                      fontSize={typography.titleMd.fontSize}
-                      lineHeight={typography.titleMd.lineHeight}
-                      fontWeight={typography.titleMd.fontWeight}
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
+                      fontWeight={typography.labelSm.fontWeight}
                     >
-                      Liquidez sobre el piso mínimo
+                      Con este escenario
                     </Text>
+                  </View>
+                ) : null}
+
+                {state.liquidityFloor > 0 ? (
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <View
+                      layout={{ width: 8, height: 8 }}
+                      style={{ background: colors.warning, cornerRadius: radii.full }}
+                    />
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelSm.fontSize}
+                      lineHeight={typography.labelSm.lineHeight}
+                      fontWeight={typography.labelSm.fontWeight}
+                    >
+                      {`Piso (${formatCOP(state.liquidityFloor, { compact: true })})`}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {simulation.enabled ? (
+                <>
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  <View layout={{ gap: spacing.sm }}>
+                    <View
+                      layout={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      <Text
+                        color={colors.onSurface}
+                        fontSize={typography.labelMd.fontSize}
+                        lineHeight={typography.labelMd.lineHeight}
+                        fontWeight={typography.labelMd.fontWeight}
+                        layout={{ flex: 1 }}
+                        numberOfLines={1}
+                      >
+                        {activeScenarioName ?? 'Escenario activo'}
+                      </Text>
+                      <Badge label="Temporal" tone="neutral" size="sm" />
+                    </View>
+
                     <Text
                       color={colors.onSurfaceVariant}
                       fontSize={typography.bodySm.fontSize}
                       lineHeight={typography.bodySm.lineHeight}
                       fontWeight={typography.bodySm.fontWeight}
                     >
-                      {`Piso: ${formatCOP(state.liquidityFloor)} · Mínimo proyectado: ${formatCOP(activeProjection.lowestPoint?.total ?? totalToday)}`}
+                      {whatIfSummaryParts.length > 0
+                        ? whatIfSummaryParts.join(' · ')
+                        : 'Simulación activa sin ajustes adicionales.'}
                     </Text>
+
+                    {scenarioInsight ? (
+                      <Text
+                        color={colors.onSurface}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                      >
+                        {`${scenarioInsight.headline}. ${scenarioInsight.detail}`}
+                      </Text>
+                    ) : null}
+                    {usableSimulation ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                      >
+                        {`Al final del horizonte: ${formatCOP(simulatedEndDelta, { signed: true })} frente a la base.`}
+                      </Text>
+                    ) : null}
+
+                    <View
+                      layout={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      <Button
+                        title="Editar"
+                        variant="secondary"
+                        size="sm"
+                        onPress={() => navigation.navigate('WhatIfSheet')}
+                      />
+                      <Button
+                        title="Quitar escenario"
+                        variant="ghost"
+                        size="sm"
+                        onPress={resetSimulation}
+                      />
+                    </View>
                   </View>
-                </View>
-
-                <Button
-                  title="Editar piso"
-                  variant="subtle"
-                  size="sm"
-                  onPress={() => navigation.navigate('EditarPisoSheet')}
-                />
-              </View>
+                </>
+              ) : null}
             </Card>
-          ) : (
-            <Card variant="low" padding={spacing.lg}>
-              <View
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                }}
-              >
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                  >
-                    Piso mínimo de liquidez
-                  </Text>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                  >
-                    Define un umbral para recibir alertas tempranas en tu curva.
-                  </Text>
-                </View>
 
-                <Button
-                  title="Editar piso"
-                  variant="subtle"
-                  size="sm"
-                  onPress={() => navigation.navigate('EditarPisoSheet')}
-                />
-              </View>
-            </Card>
-          )}
-
-          <PayrollSummaryCard />
-
-          <Card variant="surface" padding={0}>
-            {pocketRows.map((pocket) => (
-              <View key={pocket.id}>
+            {firstBreach && worstBreach ? (
+              <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.sm }}>
                 <View
                   layout={{
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    paddingHorizontal: spacing.lg,
-                    paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
-                    paddingVertical: spacing.md,
+                    gap: spacing.sm,
+                  }}
+                >
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: spacing.sm,
+                      flex: 1,
+                    }}
+                  >
+                    <Icon
+                      name="alert"
+                      layout={{ width: 18, height: 18 }}
+                      style={{ tintColor: colors.onWarningContainer }}
+                    />
+                    <Text
+                      color={colors.onWarningContainer}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      fontWeight={typography.titleMd.fontWeight}
+                      numberOfLines={1}
+                    >
+                      {usableSimulation ? 'Alerta en escenario' : 'Alerta de piso mínimo'}
+                    </Text>
+                  </View>
+
+                  <Button
+                    title="Editar piso"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => navigation.navigate('EditarPisoSheet')}
+                  />
+                </View>
+
+                <Text
+                  color={colors.onWarningContainer}
+                  fontSize={typography.bodySm.fontSize}
+                  lineHeight={typography.bodySm.lineHeight}
+                  fontWeight={typography.bodySm.fontWeight}
+                >
+                  {`Primer cruce el ${formatSpanishDate(firstBreach.dateISO, 'medium')}. Punto más bajo: ${formatCOP(worstBreach.projectedTotal)} el ${formatSpanishDate(worstBreach.dateISO, 'medium')} (déficit de ${formatCOP(worstBreach.deficit)} frente al piso de ${formatCOP(state.liquidityFloor)}).`}
+                </Text>
+                <Button
+                  title={usableSimulation ? 'Editar escenario' : 'Explorar escenarios'}
+                  variant="secondary"
+                  onPress={() =>
+                    usableSimulation
+                      ? navigation.navigate('WhatIfSheet')
+                      : navigation.navigate('WhatIfSheet', { intent: 'income' })
+                  }
+                />
+              </Card>
+            ) : state.liquidityFloor > 0 ? (
+              <Card variant="surface" padding={spacing.lg}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: spacing.md,
+                  }}
+                >
+                  <View layout={{ flex: 1, flexDirection: 'row', gap: spacing.xs }}>
+                    <Icon
+                      name="check"
+                      layout={{ width: 16, height: 16, marginTop: 3 }}
+                      style={{ tintColor: colors.primary }}
+                    />
+                    <View layout={{ flex: 1, gap: spacing.xxs }}>
+                      <Text
+                        color={colors.onSurface}
+                        fontSize={typography.titleMd.fontSize}
+                        lineHeight={typography.titleMd.lineHeight}
+                        fontWeight={typography.titleMd.fontWeight}
+                      >
+                        Liquidez sobre el piso mínimo
+                      </Text>
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                      >
+                        {`Piso: ${formatCOP(state.liquidityFloor)} · Mínimo proyectado: ${formatCOP(activeProjection.lowestPoint?.total ?? totalToday)}`}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Button
+                    title="Editar piso"
+                    variant="subtle"
+                    size="sm"
+                    onPress={() => navigation.navigate('EditarPisoSheet')}
+                  />
+                </View>
+              </Card>
+            ) : (
+              <Card variant="low" padding={spacing.lg}>
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: spacing.md,
                   }}
                 >
@@ -1006,96 +968,142 @@ export function ResumenScreen() {
                       fontSize={typography.titleMd.fontSize}
                       lineHeight={typography.titleMd.lineHeight}
                       fontWeight={typography.titleMd.fontWeight}
-                      numberOfLines={1}
                     >
-                      {pocket.name}
+                      Piso mínimo de liquidez
                     </Text>
                     <Text
                       color={colors.onSurfaceVariant}
                       fontSize={typography.bodySm.fontSize}
                       lineHeight={typography.bodySm.lineHeight}
                       fontWeight={typography.bodySm.fontWeight}
-                      numberOfLines={1}
                     >
-                      {pocket.rateEA > 0
-                        ? `${(pocket.rateEA * 100).toFixed(1)}% E.A.${pocket.showProjectedYield && activeProjection.projectedTotalInterestEarned > 0 ? ` · +${formatCOP(activeProjection.projectedTotalInterestEarned, { compact: true })} rend.` : ''}`
-                        : 'Sin rendimiento'}
+                      Define un umbral para recibir alertas tempranas en tu curva.
                     </Text>
                   </View>
+
+                  <Button
+                    title="Editar piso"
+                    variant="subtle"
+                    size="sm"
+                    onPress={() => navigation.navigate('EditarPisoSheet')}
+                  />
+                </View>
+              </Card>
+            )}
+
+            <PayrollSummaryCard />
+
+            <Card variant="surface" padding={0}>
+              {pocketRows.map((pocket) => (
+                <View key={pocket.id}>
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      paddingHorizontal: spacing.lg,
+                      paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
+                      paddingVertical: spacing.md,
+                      gap: spacing.md,
+                    }}
+                  >
+                    <View layout={{ flex: 1, gap: spacing.xxs }}>
+                      <Text
+                        color={colors.onSurface}
+                        fontSize={typography.titleMd.fontSize}
+                        lineHeight={typography.titleMd.lineHeight}
+                        fontWeight={typography.titleMd.fontWeight}
+                        numberOfLines={1}
+                      >
+                        {pocket.name}
+                      </Text>
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                        fontWeight={typography.bodySm.fontWeight}
+                        numberOfLines={1}
+                      >
+                        {pocket.rateEA > 0
+                          ? `${(pocket.rateEA * 100).toFixed(1)}% E.A.${pocket.showProjectedYield && activeProjection.projectedTotalInterestEarned > 0 ? ` · +${formatCOP(activeProjection.projectedTotalInterestEarned, { compact: true })} rend.` : ''}`
+                          : 'Sin rendimiento'}
+                      </Text>
+                    </View>
+                    <Text
+                      color={pocket.rateEA > 0 ? colors.primary : colors.onSurface}
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleLg.fontSize}
+                      lineHeight={typography.titleLg.lineHeight}
+                      numberOfLines={1}
+                    >
+                      {formatCOP(pocket.balance)}
+                    </Text>
+                  </View>
+
+                  <View
+                    layout={{ height: 1, marginHorizontal: spacing.lg }}
+                    style={{ background: colors.outlineVariant }}
+                  />
+                </View>
+              ))}
+
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingHorizontal: spacing.lg,
+                  paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
+                  paddingVertical: spacing.md,
+                  gap: spacing.md,
+                }}
+              >
+                <View layout={{ flex: 1, gap: spacing.xxs }}>
                   <Text
-                    color={pocket.rateEA > 0 ? colors.primary : colors.onSurface}
-                    font={fonts.tabularBold}
-                    fontSize={typography.titleLg.fontSize}
-                    lineHeight={typography.titleLg.lineHeight}
+                    color={colors.onSurface}
+                    fontSize={typography.titleMd.fontSize}
+                    lineHeight={typography.titleMd.lineHeight}
+                    fontWeight={typography.titleMd.fontWeight}
                     numberOfLines={1}
                   >
-                    {formatCOP(pocket.balance)}
+                    Deuda total activa
+                  </Text>
+                  <Text
+                    color={
+                      debtSummary.hasNegativeAmortization ? colors.error : colors.onSurfaceVariant
+                    }
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
+                    numberOfLines={1}
+                  >
+                    {debtSummary.count === 0
+                      ? 'Sin deudas activas'
+                      : debtSummary.hasNegativeAmortization
+                        ? 'Cuota no cubre intereses'
+                        : debtSummary.maxMonths !== null
+                          ? `${debtSummary.count} activa${debtSummary.count > 1 ? 's' : ''} · Libre en ${debtSummary.maxMonths} m`
+                          : `${debtSummary.count} deuda${debtSummary.count > 1 ? 's' : ''} activa${debtSummary.count > 1 ? 's' : ''}`}
                   </Text>
                 </View>
-
-                <View
-                  layout={{ height: 1, marginHorizontal: spacing.lg }}
-                  style={{ background: colors.outlineVariant }}
-                />
-              </View>
-            ))}
-
-            <View
-              layout={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                paddingHorizontal: spacing.lg,
-                paddingRight: spacing.lg + QUICK_ADD_FAB_SIZE,
-                paddingVertical: spacing.md,
-                gap: spacing.md,
-              }}
-            >
-              <View layout={{ flex: 1, gap: spacing.xxs }}>
                 <Text
-                  color={colors.onSurface}
-                  fontSize={typography.titleMd.fontSize}
-                  lineHeight={typography.titleMd.lineHeight}
-                  fontWeight={typography.titleMd.fontWeight}
+                  color={debtSummary.totalBalance > 0 ? colors.onSurface : colors.primary}
+                  font={fonts.tabularBold}
+                  fontSize={typography.titleLg.fontSize}
+                  lineHeight={typography.titleLg.lineHeight}
                   numberOfLines={1}
                 >
-                  Deuda total activa
-                </Text>
-                <Text
-                  color={
-                    debtSummary.hasNegativeAmortization ? colors.error : colors.onSurfaceVariant
-                  }
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight={typography.bodySm.fontWeight}
-                  numberOfLines={1}
-                >
-                  {debtSummary.count === 0
-                    ? 'Sin deudas activas'
-                    : debtSummary.hasNegativeAmortization
-                      ? 'Cuota no cubre intereses'
-                      : debtSummary.maxMonths !== null
-                        ? `${debtSummary.count} activa${debtSummary.count > 1 ? 's' : ''} · Libre en ${debtSummary.maxMonths} m`
-                        : `${debtSummary.count} deuda${debtSummary.count > 1 ? 's' : ''} activa${debtSummary.count > 1 ? 's' : ''}`}
+                  {formatCOP(debtSummary.totalBalance)}
                 </Text>
               </View>
-              <Text
-                color={debtSummary.totalBalance > 0 ? colors.onSurface : colors.primary}
-                font={fonts.tabularBold}
-                fontSize={typography.titleLg.fontSize}
-                lineHeight={typography.titleLg.lineHeight}
-                numberOfLines={1}
-              >
-                {formatCOP(debtSummary.totalBalance)}
-              </Text>
-            </View>
-          </Card>
-        </ScrollViewContent>
-      </ScrollView>
+            </Card>
+          </ScrollViewContent>
+        </ScrollView>
+      </View>
 
       <QuickAddFab />
 
-      <FloatingHeader title="Resumen" />
+      <FloatingHeader title="Resumen" blurSourceRef={contentRef} />
     </View>
   )
 }

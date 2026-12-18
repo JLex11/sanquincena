@@ -7,6 +7,7 @@ import {
   Text,
   useSafeAreaInsets,
   View,
+  type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
@@ -15,11 +16,11 @@ import {
   Button,
   EmptyStateCard,
   EnteringView,
+  FloatingBackButton,
   FloatingHeader,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   ProgressBar,
-  SheetBackButton,
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
@@ -630,10 +631,12 @@ function EmptyDebtorView({
   const { colors, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
+  const contentRef = useRef<ViewRef | null>(null)
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View
+        ref={contentRef}
         layout={{
           flex: 1,
           justifyContent: 'center',
@@ -652,9 +655,10 @@ function EmptyDebtorView({
       </View>
       <FloatingHeader
         title="Me deben"
+        blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={
-          <SheetBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
+          <FloatingBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
         }
       />
     </View>
@@ -710,6 +714,7 @@ function DebtorDetail({
   )
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
+  const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing, radii, typography } = useTheme()
   const notice = useReceivableNotice(group.key)
   const [anchor, setAnchor] = useState<{ type: AnchorTarget; alignment: number } | undefined>(
@@ -937,23 +942,26 @@ function DebtorDetail({
 
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <List
-        dataSource={dataSource}
-        renderers={renderers}
-        onScroll={header.onScroll}
-        anchorItem={anchorItem}
-        contentPadding={listContentPadding}
-        estimatedItemSize={140}
-        showsVerticalScrollIndicator={false}
-        layout={{ flex: 1 }}
-        style={{ background: colors.primaryContainer }}
-      />
+      <View ref={contentRef} layout={{ flex: 1 }}>
+        <List
+          dataSource={dataSource}
+          renderers={renderers}
+          onScroll={header.onScroll}
+          anchorItem={anchorItem}
+          contentPadding={listContentPadding}
+          estimatedItemSize={140}
+          showsVerticalScrollIndicator={false}
+          layout={{ flex: 1 }}
+          style={{ background: colors.primaryContainer }}
+        />
+      </View>
       <FloatingHeader
         title="Me deben"
         scroll={header}
+        blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={
-          <SheetBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
+          <FloatingBackButton label="Volver a Me deben" onPress={() => navigation.goBack()} />
         }
       />
     </View>
