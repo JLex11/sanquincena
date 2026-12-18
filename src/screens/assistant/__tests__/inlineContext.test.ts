@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import {
-  buildContextChips,
-  buildNextStepChips,
-  safeToSpendWarningForExpense,
-} from '../components/chatLayout'
+import { buildContextChips, safeToSpendWarningForExpense } from '../components/chatLayout'
 
 describe('buildContextChips', () => {
   test('orders payment, balance and triage and caps at three', () => {
@@ -29,47 +25,6 @@ describe('buildContextChips', () => {
     expect(chips).toEqual([
       { id: 'balance', label: '¿Cómo voy esta quincena?', prompt: '¿Cómo voy esta quincena?' },
     ])
-  })
-})
-
-describe('buildNextStepChips', () => {
-  test('after an expense receipt, offers the safe-to-spend question', () => {
-    expect(buildNextStepChips({ turnKind: 'receipt', undoKind: 'delete_rule' })).toEqual([
-      {
-        id: 'can-spend',
-        label: '¿Cuánto puedo gastar ahora?',
-        prompt: '¿Cuánto puedo gastar ahora?',
-      },
-    ])
-  })
-
-  test('after paying an occurrence, offers what is pending', () => {
-    const chips = buildNextStepChips({ turnKind: 'receipt', undoKind: 'unpay_occurrence' })
-    expect(chips.map((chip) => chip.id)).toEqual(['pending'])
-  })
-
-  test('after register-and-pay, offers both follow-ups', () => {
-    const chips = buildNextStepChips({ turnKind: 'receipt', undoKind: 'register_and_pay' })
-    expect(chips.map((chip) => chip.id)).toEqual(['can-spend', 'pending'])
-  })
-
-  test('after a movements or breakdown answer, offers the comparison', () => {
-    expect(
-      buildNextStepChips({ turnKind: 'answer', queryKind: 'movements', answerKind: 'metric' }),
-    ).toEqual([])
-    expect(buildNextStepChips({ turnKind: 'answer', queryKind: 'movements' })[0]?.label).toBe(
-      'Comparar con el período anterior',
-    )
-    expect(buildNextStepChips({ turnKind: 'answer', answerKind: 'breakdown' })[0]?.id).toBe(
-      'compare',
-    )
-  })
-
-  test('is empty for other turns and missing info', () => {
-    expect(buildNextStepChips(undefined)).toEqual([])
-    expect(buildNextStepChips({ turnKind: 'user' })).toEqual([])
-    expect(buildNextStepChips({ turnKind: 'receipt', undoKind: 'reverse_transfer' })).toEqual([])
-    expect(buildNextStepChips({ turnKind: 'answer', queryKind: 'balance' })).toEqual([])
   })
 })
 

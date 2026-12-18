@@ -85,11 +85,9 @@ import { ChatComposer } from './components/ChatComposer'
 import { ChatHeader } from './components/ChatHeader'
 import { ChatHistoryDivider, historyDividerLabel } from './components/ChatHistoryDivider'
 import { ClarifyCard } from './components/ClarifyCard'
-import { ContextBar } from './components/ContextBar'
 import { ConversationHistoryPanel } from './components/ConversationHistorySheet'
 import {
   buildContextChips,
-  buildNextStepChips,
   CHAT_BUTTON_SIZE,
   type ChatCardFlight,
   type ContextChip,
@@ -852,7 +850,6 @@ function AssistantSession() {
       interpretation.answer !== undefined ||
       handoff !== undefined ||
       liveNote !== null)
-  const latestTurn = turns[turns.length - 1]
   const paymentReminders = reminders.filter((reminder) => reminder.kind === 'payment_due')
   const paymentReminder =
     paymentReminders.find((reminder) => reminder.dateISO === todayISO) ??
@@ -897,16 +894,6 @@ function AssistantSession() {
         { id: 'expenses', label: '¿Cuánto gasté este mes?', prompt: '¿Cuánto gasté este mes?' },
       ].slice(0, 4),
     [contextChips],
-  )
-  const nextStepChips = buildNextStepChips(
-    latestTurn
-      ? {
-          turnKind: latestTurn.kind,
-          undoKind: latestTurn.kind === 'receipt' ? latestTurn.receipt.undo.kind : undefined,
-          queryKind: latestTurn.kind === 'answer' ? latestTurn.query.kind : undefined,
-          answerKind: latestTurn.kind === 'answer' ? latestTurn.answer.kind : undefined,
-        }
-      : undefined,
   )
   const liveAnswer = interpretation?.answer
   const liveQuery = interpretation?.query
@@ -1270,10 +1257,6 @@ function AssistantSession() {
     }),
     [introInset, floatingInset, bottomPadding, dockHeight, contentInsets.right, spacing.sm],
   )
-  const suggestions = [
-    ...nextStepChips,
-    ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
-  ]
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
   // draws a white circle that cannot be recolored from JS, so push it
@@ -1641,9 +1624,6 @@ function AssistantSession() {
         </Text>
       ) : null}
 
-      {!showIntro && !settlement && input.trim() === '' && !showLive && !keyboardOpen ? (
-        <ContextBar chips={suggestions} onPick={handlePick} />
-      ) : null}
       {pendingPrompt && input.trim() ? (
         <View layout={{ paddingHorizontal: spacing.md }}>
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>

@@ -18,7 +18,6 @@ import { ImageFactory, type Image as LoadedImage } from 'nitro-ui-renderer/hybri
 import {
   createContext,
   type ReactNode,
-  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -87,13 +86,11 @@ import {
   sidebarOpenProgress,
   sidebarOpenRampProgress,
   sidebarOpenRampTuning,
-  startsInSuggestionRail,
 } from './sidebarGesture'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export interface AppSidebarContextValue {
-  suggestionRailRef: RefObject<ViewRef | null>
   navigateTo: (target: SidebarDestinationTarget) => void
   /** Currently focused route reported by FloatingHeader screens. */
   activeRoute: string | null
@@ -229,7 +226,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   spacingRef.current = spacing
   const panelRef = useRef<ViewRef | null>(null)
   const hostRef = useRef<ViewRef | null>(null)
-  const suggestionRailRef = useRef<ViewRef | null>(null)
   const backdropRef = useRef<ViewRef | null>(null)
   const widthRef = useRef(FALLBACK_SIDEBAR_WIDTH)
   const needsEnterResetRef = useRef(true)
@@ -512,7 +508,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       reportBlurredRoute,
       setFallbackBackHandler,
       navigateTo,
-      suggestionRailRef,
     }),
     [
       open,
@@ -801,11 +796,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         // that began inside the zone past its top/bottom edge.
         const translation = recognizer.translation(view)
         const startY = sidebarGestureStartY(recognizer.locationInAttachedView().y, translation.y)
-        if (route === 'Asistente' && suggestionRailRef.current && hostRef.current) {
-          const rail = suggestionRailRef.current.getFrameInWindow()
-          if (startsInSuggestionRail(startY, hostRef.current.getFrameInWindow().y, rail))
-            return false
-        }
         const contentTop = insetsTopRef.current + 64
         const carouselBottom = movimientosCarouselExclusionBottom(
           typographyRef.current,

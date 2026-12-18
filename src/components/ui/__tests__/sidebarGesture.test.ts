@@ -20,7 +20,6 @@ import {
   sidebarOpenProgress,
   sidebarOpenRampProgress,
   sidebarOpenRampTuning,
-  startsInSuggestionRail,
 } from '../sidebarGesture'
 
 describe('shouldBeginSidebarOpen', () => {
@@ -67,27 +66,6 @@ describe('sidebarGestureStartY', () => {
     expect(sidebarGestureStartY(188, -12)).toBe(200)
     expect(sidebarGestureStartY(212, 12)).toBe(200)
     expect(sidebarGestureStartY(200, 0)).toBe(200)
-  })
-})
-
-describe('startsInSuggestionRail', () => {
-  const hostY = 24
-  const rail = { y: 624, height: 56 }
-
-  test('includes both edges of the measured rail in host coordinates', () => {
-    expect(startsInSuggestionRail(599, hostY, rail)).toBe(false)
-    expect(startsInSuggestionRail(600, hostY, rail)).toBe(true)
-    expect(startsInSuggestionRail(656, hostY, rail)).toBe(true)
-    expect(startsInSuggestionRail(657, hostY, rail)).toBe(false)
-  })
-
-  test('keeps the initial gesture owner when a swipe drifts across the top edge', () => {
-    expect(startsInSuggestionRail(sidebarGestureStartY(596, -8), hostY, rail)).toBe(true)
-    expect(startsInSuggestionRail(sidebarGestureStartY(604, 8), hostY, rail)).toBe(false)
-  })
-
-  test('leaves the sidebar enabled before the rail has a height', () => {
-    expect(startsInSuggestionRail(600, hostY, { y: 624, height: 0 })).toBe(false)
   })
 })
 
