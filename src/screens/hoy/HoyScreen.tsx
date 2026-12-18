@@ -1,6 +1,16 @@
+import { Platform } from 'nitro-ui-core'
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
-import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useCallback, useMemo, useRef } from 'react'
+import {
+  type Animator,
+  GestureRecognizerState,
+  PanGestureRecognizer,
+  type ScrollEvent,
+  Text,
+  useSafeAreaInsets,
+  View,
+  type ViewRef,
+} from 'nitro-ui-renderer'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
   Button,
@@ -24,6 +34,8 @@ import type { GoalProgress } from '../../domain/goals'
 import { previousCycleLabel } from '../../domain/payCycle'
 import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { Reminder } from '../../domain/reminders'
+import { createHapticRamp } from '../../native/hapticRamp'
+import { hapticImpact } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   HoyStackParamList,
@@ -76,7 +88,19 @@ import {
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
 import { hasMovementHistory } from './movementHistory'
+import {
+  canStartPullToExpand,
+  PULL_MAX_HERO_OFFSET,
+  PULL_MAX_SURFACE_OFFSET,
+  pullToExpandOffset,
+  pullToExpandProgress,
+  pullToExpandRampTuning,
+  shouldBeginPullToExpand,
+  shouldCommitPullToExpand,
+  shouldTriggerIOSOverscrollPull,
+} from './pullToExpandGesture'
 import { SpendingHero } from './SpendingHero'
+import { spendingSummary } from './spendingSummary'
 import { todayActivity, todayAgenda } from './todayActivity'
 
 function commitmentDateLabel(dateISO: string, todayISO: string): string {
@@ -733,7 +757,156 @@ function HoyScreenContent() {
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
-  const { colors, spacing } = useTheme()
+  const { colors, motion, spacing } = useTheme()
+  const [breakdownOpen, setBreakdownOpen] = useState(false)
+  const canExpandBreakdown = state.initialized && spendingSummary(safe).payday !== null
+  const layout = useAdaptiveLayout()
+  const split = state.initialized && layout.supportsColumns
+
+  const scrollYRef = useRef(0)
+  const iosOverscrollArmedRef = useRef(true)
+  const heroPullRef = useRef<ViewRef | null>(null)
+  const surfacePullRef = useRef<ViewRef | null>(null)
+  const heroAnimatorRef = useRef<Animator | null>(null)
+  const surfaceAnimatorRef = useRef<Animator | null>(null)
+  const canExpandRef = useRef(canExpandBreakdown)
+  canExpandRef.current = canExpandBreakdown
+  const breakdownOpenRef = useRef(breakdownOpen)
+  breakdownOpenRef.current = breakdownOpen
+  const splitRef = useRef(split)
+  splitRef.current = split
+  const motionRef = useRef(motion)
+  motionRef.current = motion
+
+  const [pullPan] = useState(() => (Platform.OS === 'android' ? new PanGestureRecognizer() : null))
+  const [pullRamp] = useState(() => createHapticRamp({ threshold: 1, emit: hapticImpact }))
+  const firstGestureRecognizers = useMemo(() => (pullPan ? [pullPan] : undefined), [pullPan])
+
+  const stopPullAnimators = useCallback(() => {
+    heroAnimatorRef.current?.stopAnimation(true)
+    heroAnimatorRef.current = null
+    surfaceAnimatorRef.current?.stopAnimation(true)
+    surfaceAnimatorRef.current = null
+  }, [])
+
+  const applyPullOffset = useCallback((translationY: number) => {
+    const heroOffset = pullToExpandOffset(translationY, PULL_MAX_HERO_OFFSET)
+    heroPullRef.current?.setTranslation(0, heroOffset, 0)
+    if (!splitRef.current) {
+      const surfaceOffset = pullToExpandOffset(translationY, PULL_MAX_SURFACE_OFFSET)
+      surfacePullRef.current?.setTranslation(0, surfaceOffset, 0)
+    }
+  }, [])
+
+  const springPullBack = useCallback(() => {
+    stopPullAnimators()
+    const { surfaceEnter } = motionRef.current
+    const hero = heroPullRef.current
+    if (hero) {
+      const animator = hero.animateSpring(surfaceEnter, 0.85, () => {
+        hero.setTranslation(0, 0, 0)
+      })
+      heroAnimatorRef.current = animator
+      animator.startAnimation()
+    }
+    const surface = surfacePullRef.current
+    if (surface && !splitRef.current) {
+      const animator = surface.animateSpring(surfaceEnter, 0.85, () => {
+        surface.setTranslation(0, 0, 0)
+      })
+      surfaceAnimatorRef.current = animator
+      animator.startAnimation()
+    }
+  }, [stopPullAnimators])
+
+  const handleFirstScroll = useCallback((event: ScrollEvent) => {
+    const offsetY = event.contentOffset.y
+    scrollYRef.current = offsetY
+    if (Platform.OS !== 'ios') return
+    if (offsetY >= -1) {
+      iosOverscrollArmedRef.current = true
+      return
+    }
+    if (
+      shouldTriggerIOSOverscrollPull(
+        offsetY,
+        iosOverscrollArmedRef.current,
+        canExpandRef.current,
+        breakdownOpenRef.current,
+      )
+    ) {
+      iosOverscrollArmedRef.current = false
+      hapticImpact('light')
+      setBreakdownOpen(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!pullPan) return
+    try {
+      pullPan.minimumNumberOfTouches = 1
+      pullPan.maximumNumberOfTouches = 1
+      pullPan.gestureRecognizerShouldBegin = (recognizer, view) => {
+        if (
+          !canStartPullToExpand({
+            enabled: canExpandRef.current,
+            scrollY: scrollYRef.current,
+            open: breakdownOpenRef.current,
+          })
+        ) {
+          return false
+        }
+        const translation = recognizer.translation(view)
+        const velocity = recognizer.velocity(view)
+        return shouldBeginPullToExpand(translation.x, translation.y, velocity.x, velocity.y)
+      }
+      pullPan.onPan = (recognizer, view) => {
+        const translation = recognizer.translation(view)
+        if (
+          recognizer.state === GestureRecognizerState.Began ||
+          recognizer.state === GestureRecognizerState.Changed
+        ) {
+          if (recognizer.state === GestureRecognizerState.Began) {
+            stopPullAnimators()
+            pullRamp.reset(pullToExpandRampTuning())
+          }
+          pullRamp.update(pullToExpandProgress(translation.y))
+          applyPullOffset(translation.y)
+          return
+        }
+        if (recognizer.state === GestureRecognizerState.Ended) {
+          const velocity = recognizer.velocity(view)
+          pullRamp.update(pullToExpandProgress(translation.y))
+          const detented = pullRamp.didDetent()
+          pullRamp.reset()
+          const commit = shouldCommitPullToExpand(translation.y, velocity.y, detented)
+          springPullBack()
+          if (commit && canExpandRef.current && !breakdownOpenRef.current) {
+            if (!detented) hapticImpact('light')
+            setBreakdownOpen(true)
+          }
+          return
+        }
+        if (
+          recognizer.state === GestureRecognizerState.Cancelled ||
+          recognizer.state === GestureRecognizerState.Failed
+        ) {
+          pullRamp.reset()
+          springPullBack()
+        }
+      }
+    } catch {
+      // The renderer can release the recognizer between creation and setup.
+    }
+    return () => {
+      stopPullAnimators()
+      try {
+        pullPan.dispose()
+      } catch {
+        // Already released by the renderer.
+      }
+    }
+  }, [pullPan, pullRamp, stopPullAnimators, applyPullOffset, springPullBack])
 
   const openPlanScreen = (
     screen: keyof Pick<
@@ -765,8 +938,6 @@ function HoyScreenContent() {
   const canAllocate =
     state.goals?.some((goal) => goal.status === 'active') ||
     state.debts.some((debt) => debt.active && debt.balance > 0)
-  const layout = useAdaptiveLayout()
-  const split = state.initialized && layout.supportsColumns
   const goals = (
     <GoalsSection
       onOpenGoals={() => openPlanScreen('MetasHome')}
@@ -786,6 +957,8 @@ function HoyScreenContent() {
         top={paddingTop}
         bottom={getFloatingBottomContentOffset(insets.bottom, layout.adaptive)}
         onScroll={header.onScroll}
+        onFirstScroll={handleFirstScroll}
+        firstGestureRecognizers={firstGestureRecognizers}
         first={
           !state.initialized ? (
             <View
@@ -827,34 +1000,38 @@ function HoyScreenContent() {
                   paddingHorizontal: spacing.lg + spacing.xs,
                 }}
               >
-                <SpendingHero
-                  safe={safe}
-                  pocketReview={
-                    uncovered.length
-                      ? uncovered.map(([id, row]) => (
-                          <SettingsRow
-                            key={id}
-                            title={pocketDisplayLabelById(state, id)}
-                            subtitle={
-                              row.balance < 0
-                                ? `Saldo negativo · ${formatCOP(row.balance)}`
-                                : `Faltan ${formatCOP(-row.remaining)} para pagos`
-                            }
-                            isLast
-                            onPress={() =>
-                              rootNavigation.navigate('AjustarSaldoSheet', { pocketId: id })
-                            }
-                          />
-                        ))
-                      : undefined
-                  }
-                  onEditBalance={() => rootNavigation.navigate('AjustarSaldoSheet')}
-                  onEditPayday={() =>
-                    cycle.ruleId
-                      ? rootNavigation.navigate('MovimientoFormSheet', { ruleId: cycle.ruleId })
-                      : rootNavigation.navigate('DiasPagoSheet')
-                  }
-                />
+                <View ref={heroPullRef}>
+                  <SpendingHero
+                    safe={safe}
+                    breakdownOpen={breakdownOpen}
+                    onBreakdownOpenChange={setBreakdownOpen}
+                    pocketReview={
+                      uncovered.length
+                        ? uncovered.map(([id, row]) => (
+                            <SettingsRow
+                              key={id}
+                              title={pocketDisplayLabelById(state, id)}
+                              subtitle={
+                                row.balance < 0
+                                  ? `Saldo negativo · ${formatCOP(row.balance)}`
+                                  : `Faltan ${formatCOP(-row.remaining)} para pagos`
+                              }
+                              isLast
+                              onPress={() =>
+                                rootNavigation.navigate('AjustarSaldoSheet', { pocketId: id })
+                              }
+                            />
+                          ))
+                        : undefined
+                    }
+                    onEditBalance={() => rootNavigation.navigate('AjustarSaldoSheet')}
+                    onEditPayday={() =>
+                      cycle.ruleId
+                        ? rootNavigation.navigate('MovimientoFormSheet', { ruleId: cycle.ruleId })
+                        : rootNavigation.navigate('DiasPagoSheet')
+                    }
+                  />
+                </View>
               </View>
               {split ? goals : null}
             </>
@@ -862,7 +1039,11 @@ function HoyScreenContent() {
         }
         second={
           state.initialized ? (
-            <ConnectedSurface detached={split} backdropColor={backdropColor}>
+            <ConnectedSurface
+              detached={split}
+              backdropColor={backdropColor}
+              surfaceRef={surfacePullRef}
+            >
               <AlertRow
                 shortfall={shortfall}
                 onOpenCommitment={openCommitment}

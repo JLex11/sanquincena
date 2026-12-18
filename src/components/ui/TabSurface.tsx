@@ -1,5 +1,5 @@
-import { View } from 'nitro-ui-renderer'
-import type { ReactNode } from 'react'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import type { ReactNode, RefObject } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { useTheme } from '../../theme/tokens'
 
@@ -7,10 +7,12 @@ export function ConnectedSurface({
   backdropColor,
   children,
   detached = false,
+  surfaceRef,
 }: {
   backdropColor: string
   children: ReactNode
   detached?: boolean
+  surfaceRef?: RefObject<ViewRef | null>
 }) {
   const { colors, radii, spacing } = useTheme()
   if (detached) return children
@@ -24,6 +26,7 @@ export function ConnectedSurface({
         style={{ background: colors.canvas }}
       />
       <View
+        ref={surfaceRef}
         layout={{ paddingHorizontal: inset, paddingTop: inset }}
         style={{ background: colors.canvas, cornerRadius: radius }}
       >

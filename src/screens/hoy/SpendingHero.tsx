@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import {
@@ -20,18 +20,25 @@ function Breakdown({
   rows,
   children,
   width,
+  open,
+  onOpenChange,
   onEditBalance,
 }: {
   rows: ReturnType<typeof spendingSummary>['rows']
   children?: ReactNode
   width: number
+  open: boolean
+  onOpenChange: (next: boolean) => void
   onEditBalance: () => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
-  const [open, setOpen] = useState(false)
-  const [mounted, setMounted] = useState(false)
+  const [mounted, setMounted] = useState(open)
   const chevron = useRef<ViewRef | null>(null)
   useDisclosureChevron(chevron, open)
+  useEffect(() => {
+    if (open) setMounted(true)
+  }, [open])
+  const showContent = mounted || open
   // AnimatedHeight needs the expanded height before layout. Stack the whole
   // column if either the font scale or a long COP value leaves little room.
   const body = typography.bodyMd
@@ -62,10 +69,10 @@ function Breakdown({
         }
         onPress={() => {
           if (!open) setMounted(true)
-          setOpen(!open)
+          onOpenChange(!open)
         }}
       />
-      {mounted ? (
+      {showContent ? (
         <AnimatedHeight
           targetHeight={open ? height : 0}
           closing={!open}
@@ -146,15 +153,22 @@ function Breakdown({
 export function SpendingHero({
   safe,
   pocketReview,
+  breakdownOpen,
+  onBreakdownOpenChange,
   onEditBalance,
   onEditPayday,
 }: {
   safe: ReturnType<typeof useSafeToSpend>
   pocketReview?: ReactNode
+  breakdownOpen?: boolean
+  onBreakdownOpenChange?: (open: boolean) => void
   onEditBalance: () => void
   onEditPayday: () => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = breakdownOpen ?? localOpen
+  const setOpen = onBreakdownOpenChange ?? setLocalOpen
   const amountRef = useRef<ViewRef | null>(null)
   const { supportsColumns, contentWidth, adaptive, usableHeight } = useAdaptiveLayout()
   const compact = adaptive && usableHeight < 320
@@ -249,7 +263,13 @@ export function SpendingHero({
         <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
       </FloatingPill>
       {!balanceOnly ? (
-        <Breakdown rows={summary.rows} width={width} onEditBalance={onEditBalance}>
+        <Breakdown
+          rows={summary.rows}
+          width={width}
+          open={open}
+          onOpenChange={setOpen}
+          onEditBalance={onEditBalance}
+        >
           {pocketReview}
         </Breakdown>
       ) : null}

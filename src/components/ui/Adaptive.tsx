@@ -3,6 +3,7 @@ import {
   type ScrollEvent,
   ScrollView,
   ScrollViewContent,
+  type ScrollViewProps,
   useRootContext,
   useSafeAreaInsets,
   View,
@@ -135,6 +136,8 @@ export function AdaptiveScrollColumns({
   top,
   bottom,
   onScroll,
+  onFirstScroll,
+  firstGestureRecognizers,
   first,
   second,
   contentRef,
@@ -143,6 +146,10 @@ export function AdaptiveScrollColumns({
   top: number
   bottom: number
   onScroll: (event: ScrollEvent) => void
+  /** Fires for the first ScrollView in both single-column and split modes. */
+  onFirstScroll?: (event: ScrollEvent) => void
+  /** Optional gesture recognizers attached to the first ScrollView. */
+  firstGestureRecognizers?: ScrollViewProps['gestureRecognizers']
   first: ReactNode
   second: ReactNode
   /** Wraps the scroll columns so a FloatingHeader can sample them for live blur. */
@@ -154,6 +161,13 @@ export function AdaptiveScrollColumns({
     showsVerticalScrollIndicator: false,
     contentInsetAdjustmentBehavior: 'never',
   } as const
+  const handleFirstScroll =
+    onFirstScroll || !split
+      ? (event: ScrollEvent) => {
+          onFirstScroll?.(event)
+          if (!split) onScroll(event)
+        }
+      : undefined
   return (
     <View
       ref={contentRef}
@@ -165,7 +179,11 @@ export function AdaptiveScrollColumns({
           : {}),
       }}
     >
-      <ScrollView {...scrollProps} onScroll={split ? undefined : onScroll}>
+      <ScrollView
+        {...scrollProps}
+        gestureRecognizers={firstGestureRecognizers}
+        onScroll={handleFirstScroll}
+      >
         <ScrollViewContent layout={{ paddingBottom: bottom }}>
           {first}
           {split ? null : second}
