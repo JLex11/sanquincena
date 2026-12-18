@@ -119,13 +119,18 @@ function RecoveryScreen() {
       layout={{
         flex: 1,
         justifyContent: 'center',
-        paddingHorizontal: spacing.pageMargin,
+        paddingLeft: Math.max(insets.left, spacing.pageMargin),
+        paddingRight: Math.max(insets.right, spacing.pageMargin),
         paddingTop: insets.top,
         paddingBottom: insets.bottom,
       }}
       style={{ background: colors.background }}
     >
-      <Card variant="warning" padding={spacing.lg} layout={{ gap: spacing.md }}>
+      <Card
+        variant="warning"
+        padding={spacing.lg}
+        layout={{ gap: spacing.md, alignSelf: 'center', width: '100%', maxWidth: 560 }}
+      >
         <Text
           color={colors.onSurface}
           fontSize={typography.titleLg.fontSize}

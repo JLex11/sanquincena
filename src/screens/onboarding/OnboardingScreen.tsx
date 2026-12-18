@@ -188,10 +188,14 @@ export function OnboardingScreen() {
     : step === 0
       ? '¿Cuánto tienes hoy?'
       : '¿Qué pagas cada mes?'
+  const leftEdge = layout.adaptive ? gutter + insets.left : 0
+  const rightEdge = layout.adaptive ? gutter + insets.right : 0
   const footer = (
     <View
       layout={{
         padding: spacing.pageMargin,
+        paddingLeft: spacing.pageMargin + leftEdge,
+        paddingRight: spacing.pageMargin + rightEdge,
         paddingBottom: Math.max(insets.bottom, spacing.md) + keyboardInset,
       }}
     >
@@ -232,8 +236,6 @@ export function OnboardingScreen() {
     <View
       layout={{
         flex: 1,
-        marginLeft: layout.adaptive ? gutter + insets.left : 0,
-        marginRight: layout.adaptive ? gutter + insets.right : 0,
       }}
       style={{ background: colors.canvas }}
     >
@@ -241,7 +243,8 @@ export function OnboardingScreen() {
         style={{ background: colors.primaryContainer }}
         layout={{
           paddingTop: insets.top + spacing.sm,
-          paddingHorizontal: spacing.pageMargin,
+          paddingLeft: spacing.pageMargin + (layout.adaptive ? gutter + insets.left : 0),
+          paddingRight: spacing.pageMargin + (layout.adaptive ? gutter + insets.right : 0),
           paddingBottom: compact ? spacing.sm : spacing.lg,
           gap: spacing.sm,
         }}
@@ -268,180 +271,184 @@ export function OnboardingScreen() {
       >
         <ScrollViewContent layout={{ paddingBottom: spacing.pageMargin }}>
           <ConnectedSurface backdropColor={colors.primaryContainer}>
-            <StepPage active>
-              {short ? heading : null}
-              {step === 0 ? (
-                <>
-                  <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                    Calcula cuánto puedes gastar hasta tu próximo pago. Tus datos se guardan en tu
-                    teléfono, sin conectar tu banco.
-                  </Text>
-                  <MoneyInput
-                    ref={balanceRef}
-                    label="Saldo en cuentas y efectivo"
-                    value={balance}
-                    placeholder="Escribe el saldo"
-                    initialEmptyIfZero={emptyBalance || balance !== 0}
-                    onEmptyChange={(empty) => {
-                      setEmptyBalance(empty)
-                      setError(undefined)
-                    }}
-                    onChangeValue={setBalance}
-                    error={error?.field === 'balance' ? error.message : undefined}
-                  />
-                  <View layout={{ gap: spacing.sm }}>
-                    <FormChapter title="¿Cómo te pagan?" />
-                    <SegmentedControl<Frequency>
-                      variant="tonal"
-                      options={frequencies}
-                      value={income.frequency}
-                      onChange={(frequency) => {
-                        if (frequency === income.frequency) return
-                        incomeDrafts.current[income.frequency] = income
-                        updateIncome(
-                          incomeDrafts.current[frequency] ?? {
-                            ...initialIncome,
-                            frequency,
-                            payday: frequency === 'monthly' ? '30' : '15/30',
-                          },
-                        )
+            <View layout={{ paddingLeft: leftEdge, paddingRight: rightEdge }}>
+              <StepPage active>
+                {short ? heading : null}
+                {step === 0 ? (
+                  <>
+                    <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+                      Calcula cuánto puedes gastar hasta tu próximo pago. Tus datos se guardan en tu
+                      teléfono, sin conectar tu banco.
+                    </Text>
+                    <MoneyInput
+                      ref={balanceRef}
+                      label="Saldo en cuentas y efectivo"
+                      value={balance}
+                      placeholder="Escribe el saldo"
+                      initialEmptyIfZero={emptyBalance || balance !== 0}
+                      onEmptyChange={(empty) => {
+                        setEmptyBalance(empty)
+                        setError(undefined)
                       }}
-                      fullWidth
+                      onChangeValue={setBalance}
+                      error={error?.field === 'balance' ? error.message : undefined}
                     />
-                  </View>
-                  {income.frequency !== 'variable' ? (
-                    <>
-                      <View layout={{ gap: spacing.sm }}>
-                        <Text {...typography.titleMd} color={colors.onSurface}>
-                          {monthly ? 'Día de pago' : 'Días de pago'}
-                        </Text>
-                        <SegmentedControl<Payday>
-                          variant="tonal"
-                          options={monthly ? monthlyDays : twiceMonthlyDays}
-                          value={income.payday}
-                          onChange={(payday) => updateIncome({ payday })}
-                          fullWidth
-                        />
-                        {income.payday === 'custom' ? (
-                          <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                            <TextField
-                              label={monthly ? 'Día del mes' : 'Primer día'}
-                              value={income.first}
-                              inputRef={firstDay}
-                              keyboardType="numeric"
-                              onChangeText={(first) => updateIncome({ first })}
-                              onBeforeTextChange={(e) => sanitizeDayInput(e.proposedText)}
-                              layout={{ flex: 1 }}
-                            />
-                            {!monthly ? (
+                    <View layout={{ gap: spacing.sm }}>
+                      <FormChapter title="¿Cómo te pagan?" />
+                      <SegmentedControl<Frequency>
+                        variant="tonal"
+                        options={frequencies}
+                        value={income.frequency}
+                        onChange={(frequency) => {
+                          if (frequency === income.frequency) return
+                          incomeDrafts.current[income.frequency] = income
+                          updateIncome(
+                            incomeDrafts.current[frequency] ?? {
+                              ...initialIncome,
+                              frequency,
+                              payday: frequency === 'monthly' ? '30' : '15/30',
+                            },
+                          )
+                        }}
+                        fullWidth
+                      />
+                    </View>
+                    {income.frequency !== 'variable' ? (
+                      <>
+                        <View layout={{ gap: spacing.sm }}>
+                          <Text {...typography.titleMd} color={colors.onSurface}>
+                            {monthly ? 'Día de pago' : 'Días de pago'}
+                          </Text>
+                          <SegmentedControl<Payday>
+                            variant="tonal"
+                            options={monthly ? monthlyDays : twiceMonthlyDays}
+                            value={income.payday}
+                            onChange={(payday) => updateIncome({ payday })}
+                            fullWidth
+                          />
+                          {income.payday === 'custom' ? (
+                            <View layout={{ flexDirection: 'row', gap: spacing.md }}>
                               <TextField
-                                label="Segundo día"
-                                value={income.second}
-                                inputRef={secondDay}
+                                label={monthly ? 'Día del mes' : 'Primer día'}
+                                value={income.first}
+                                inputRef={firstDay}
                                 keyboardType="numeric"
-                                onChangeText={(second) => updateIncome({ second })}
+                                onChangeText={(first) => updateIncome({ first })}
                                 onBeforeTextChange={(e) => sanitizeDayInput(e.proposedText)}
                                 layout={{ flex: 1 }}
                               />
-                            ) : null}
-                          </View>
-                        ) : null}
-                        {error?.field === 'days' ? (
-                          <Text {...typography.bodySm} color={colors.error}>
-                            {error.message}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <MoneyInput
-                        key={income.frequency}
-                        label={
-                          monthly ? 'Salario mensual (opcional)' : 'Salario por quincena (opcional)'
-                        }
-                        value={income.salary}
-                        onChangeValue={(salary) => updateIncome({ salary })}
-                      />
-                    </>
-                  ) : null}
-                </>
-              ) : editor ? (
-                <>
-                  <TextField
-                    label="Nombre"
-                    placeholder="Ej. Colegio"
-                    value={editor.draft.title}
-                    onChangeText={(title) => updateDraft({ title })}
-                    error={error?.field === 'title' ? error.message : undefined}
-                  />
-                  <MoneyInput
-                    label="Monto mensual"
-                    value={editor.draft.amount}
-                    onChangeValue={(amount) => updateDraft({ amount })}
-                    error={error?.field === 'amount' ? error.message : undefined}
-                  />
-                  <TextField
-                    label="Día del mes"
-                    placeholder="1 a 31"
-                    value={editor.draft.day}
-                    keyboardType="numeric"
-                    onChangeText={(day) => updateDraft({ day })}
-                    onBeforeTextChange={(e) => sanitizeDayInput(e.proposedText)}
-                    error={error?.field === 'day' ? error.message : undefined}
-                  />
-                  {editingExisting ? (
-                    <Button
-                      title="Quitar pago"
-                      variant="ghost"
-                      onPress={() => {
-                        setPayments(payments.filter((_, index) => index !== editor.index))
-                        cancelEdit()
-                      }}
-                    />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  {payments.length > 0 ? (
-                    <View>
-                      {payments.map(({ id, payment }, index) => (
-                        <SettingsRow
-                          key={id}
-                          title={payment.title}
-                          subtitle={`Día ${payment.dayOfMonth} · ${formatCOP(payment.amount)}`}
-                          onPress={() => edit(index)}
-                          isLast={index === payments.length - 1}
+                              {!monthly ? (
+                                <TextField
+                                  label="Segundo día"
+                                  value={income.second}
+                                  inputRef={secondDay}
+                                  keyboardType="numeric"
+                                  onChangeText={(second) => updateIncome({ second })}
+                                  onBeforeTextChange={(e) => sanitizeDayInput(e.proposedText)}
+                                  layout={{ flex: 1 }}
+                                />
+                              ) : null}
+                            </View>
+                          ) : null}
+                          {error?.field === 'days' ? (
+                            <Text {...typography.bodySm} color={colors.error}>
+                              {error.message}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <MoneyInput
+                          key={income.frequency}
+                          label={
+                            monthly
+                              ? 'Salario mensual (opcional)'
+                              : 'Salario por quincena (opcional)'
+                          }
+                          value={income.salary}
+                          onChangeValue={(salary) => updateIncome({ salary })}
                         />
-                      ))}
-                    </View>
-                  ) : (
-                    <>
-                      <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                        Elige un pago o continúa sin agregar ninguno.
-                      </Text>
+                      </>
+                    ) : null}
+                  </>
+                ) : editor ? (
+                  <>
+                    <TextField
+                      label="Nombre"
+                      placeholder="Ej. Colegio"
+                      value={editor.draft.title}
+                      onChangeText={(title) => updateDraft({ title })}
+                      error={error?.field === 'title' ? error.message : undefined}
+                    />
+                    <MoneyInput
+                      label="Monto mensual"
+                      value={editor.draft.amount}
+                      onChangeValue={(amount) => updateDraft({ amount })}
+                      error={error?.field === 'amount' ? error.message : undefined}
+                    />
+                    <TextField
+                      label="Día del mes"
+                      placeholder="1 a 31"
+                      value={editor.draft.day}
+                      keyboardType="numeric"
+                      onChangeText={(day) => updateDraft({ day })}
+                      onBeforeTextChange={(e) => sanitizeDayInput(e.proposedText)}
+                      error={error?.field === 'day' ? error.message : undefined}
+                    />
+                    {editingExisting ? (
+                      <Button
+                        title="Quitar pago"
+                        variant="ghost"
+                        onPress={() => {
+                          setPayments(payments.filter((_, index) => index !== editor.index))
+                          cancelEdit()
+                        }}
+                      />
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    {payments.length > 0 ? (
                       <View>
-                        {suggestions.map((name, index) => (
+                        {payments.map(({ id, payment }, index) => (
                           <SettingsRow
-                            key={name}
-                            title={name}
-                            isLast={index === suggestions.length - 1}
-                            onPress={() => edit(payments.length, name)}
+                            key={id}
+                            title={payment.title}
+                            subtitle={`Día ${payment.dayOfMonth} · ${formatCOP(payment.amount)}`}
+                            onPress={() => edit(index)}
+                            isLast={index === payments.length - 1}
                           />
                         ))}
                       </View>
-                    </>
-                  )}
-                  <Button
-                    title={payments.length ? 'Agregar otro pago' : 'Agregar un pago diferente'}
-                    variant="secondary"
-                    onPress={() => edit(payments.length)}
-                  />
-                  {error?.field === 'save' ? (
-                    <Text {...typography.bodySm} color={colors.error}>
-                      {error.message}
-                    </Text>
-                  ) : null}
-                </>
-              )}
-            </StepPage>
+                    ) : (
+                      <>
+                        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+                          Elige un pago o continúa sin agregar ninguno.
+                        </Text>
+                        <View>
+                          {suggestions.map((name, index) => (
+                            <SettingsRow
+                              key={name}
+                              title={name}
+                              isLast={index === suggestions.length - 1}
+                              onPress={() => edit(payments.length, name)}
+                            />
+                          ))}
+                        </View>
+                      </>
+                    )}
+                    <Button
+                      title={payments.length ? 'Agregar otro pago' : 'Agregar un pago diferente'}
+                      variant="secondary"
+                      onPress={() => edit(payments.length)}
+                    />
+                    {error?.field === 'save' ? (
+                      <Text {...typography.bodySm} color={colors.error}>
+                        {error.message}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+              </StepPage>
+            </View>
           </ConnectedSurface>
           {inlineFooter ? footer : null}
         </ScrollViewContent>

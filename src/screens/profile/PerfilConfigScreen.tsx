@@ -598,7 +598,8 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const bottomInset = Math.max(insets.bottom, 20) + keyboardInset + spacing.xl
   const contentPadding = {
     paddingTop: split ? insets.top + spacing.lg : spacing.lg,
-    paddingHorizontal: spacing.pageMargin,
+    paddingLeft: spacing.pageMargin + (layout.adaptive && !split ? insets.left + gutter : 0),
+    paddingRight: spacing.pageMargin + (layout.adaptive ? insets.right + gutter : 0),
     paddingBottom: bottomInset,
   }
   return (
@@ -606,15 +607,17 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       layout={{
         flex: 1,
         flexDirection: split ? 'row' : 'column',
-        marginLeft: layout.adaptive ? gutter + insets.left : 0,
-        marginRight: layout.adaptive ? gutter + insets.right : 0,
       }}
       style={{ background: colors.canvas }}
     >
       {split ? (
         <>
           <ScrollView
-            layout={{ flex: 0, width: menuWidth }}
+            layout={{
+              flex: 0,
+              width: menuWidth + (layout.adaptive ? insets.left + gutter : 0),
+              paddingLeft: layout.adaptive ? insets.left + gutter : 0,
+            }}
             style={{ background: colors.primaryContainer }}
             contentInsetAdjustmentBehavior="never"
           >

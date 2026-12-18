@@ -25,7 +25,11 @@ import {
   ToggleSwitch,
   useScrollingHeader,
 } from '../../components/ui'
-import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  AdaptiveListDetail,
+  useAdaptiveContentInsets,
+  useAdaptiveLayout,
+} from '../../components/ui/Adaptive'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
@@ -108,6 +112,7 @@ function DebtDetail({
   debtId: string
 }) {
   const layout = useAdaptiveLayout()
+  const contentInsets = useAdaptiveContentInsets()
   const state = useFinancialState()
   const simple = useExperience() === 'simple'
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -345,7 +350,11 @@ function DebtDetail({
           showsVerticalScrollIndicator={false}
         >
           <ScrollViewContent
-            layout={{ paddingBottom: bottom, paddingHorizontal: split ? spacing.pageMargin : 0 }}
+            layout={{
+              paddingBottom: bottom,
+              paddingLeft: split ? spacing.pageMargin : 0,
+              paddingRight: (split ? spacing.pageMargin : 0) + contentInsets.right,
+            }}
           >
             <View
               layout={{

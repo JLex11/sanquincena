@@ -16,6 +16,7 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { useTheme } from '../../theme/tokens'
@@ -28,8 +29,23 @@ const empty = classifyLayout(
 )
 const LayoutContext = createContext<AdaptiveLayout>(empty)
 const CollapseContext = createContext(() => {})
+const ScaffoldInsetsContext = createContext<{ left: number; right: number } | null>(null)
 export function useAdaptiveLayout() {
   return useContext(LayoutContext)
+}
+/**
+ * Horizontal safe-area insets still owed by content and floating chrome.
+ * Inside `AdaptiveScaffold`, left is already reserved by the rail/sidebar
+ * margin while right bleeds edge-to-edge behind cutouts and system bars.
+ */
+export function useAdaptiveContentInsets() {
+  const scaffold = useContext(ScaffoldInsetsContext)
+  const { adaptive, safeArea } = useAdaptiveLayout()
+  if (scaffold) return scaffold
+  return {
+    left: adaptive ? safeArea.left : 0,
+    right: adaptive ? safeArea.right : 0,
+  }
 }
 export function AdaptiveScaffold({
   children,
@@ -40,16 +56,25 @@ export function AdaptiveScaffold({
 }) {
   const { adaptive, safeArea, navigationWidth } = useAdaptiveLayout()
   const { colors } = useTheme()
+  const contentInsets = useMemo(
+    () => ({
+      left: 0,
+      right: adaptive ? safeArea.right : 0,
+    }),
+    [adaptive, safeArea.right],
+  )
   return (
     <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <View
         layout={{
           flex: 1,
           marginLeft: adaptive ? safeArea.left + navigationWidth : 0,
-          marginRight: adaptive ? safeArea.right : 0,
+          marginRight: 0,
         }}
       >
-        {children}
+        <ScaffoldInsetsContext.Provider value={contentInsets}>
+          {children}
+        </ScaffoldInsetsContext.Provider>
       </View>
     </View>
   )
@@ -156,18 +181,29 @@ export function AdaptiveScrollColumns({
   contentRef?: RefObject<ViewRef | null>
 }) {
   const { spacing } = useTheme()
+  const contentInsets = useAdaptiveContentInsets()
+  const firstOffsetRef = useRef(0)
+  const secondOffsetRef = useRef(0)
   const scrollProps = {
     layout: { flex: 1 },
     showsVerticalScrollIndicator: false,
     contentInsetAdjustmentBehavior: 'never',
   } as const
-  const handleFirstScroll =
-    onFirstScroll || !split
-      ? (event: ScrollEvent) => {
-          onFirstScroll?.(event)
-          if (!split) onScroll(event)
-        }
-      : undefined
+  const reportSplitScroll = (column: 'first' | 'second', event: ScrollEvent) => {
+    const y = Math.max(0, event.contentOffset.y)
+    if (column === 'first') firstOffsetRef.current = y
+    else secondOffsetRef.current = y
+    const maxY = Math.max(firstOffsetRef.current, secondOffsetRef.current)
+    onScroll(maxY === y ? event : { ...event, contentOffset: { ...event.contentOffset, y: maxY } })
+  }
+  const handleFirstScroll = (event: ScrollEvent) => {
+    onFirstScroll?.(event)
+    if (split) reportSplitScroll('first', event)
+    else onScroll(event)
+  }
+  const handleSecondScroll = (event: ScrollEvent) => {
+    reportSplitScroll('second', event)
+  }
   return (
     <View
       ref={contentRef}
@@ -175,7 +211,11 @@ export function AdaptiveScrollColumns({
         flex: 1,
         flexDirection: split ? 'row' : 'column',
         ...(split
-          ? { paddingTop: top, paddingHorizontal: spacing.pageMargin, gap: spacing.lg }
+          ? {
+              paddingLeft: spacing.pageMargin + contentInsets.left,
+              paddingRight: spacing.pageMargin + contentInsets.right,
+              gap: spacing.lg,
+            }
           : {}),
       }}
     >
@@ -184,14 +224,21 @@ export function AdaptiveScrollColumns({
         gestureRecognizers={firstGestureRecognizers}
         onScroll={handleFirstScroll}
       >
-        <ScrollViewContent layout={{ paddingBottom: bottom }}>
+        <ScrollViewContent
+          layout={{
+            ...(split ? { paddingTop: top } : {}),
+            paddingBottom: bottom,
+          }}
+        >
           {first}
           {split ? null : second}
         </ScrollViewContent>
       </ScrollView>
       {split ? (
-        <ScrollView {...scrollProps}>
-          <ScrollViewContent layout={{ paddingBottom: bottom }}>{second}</ScrollViewContent>
+        <ScrollView {...scrollProps} onScroll={handleSecondScroll}>
+          <ScrollViewContent layout={{ paddingTop: top, paddingBottom: bottom }}>
+            {second}
+          </ScrollViewContent>
         </ScrollView>
       ) : null}
     </View>

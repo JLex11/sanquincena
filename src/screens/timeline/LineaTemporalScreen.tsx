@@ -27,7 +27,11 @@ import {
   SegmentedControl,
   useScrollingHeader,
 } from '../../components/ui'
-import { AdaptiveListDetail, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  AdaptiveListDetail,
+  useAdaptiveContentInsets,
+  useAdaptiveLayout,
+} from '../../components/ui/Adaptive'
 import { movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -620,6 +624,7 @@ export function LineaTemporalScreen({
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
   const layout = useAdaptiveLayout()
+  const contentInsets = useAdaptiveContentInsets()
   const contentTopOffset = getFloatingHeaderContentOffset(
     insets.top,
     false,
@@ -1112,7 +1117,12 @@ export function LineaTemporalScreen({
           showsVerticalScrollIndicator={false}
           style={{ background: colors.canvas }}
         >
-          <ScrollViewContent layout={{ paddingBottom: bottom }}>
+          <ScrollViewContent
+            layout={{
+              paddingBottom: bottom,
+              paddingRight: contentInsets.right,
+            }}
+          >
             <View
               layout={{
                 paddingHorizontal: spacing.pageMargin,
@@ -1140,7 +1150,10 @@ export function LineaTemporalScreen({
               <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
                 <ScrollViewContent
                   layout={{
-                    paddingHorizontal: spacing.pageMargin,
+                    paddingLeft: contentInsets.left + spacing.pageMargin,
+                    paddingRight:
+                      (months.length > 0 && layout.supportsTwoPanes ? 0 : contentInsets.right) +
+                      spacing.pageMargin,
                     paddingTop: contentTopOffset + spacing.md,
                     paddingBottom: bottom,
                     ...(layout.adaptive
@@ -1177,7 +1190,7 @@ export function LineaTemporalScreen({
             ) : (
               <List
                 dataSource={dataSource}
-                onScroll={layout.adaptive ? undefined : header.onScroll}
+                onScroll={header.onScroll}
                 anchorItem={
                   selectedKey
                     ? { type: 'eventRow', key: `event:${selectedKey}`, alignment: 0.5 }
@@ -1185,8 +1198,12 @@ export function LineaTemporalScreen({
                 }
                 renderers={renderers}
                 estimatedItemSize={80}
-                contentPadding={{ bottom }}
-                layout={{ flex: 1, marginTop: layout.adaptive ? contentTopOffset : 0 }}
+                contentPadding={{
+                  top: layout.adaptive ? contentTopOffset : 0,
+                  bottom,
+                  right: months.length > 0 && layout.supportsTwoPanes ? 0 : contentInsets.right,
+                }}
+                layout={{ flex: 1 }}
               />
             )}
           </View>
@@ -1215,8 +1232,10 @@ export function LineaTemporalScreen({
               layout={{
                 position: 'absolute',
                 bottom: getFloatingBottomContentOffset(insets.bottom, layout.adaptive),
-                left: spacing.pageMargin,
-                right: spacing.pageMargin,
+                left: contentInsets.left + spacing.pageMargin,
+                right:
+                  (months.length > 0 && layout.supportsTwoPanes ? 0 : contentInsets.right) +
+                  spacing.pageMargin,
               }}
             >
               <View

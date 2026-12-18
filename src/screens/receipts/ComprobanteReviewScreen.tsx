@@ -80,7 +80,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const { split, previewWidth, compactPreview } = receiptLayout(layout)
-  const safeWidth = layout.adaptive ? { marginLeft: insets.left, marginRight: insets.right } : {}
+  const safeWidth = layout.adaptive ? { paddingLeft: insets.left, paddingRight: insets.right } : {}
   const measuredKeyboard = useKeyboardInset()
   const appKeyboard = useAppKeyboardInset()
 

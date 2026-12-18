@@ -1,0 +1,10 @@
+<resources>
+  <!-- Draw behind the display cutout in landscape on API 28–34 (API 35+ defaults to always). -->
+  <style name="NitroUITheme" parent="NitroUIThemeBase">
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+  </style>
+
+  <style name="SanQuincenaBottomSheetDialogTheme" parent="SanQuincenaBottomSheetDialogThemeBase">
+    <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+  </style>
+</resources>

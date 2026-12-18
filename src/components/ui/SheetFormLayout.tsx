@@ -255,6 +255,10 @@ function SheetFormLayoutInner({
     return () => clearTimeout(timer)
   })
 
+  const fullscreenSideInsets = adaptive && !centered
+  const leftEdge = fullscreenSideInsets ? safeAreaInsets.left : 0
+  const rightEdge = fullscreenSideInsets ? safeAreaInsets.right : 0
+
   return (
     <FieldActionMenuHost>
       <View
@@ -263,9 +267,13 @@ function SheetFormLayoutInner({
           justifyContent: 'center',
           ...(adaptive
             ? {
-                paddingLeft: safeAreaInsets.left,
-                paddingRight: safeAreaInsets.right,
-                paddingVertical: centered ? spacing.lg : 0,
+                ...(centered
+                  ? {
+                      paddingLeft: safeAreaInsets.left,
+                      paddingRight: safeAreaInsets.right,
+                      paddingVertical: spacing.lg,
+                    }
+                  : {}),
               }
             : {}),
         }}
@@ -295,9 +303,17 @@ function SheetFormLayoutInner({
             onClose={onClose}
             closeLabel={closeLabel}
             showGrabber={adaptive ? false : showGrabber}
-            respectSafeAreaTop={adaptive || respectSafeAreaTop}
+            respectSafeAreaTop={formMode === 'fullscreen' || (!adaptive && respectSafeAreaTop)}
             rightAction={rightAction}
             leftAction={leftAction}
+            layout={
+              fullscreenSideInsets
+                ? {
+                    paddingLeft: spacing.lg + leftEdge,
+                    paddingRight: spacing.lg + rightEdge,
+                  }
+                : undefined
+            }
           />
 
           {(stepPages?.pages ?? [children]).map((page, index) => (
@@ -319,7 +335,8 @@ function SheetFormLayoutInner({
                 <View
                   ref={stepPages ? undefined : contentRef}
                   layout={{
-                    paddingHorizontal: spacing.pageMargin,
+                    paddingLeft: spacing.pageMargin + leftEdge,
+                    paddingRight: spacing.pageMargin + rightEdge,
                     paddingTop: keyboardOpen ? spacing.md : spacing.lg,
                     paddingBottom:
                       footerPlacement === 'fixed' && footer
@@ -355,7 +372,8 @@ function SheetFormLayoutInner({
               ) : null}
               <View
                 layout={{
-                  paddingHorizontal: spacing.pageMargin,
+                  paddingLeft: spacing.pageMargin + leftEdge,
+                  paddingRight: spacing.pageMargin + rightEdge,
                   paddingTop: keyboardOpen ? spacing.sm : spacing.md,
                   paddingBottom:
                     !isAndroidAutoFit && keyboardInset > 0

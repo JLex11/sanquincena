@@ -1,4 +1,5 @@
 <resources>
-  <!-- The dialog can survive a rotation from a phone to a two-column layout. -->
-  <dimen name="material_bottom_sheet_max_width">880dp</dimen>
+  <!-- Let fullscreen landscape/tablet sheets span edge-to-edge across the full window;
+       SheetFormLayout caps centered card width in JS (560/880). -->
+  <dimen name="material_bottom_sheet_max_width">2400dp</dimen>
 </resources>

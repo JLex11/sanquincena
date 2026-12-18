@@ -36,7 +36,7 @@ import {
 } from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
 import { type LayoutProps, spacing, useTheme } from '../../theme/tokens'
-import { useAdaptiveLayout } from './Adaptive'
+import { useAdaptiveContentInsets, useAdaptiveLayout } from './Adaptive'
 import { useAppSidebar } from './AppSidebar'
 import { countFloatingHeaderActions, getFloatingHeaderTitleInsets } from './floatingHeaderLayout'
 import { GlassBackdrop } from './GlassBackdrop'
@@ -66,18 +66,14 @@ export function getFloatingHeaderContentOffset(
   hasSecondaryRow = false,
   compact = false,
 ): number {
-  if (compact)
-    return (
-      insetTop +
-      48 +
-      (hasSecondaryRow ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0)
-    )
+  const topGap = compact ? spacing.xs : FLOATING_HEADER_TOP_GAP
+  const bottomGap = compact ? spacing.sm : 14
   return (
     insetTop +
-    FLOATING_HEADER_TOP_GAP +
+    topGap +
     FLOATING_HEADER_BAR_HEIGHT +
     (hasSecondaryRow ? FLOATING_HEADER_SECONDARY_GAP + FLOATING_HEADER_SECONDARY_HEIGHT : 0) +
-    14
+    bottomGap
   )
 }
 
@@ -816,6 +812,7 @@ export function FloatingHeader({
   const routeName = route.name
   // Without the provider there is nothing to open: hide the button entirely.
   const { adaptive, headerMode, usableHeight, contentWidth } = useAdaptiveLayout()
+  const contentInsets = useAdaptiveContentInsets()
   const menuWidth = adaptive
     ? Math.max(44, Math.min(248, contentWidth - 2 * spacing.pageMargin))
     : 248
@@ -823,7 +820,7 @@ export function FloatingHeader({
   const hasSidebarButton = showSidebarButton && sidebar !== null && !adaptive
   const sidebarOpen = sidebar?.open ?? false
   const insets = useSafeAreaInsets()
-  const topY = insets.top + (headerMode === 'compact' ? 2 : FLOATING_HEADER_TOP_GAP)
+  const topY = insets.top + (headerMode === 'compact' ? spacing.xs : FLOATING_HEADER_TOP_GAP)
   const hasSecondary = Boolean(secondaryRow)
   const headerHeight =
     topY +
@@ -1034,7 +1031,7 @@ export function FloatingHeader({
             layout={{
               position: 'absolute',
               top: topY,
-              left: spacing.pageMargin,
+              left: contentInsets.left + spacing.pageMargin,
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.sm,
@@ -1083,8 +1080,8 @@ export function FloatingHeader({
             layout={{
               position: 'absolute',
               top: topY,
-              left: adaptive ? leftInset : sideInset,
-              right: adaptive ? rightInset : sideInset,
+              left: contentInsets.left + (adaptive ? leftInset : sideInset),
+              right: contentInsets.right + (adaptive ? rightInset : sideInset),
               height: FLOATING_HEADER_BAR_HEIGHT,
               justifyContent: 'center',
             }}
@@ -1150,7 +1147,7 @@ export function FloatingHeader({
             layout={{
               position: 'absolute',
               top: topY,
-              right: spacing.pageMargin,
+              right: contentInsets.right + spacing.pageMargin,
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.sm,
@@ -1187,8 +1184,8 @@ export function FloatingHeader({
             layout={{
               position: 'absolute',
               top: topY + FLOATING_HEADER_BAR_HEIGHT + FLOATING_HEADER_SECONDARY_GAP,
-              left: spacing.pageMargin,
-              right: spacing.pageMargin,
+              left: contentInsets.left + spacing.pageMargin,
+              right: contentInsets.right + spacing.pageMargin,
             }}
           >
             {secondaryRow}
@@ -1207,7 +1204,7 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            left: adaptive ? spacing.pageMargin : sideInset,
+            left: contentInsets.left + (adaptive ? spacing.pageMargin : sideInset),
             width: menuWidth,
           }}
         >
@@ -1256,8 +1253,8 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY - spacing.xs,
-            left: spacing.pageMargin,
-            right: spacing.pageMargin,
+            left: contentInsets.left + spacing.pageMargin,
+            right: contentInsets.right + spacing.pageMargin,
           }}
         >
           <MenuSurface
@@ -1284,7 +1281,7 @@ export function FloatingHeader({
           layout={{
             position: 'absolute',
             top: topY + FLOATING_HEADER_BAR_HEIGHT + 8,
-            right: spacing.pageMargin,
+            right: contentInsets.right + spacing.pageMargin,
             width: menuWidth,
           }}
         >

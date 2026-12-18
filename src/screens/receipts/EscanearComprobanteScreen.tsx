@@ -232,11 +232,15 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.background }}>
       {adaptive ? (
-        <ScrollView
-          layout={{ flex: 1, marginLeft: insets.left, marginRight: insets.right }}
-          contentInsetAdjustmentBehavior="never"
-        >
-          <ScrollViewContent layout={{ flexGrow: 1, paddingBottom: insets.bottom + spacing.md }}>
+        <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+          <ScrollViewContent
+            layout={{
+              flexGrow: 1,
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+              paddingBottom: insets.bottom + spacing.md,
+            }}
+          >
             <AdaptiveContent maxWidth={560}>{content}</AdaptiveContent>
           </ScrollViewContent>
         </ScrollView>

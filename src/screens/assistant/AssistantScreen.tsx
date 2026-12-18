@@ -26,7 +26,7 @@ import {
   useAppKeyboardInset,
   useScrollingHeader,
 } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
@@ -594,6 +594,7 @@ export function AssistantScreen() {
 
 function AssistantSession() {
   const layout = useAdaptiveLayout()
+  const contentInsets = useAdaptiveContentInsets()
   const compact = layout.headerMode === 'compact'
   const [historyPreference, setHistoryPreference] = useState<
     Partial<Record<'compact' | 'tall', boolean>>
@@ -955,7 +956,7 @@ function AssistantSession() {
 
   // The first welcome row paints its own tint behind the floating header.
   // For turns, native list padding keeps anchors below the controls.
-  const fixedHeader = layout.adaptive || !!settlement
+  const fixedHeader = !!settlement
   const floatingInset = fixedHeader ? 0 : headerTop
   const introInset = showIntro && !historyItems.length ? floatingInset : 0
   const [dataSource] = useState(() =>
@@ -1265,8 +1266,9 @@ function AssistantSession() {
     () => ({
       top: introInset ? 0 : floatingInset,
       bottom: bottomPadding + dockHeight + spacing.sm,
+      right: contentInsets.right,
     }),
-    [introInset, floatingInset, bottomPadding, dockHeight, spacing.sm],
+    [introInset, floatingInset, bottomPadding, dockHeight, contentInsets.right, spacing.sm],
   )
   const suggestions = [
     ...nextStepChips,
@@ -1731,7 +1733,8 @@ function AssistantSession() {
             left: 0,
             right: 0,
             bottom: bottomPadding,
-            paddingHorizontal: spacing.pageMargin,
+            paddingLeft: spacing.pageMargin,
+            paddingRight: spacing.pageMargin + contentInsets.right,
             gap: spacing.xs,
           }}
         >

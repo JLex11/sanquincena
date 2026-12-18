@@ -167,9 +167,9 @@ export function PrestacionesScreen() {
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const empty = !view.isConfigured || !view.calculation
   const gutter = Math.max(0, (layout.contentWidth - (empty ? 560 : split ? 1120 : 760)) / 2)
-  const frame = layout.adaptive
-    ? { flex: 1, marginLeft: insets.left + gutter, marginRight: insets.right + gutter }
-    : { flex: 1 }
+  const frame = { flex: 1 }
+  const leftEdge = layout.adaptive ? insets.left + gutter : 0
+  const rightEdge = layout.adaptive ? insets.right + gutter : 0
   const { patchPayrollSchedule, syncPayrollSchedule } = useFinancialActions()
   const [message, setMessage] = useState<{ scope: 'sync' | 'schedule'; text: string } | undefined>()
 
@@ -185,7 +185,8 @@ export function PrestacionesScreen() {
             <ScrollViewContent
               layout={{
                 paddingTop: top + spacing.xl,
-                paddingHorizontal: spacing.pageMargin,
+                paddingLeft: spacing.pageMargin + leftEdge,
+                paddingRight: spacing.pageMargin + rightEdge,
                 paddingBottom: insets.bottom + spacing.xl,
               }}
             >
@@ -287,15 +288,16 @@ export function PrestacionesScreen() {
               style={{ background: colors.primaryContainer }}
               layout={{
                 paddingTop: top,
-                paddingHorizontal: spacing.pageMargin,
-                ...(split
-                  ? {
-                      paddingHorizontal: Math.max(
-                        spacing.pageMargin,
-                        (Math.min(layout.contentWidth, 1120) - 560) / 2,
-                      ),
-                    }
-                  : {}),
+                paddingLeft:
+                  leftEdge +
+                  (split
+                    ? Math.max(spacing.pageMargin, (Math.min(layout.contentWidth, 1120) - 560) / 2)
+                    : spacing.pageMargin),
+                paddingRight:
+                  rightEdge +
+                  (split
+                    ? Math.max(spacing.pageMargin, (Math.min(layout.contentWidth, 1120) - 560) / 2)
+                    : spacing.pageMargin),
                 paddingBottom: spacing.lg,
                 gap: spacing.lg,
               }}
@@ -366,6 +368,8 @@ export function PrestacionesScreen() {
             <ConnectedSurface backdropColor={colors.primaryContainer}>
               <View
                 layout={{
+                  paddingLeft: leftEdge,
+                  paddingRight: rightEdge,
                   gap: split ? spacing.xl : spacing.sm,
                   flexDirection: split ? 'row' : 'column',
                 }}

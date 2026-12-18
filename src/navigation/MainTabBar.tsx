@@ -7,7 +7,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../assets/icons'
 import {
   FloatingPill,
@@ -27,6 +27,7 @@ import {
 } from '../components/ui/AppSidebar'
 import { Button } from '../components/ui/Button'
 import { FLOATING_HEADER_TOP_GAP } from '../components/ui/FloatingHeader'
+import { GlassBackdrop } from '../components/ui/GlassBackdrop'
 import { MenuSurface } from '../components/ui/MenuSurface'
 import { announceAccessibility } from '../components/ui/useAccessibility'
 import { hapticSelection } from '../native/haptics'
@@ -65,8 +66,8 @@ function RecordingNotice({ keyboardInset }: { keyboardInset: number }) {
       layout={{
         position: 'absolute',
         bottom: bottom + Math.max(layout.adaptive ? 0 : TAB_BAR_HEIGHT, keyboardInset) + spacing.sm,
-        left: (layout.adaptive ? layout.navigationWidth : 0) + spacing.md,
-        right: spacing.md,
+        left: (layout.adaptive ? layout.safeArea.left + layout.navigationWidth : 0) + spacing.md,
+        right: (layout.adaptive ? layout.safeArea.right : 0) + spacing.md,
         alignItems: 'center',
       }}
     >
@@ -302,19 +303,17 @@ export function MainTabBar({
   if (layout.adaptive) {
     const expanded = layout.navigationMode === 'sidebar'
     const large = layout.widthClass === 'large'
-    const labels = layout.usableHeight >= 480
     const { left, top } = layout.safeArea
-    const edge = layout.headerMode === 'compact' ? spacing.xxs : FLOATING_HEADER_TOP_GAP
+    const edge = layout.headerMode === 'compact' ? spacing.xs : FLOATING_HEADER_TOP_GAP
     // Reserve at least two scrollable rows between the fixed controls in short windows.
     const pinned = expanded && layout.usableHeight >= 5 * 44 + 2 * edge + 3 * spacing.xs
-    const menu = (
+    const railItemSize = dockHeight - (DOCK_BORDER_WIDTH + DOCK_INNER_PADDING) * 2
+    const menu = expanded ? (
       <Button
         variant="ghost"
-        title={expanded ? 'SanQuincena' : undefined}
-        layout={expanded ? { justifyContent: 'flex-start', gap: spacing.lg } : undefined}
-        accessibilityLabel={
-          large ? (expanded ? 'Contraer navegación' : 'Expandir navegación') : 'Abrir menú'
-        }
+        title="SanQuincena"
+        layout={{ justifyContent: 'flex-start', gap: spacing.lg }}
+        accessibilityLabel={expanded ? 'Contraer navegación' : 'Expandir navegación'}
         onPress={large ? toggle : () => sidebar?.openSidebar()}
         leftIcon={
           <Icon
@@ -325,75 +324,102 @@ export function MainTabBar({
           />
         }
       />
+    ) : (
+      <FloatingPill
+        surface={false}
+        onPress={large ? toggle : () => sidebar?.openSidebar()}
+        accessibilityLabel={large ? 'Expandir navegación' : 'Abrir menú'}
+        layout={{ width: 44, height: 44 }}
+      >
+        <GlassBackdrop
+          cornerRadius={radii.full}
+          blurSourceRef={blurSourceRef}
+          borderColor={colors.outlineVariant}
+        />
+        <View layout={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon
+            name="menu"
+            layout={{ width: 20, height: 20 }}
+            resizeMode="contain"
+            style={{ tintColor: colors.onSurface }}
+          />
+        </View>
+      </FloatingPill>
     )
     return (
       <>
         <QuickAddFab
-          renderRail={(trigger) => (
-            <View
-              layout={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: left + layout.navigationWidth,
-                paddingLeft: left + (pinned ? spacing.sm : 0),
-                paddingRight: pinned ? spacing.sm : 0,
-                paddingTop: top + (pinned ? edge : 0),
-                paddingBottom: pinned ? edge + layout.safeArea.bottom : 0,
-                gap: pinned ? spacing.xs : 0,
-              }}
-              style={{ background: colors.surfaceContainerLow }}
-            >
-              {pinned ? menu : null}
-              {pinned ? trigger : null}
-              <ScrollView
-                layout={{ flex: 1 }}
-                showsVerticalScrollIndicator={false}
-                contentInsetAdjustmentBehavior="never"
+          blurSourceRef={blurSourceRef}
+          renderRail={(trigger) =>
+            expanded ? (
+              <View
+                layout={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: left + layout.navigationWidth,
+                  paddingLeft: left + (pinned ? spacing.sm : 0),
+                  paddingRight: pinned ? spacing.sm : 0,
+                  paddingTop: top + (pinned ? edge : 0),
+                  paddingBottom: pinned ? edge + layout.safeArea.bottom : 0,
+                  gap: pinned ? spacing.xs : 0,
+                }}
+                style={{ background: colors.surfaceContainerLow }}
               >
-                <ScrollViewContent
-                  layout={
-                    pinned
-                      ? { gap: spacing.xs }
-                      : {
-                          minHeight: layout.usableHeight + layout.safeArea.bottom,
-                          justifyContent: expanded ? 'flex-start' : 'space-between',
-                          paddingHorizontal: expanded ? spacing.sm : spacing.xs,
-                          paddingTop: edge,
-                          paddingBottom: edge + layout.safeArea.bottom,
-                          gap: expanded ? spacing.xs : 0,
-                        }
-                  }
+                <View
+                  isUserInteractionEnabled={false}
+                  layout={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 1 }}
+                  style={{ background: colors.outlineVariant }}
+                />
+                {pinned ? menu : null}
+                {pinned ? trigger : null}
+                <ScrollView
+                  layout={{ flex: 1 }}
+                  showsVerticalScrollIndicator={false}
+                  contentInsetAdjustmentBehavior="never"
                 >
-                  {pinned ? null : menu}
-                  {expanded && !pinned ? trigger : null}
-                  {tabs.map(({ name, label, selected, onPress }) => {
-                    const color = selected ? colors.onPrimaryContainer : colors.onSurfaceVariant
-                    return (
-                      <Fragment key={name}>
-                        {!expanded && name === 'PlataTab' ? trigger : null}
+                  <ScrollViewContent
+                    layout={
+                      pinned
+                        ? { gap: spacing.xs }
+                        : {
+                            minHeight: layout.usableHeight + layout.safeArea.bottom,
+                            justifyContent: 'flex-start',
+                            paddingHorizontal: spacing.sm,
+                            paddingTop: edge,
+                            paddingBottom: edge + layout.safeArea.bottom,
+                            gap: spacing.xs,
+                          }
+                    }
+                  >
+                    {pinned ? null : menu}
+                    {pinned ? null : trigger}
+                    {tabs.map(({ name, label, selected, onPress }) => {
+                      const color = selected ? colors.onSurface : colors.onSurfaceVariant
+                      return (
                         <FloatingPill
+                          key={name}
                           surface={false}
                           onPress={onPress}
                           accessibilityIdentifier={name}
                           accessibilityLabel={selected ? `${label}, seleccionada` : label}
-                          layout={{ height: !expanded && labels ? 64 : 44 }}
+                          layout={{ height: 44 }}
                         >
                           <View
                             layout={{
                               flex: 1,
                               alignSelf: 'stretch',
-                              flexDirection: expanded ? 'row' : 'column',
+                              flexDirection: 'row',
                               alignItems: 'center',
-                              justifyContent: expanded ? 'flex-start' : 'center',
-                              gap: expanded ? spacing.lg : spacing.xs,
-                              paddingHorizontal: expanded ? spacing.lg : 0,
+                              justifyContent: 'flex-start',
+                              gap: spacing.lg,
+                              paddingHorizontal: spacing.lg,
                             }}
                             style={{
-                              cornerRadius: radii.lg,
+                              cornerRadius: radii.full,
                               background: selected
-                                ? colors.primaryContainer
+                                ? colors.surfaceContainer
                                 : colors.surfaceContainerLow,
                             }}
                           >
@@ -404,27 +430,99 @@ export function MainTabBar({
                               resizeMode="contain"
                               style={{ tintColor: color }}
                             />
-                            {expanded || labels ? (
-                              <Text
-                                {...(expanded ? typography.titleMd : typography.labelSm)}
-                                numberOfLines={1}
-                                color={color}
-                              >
-                                {label}
-                              </Text>
-                            ) : null}
+                            <Text {...typography.titleMd} numberOfLines={1} color={color}>
+                              {label}
+                            </Text>
                           </View>
                         </FloatingPill>
-                      </Fragment>
-                    )
-                  })}
-                  {expanded ? <PermanentSidebarLinks /> : null}
-                  {expanded && !pinned ? <PermanentSidebarProfile /> : null}
-                </ScrollViewContent>
-              </ScrollView>
-              {pinned ? <PermanentSidebarProfile /> : null}
-            </View>
-          )}
+                      )
+                    })}
+                    <PermanentSidebarLinks />
+                    {pinned ? null : <PermanentSidebarProfile />}
+                  </ScrollViewContent>
+                </ScrollView>
+                {pinned ? <PermanentSidebarProfile /> : null}
+              </View>
+            ) : (
+              <View
+                layout={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: left + layout.navigationWidth,
+                  paddingLeft: left,
+                  paddingTop: top + edge,
+                  paddingBottom: layout.safeArea.bottom + spacing.sm,
+                  alignItems: 'center',
+                  gap: spacing.xs,
+                }}
+              >
+                {menu}
+                <ScrollView
+                  layout={{ flex: 1 }}
+                  showsVerticalScrollIndicator={false}
+                  contentInsetAdjustmentBehavior="never"
+                >
+                  <ScrollViewContent
+                    layout={{
+                      flexGrow: 1,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      paddingVertical: spacing.xxs,
+                    }}
+                  >
+                    <MenuSurface
+                      blurSourceRef={blurSourceRef}
+                      cornerRadius={dockRadius}
+                      contentLayout={{
+                        padding: DOCK_INNER_PADDING,
+                        gap: DOCK_INNER_PADDING,
+                        alignItems: 'center',
+                      }}
+                      layout={{ width: dockHeight }}
+                    >
+                      {tabs.map(({ name, label, selected, onPress }) => {
+                        const color = selected ? colors.onSurface : colors.onSurfaceVariant
+                        return (
+                          <FloatingPill
+                            key={name}
+                            surface={false}
+                            onPress={onPress}
+                            accessibilityIdentifier={name}
+                            accessibilityLabel={selected ? `${label}, seleccionada` : label}
+                            layout={{ width: railItemSize, height: railItemSize }}
+                          >
+                            <View
+                              layout={{
+                                width: railItemSize,
+                                height: railItemSize,
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                              style={{
+                                cornerRadius: radii.full,
+                                background: selected ? colors.surfaceContainer : undefined,
+                              }}
+                            >
+                              <Icon
+                                name={tabIcons[name]}
+                                filled={selected}
+                                layout={{ width: 22, height: 22 }}
+                                resizeMode="contain"
+                                style={{ tintColor: color }}
+                              />
+                            </View>
+                          </FloatingPill>
+                        )
+                      })}
+                    </MenuSurface>
+                  </ScrollViewContent>
+                </ScrollView>
+                {trigger}
+              </View>
+            )
+          }
         />
         <RecordingNotice keyboardInset={keyboardInset} />
       </>

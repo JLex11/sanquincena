@@ -79,6 +79,7 @@ interface QuickAddRowProps {
   index: number
   onPress: () => void
   accessibilityIdentifier?: string
+  compact?: boolean
 }
 
 const ROW_ENTRANCE_STAGGER = 0.018
@@ -131,6 +132,7 @@ export function QuickAddRow({
   index,
   onPress,
   accessibilityIdentifier,
+  compact = false,
 }: QuickAddRowProps) {
   const { colors, motion, radii, spacing, typography } = useTheme()
   const { viewRef: rowRef, gestureRecognizers } = usePressFeedback({
@@ -162,12 +164,17 @@ export function QuickAddRow({
         alignItems: 'center',
         gap: spacing.md,
         paddingHorizontal: spacing.sm,
-        paddingVertical: 10,
+        paddingVertical: compact ? spacing.xs + 2 : 10,
       }}
       style={{ cornerRadius: radii.md }}
     >
       <View
-        layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        layout={{
+          width: compact ? 32 : 36,
+          height: compact ? 32 : 36,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
         style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
       >
         <Icon
@@ -354,10 +361,18 @@ export function QuickAddFab({
     }
   }
 
-  const size = renderRail ? 44 : docked ? TAB_BAR_DOCK_HEIGHT : QUICK_ADD_FAB_SIZE
+  const isSidebar = layout.navigationMode === 'sidebar'
+  const size = renderRail
+    ? isSidebar
+      ? 44
+      : TAB_BAR_DOCK_HEIGHT
+    : docked
+      ? TAB_BAR_DOCK_HEIGHT
+      : QUICK_ADD_FAB_SIZE
   const fabBottom = docked
     ? insets.bottom + TAB_BAR_BOTTOM_PADDING
     : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) - spacing.lg
+  const compactRailMenu = Boolean(renderRail) && layout.headerMode === 'compact'
   const rows = QUICK_ADD_FAB_ACTIONS.map((action, index) => (
     <Fragment key={action.id}>
       {action.id === 'movement' ? (
@@ -371,12 +386,13 @@ export function QuickAddFab({
         label={action.label}
         icon={action.icon}
         index={index}
+        compact={compactRailMenu}
         onPress={() => handleAction(action.id)}
       />
     </Fragment>
   ))
   const railSpace = layout.usableHeight - spacing.md
-  const menuHeight = Math.max(44, Math.min(railSpace, 392))
+  const menuHeight = Math.max(44, Math.min(railSpace, compactRailMenu ? 336 : 392))
   const compactHeight = layout.usableHeight - fabBottom
   const scrollMenu = !!renderRail || compactHeight < menuHeight + size + spacing.md
   const menuWidth = Math.min(MENU_WIDTH, layout.usableWidth - spacing.md)
@@ -384,23 +400,58 @@ export function QuickAddFab({
   return (
     <>
       {renderRail?.(
-        <Button
-          title={layout.navigationMode === 'sidebar' ? 'Registrar' : undefined}
-          accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
-          accessibilityIdentifier="quick-add-fab"
-          onPress={toggleMenu}
-          layout={{ height: size, paddingHorizontal: 0 }}
-          leftIcon={
-            <View ref={iconRef}>
-              <Icon
-                name="plus"
-                resizeMode="contain"
-                layout={{ width: 22, height: 22 }}
-                style={{ tintColor: colors.onPrimary }}
-              />
-            </View>
-          }
-        />,
+        isSidebar ? (
+          <Button
+            title="Registrar"
+            accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
+            accessibilityIdentifier="quick-add-fab"
+            onPress={toggleMenu}
+            layout={{ height: size, paddingHorizontal: 0 }}
+            leftIcon={
+              <View ref={iconRef}>
+                <Icon
+                  name="plus"
+                  resizeMode="contain"
+                  layout={{ width: 22, height: 22 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              </View>
+            }
+          />
+        ) : (
+          <MenuSurface
+            blurSourceRef={open ? undefined : blurSourceRef}
+            cornerRadius={size / 2}
+            fallbackAlpha={open ? 'FF' : undefined}
+            layout={{ width: size, height: size }}
+            contentLayout={{
+              width: size,
+              height: size,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <FloatingPill
+              surface={false}
+              layout={{ width: size, height: size }}
+              onPress={toggleMenu}
+              accessibilityLabel={open ? 'Cerrar menú de acciones' : 'Abrir acciones rápidas'}
+              accessibilityIdentifier="quick-add-fab"
+            >
+              <View
+                ref={iconRef}
+                layout={{ width: 22, height: 22, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Icon
+                  name="plus"
+                  resizeMode="contain"
+                  layout={{ width: 22, height: 22 }}
+                  style={{ tintColor: colors.onSurface }}
+                />
+              </View>
+            </FloatingPill>
+          </MenuSurface>
+        ),
       )}
       {mounted ? (
         <View
@@ -423,25 +474,34 @@ export function QuickAddFab({
             position: 'absolute',
             ...(renderRail
               ? {
-                  left:
-                    insets.left +
-                    Math.min(
-                      layout.navigationWidth + spacing.sm,
-                      layout.usableWidth - menuWidth - spacing.sm,
+                  left: Math.min(
+                    insets.left + layout.navigationWidth + spacing.sm,
+                    Math.max(
+                      insets.left + spacing.sm,
+                      layout.width - insets.right - menuWidth - spacing.sm,
                     ),
-                  top: insets.top + (layout.usableHeight - menuHeight) / 2,
+                  ),
+                  top: isSidebar ? insets.top + (layout.usableHeight - menuHeight) / 2 : undefined,
                   height: menuHeight,
                 }
               : docked
                 ? { right: spacing.md - spacing.sm }
                 : { right: spacing.pageMargin - spacing.sm }),
             ...(!renderRail && scrollMenu ? { height: compactHeight } : {}),
-            bottom: renderRail ? undefined : fabBottom - spacing.sm,
+            bottom: renderRail
+              ? isSidebar
+                ? undefined
+                : insets.bottom + spacing.sm
+              : fabBottom - spacing.sm,
             width: menuWidth,
           }}
         >
           {scrollMenu ? (
-            <ScrollView layout={{ flex: 1 }}>
+            <ScrollView
+              layout={{ flex: 1 }}
+              showsVerticalScrollIndicator={false}
+              contentInsetAdjustmentBehavior="never"
+            >
               <ScrollViewContent layout={{ gap: spacing.xxs }}>{rows}</ScrollViewContent>
             </ScrollView>
           ) : (

@@ -1,5 +1,16 @@
 <resources>
-  <style name="NitroUITheme" parent="Theme.Material3.DayNight.NoActionBar">
+  <style name="SanQuincenaBottomSheetStyle" parent="Widget.Material3.BottomSheet.Modal">
+    <item name="marginLeftSystemWindowInsets">false</item>
+    <item name="marginRightSystemWindowInsets">false</item>
+  </style>
+
+  <style name="SanQuincenaBottomSheetDialogThemeBase" parent="ThemeOverlay.Material3.BottomSheetDialog">
+    <item name="bottomSheetStyle">@style/SanQuincenaBottomSheetStyle</item>
+  </style>
+
+  <style name="SanQuincenaBottomSheetDialogTheme" parent="SanQuincenaBottomSheetDialogThemeBase" />
+
+  <style name="NitroUIThemeBase" parent="Theme.Material3.DayNight.NoActionBar">
     <item name="android:colorBackground">#F9F9F9</item>
     <item name="colorSurface">#F9F9F9</item>
     <item name="colorSurfaceContainerLow">#F9F9F9</item>
@@ -8,7 +19,10 @@
     <item name="android:windowSplashScreenBackground">#F9F9F9</item>
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
+    <item name="bottomSheetDialogTheme">@style/SanQuincenaBottomSheetDialogTheme</item>
   </style>
+
+  <style name="NitroUITheme" parent="NitroUIThemeBase" />
 
   <style name="QuickAddOverlayTheme" parent="NitroUITheme">
     <item name="android:windowIsTranslucent">true</item>

@@ -1183,14 +1183,28 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       header.indexOf('Avatar dropdown menu overlay'),
     )
     expect(overlay).toContain('top: topY - spacing.xs')
-    expect(overlay).toContain('left: spacing.pageMargin')
-    expect(overlay).toContain('right: spacing.pageMargin')
+    expect(overlay).toContain('left: contentInsets.left + spacing.pageMargin')
+    expect(overlay).toContain('right: contentInsets.right + spacing.pageMargin')
     expect(overlay).toContain(
       '<HeaderSearchField inputRef={searchInputRef} onClose={closeSearch} {...search} />',
     )
     const historial = readProjectFile('src/screens/hoy/HistorialScreen.tsx')
     expect(historial).toContain('headerSearch={')
     expect(historial).not.toContain('<TextField')
+  })
+
+  test('adaptive rail and right edge stay edge-to-edge with live blur and safe-area insets', () => {
+    const scaffold = readProjectFile('src/components/ui/Adaptive.tsx')
+    const bar = readProjectFile('src/navigation/MainTabBar.tsx')
+    const cutout = readProjectFile('android/app/src/main/res/values-v28/styles.xml')
+    expect(scaffold).toContain('marginRight: 0')
+    expect(scaffold).toContain('export function useAdaptiveContentInsets()')
+    expect(scaffold).toContain('reportSplitScroll')
+    expect(bar).toContain('<QuickAddFab\n          blurSourceRef={blurSourceRef}')
+    expect(bar).toContain(
+      'left: (layout.adaptive ? layout.safeArea.left + layout.navigationWidth : 0) + spacing.md',
+    )
+    expect(cutout).toContain('android:windowLayoutInDisplayCutoutMode">shortEdges')
   })
 
   test('F17-T1-05: Screens & sheets integrate useSafeAreaInsets() and useKeyboardInset()', () => {

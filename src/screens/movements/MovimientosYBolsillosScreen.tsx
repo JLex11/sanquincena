@@ -41,7 +41,7 @@ import {
   useScrollingHeader,
   useValuePulse,
 } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { POCKET_ACTION_HEIGHT } from '../../components/ui/sidebarGesture'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
@@ -486,6 +486,7 @@ function MovimientosYBolsillosScreenContent({
   const inset = spacing.lg + spacing.xs
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
+  const contentInsets = useAdaptiveContentInsets()
   const split = layout.supportsColumns
   const panelWidth = pocketPanelWidth(layout)
   const topOffset = getFloatingHeaderContentOffset(
@@ -496,6 +497,18 @@ function MovimientosYBolsillosScreenContent({
   const bottomOffset = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
+  const pocketScrollYRef = useRef(0)
+  const rulesScrollYRef = useRef(0)
+  const handleSplitScroll = useCallback(
+    (column: 'pockets' | 'rules', event: { contentOffset: { x: number; y: number } }) => {
+      const y = Math.max(0, event.contentOffset.y)
+      if (column === 'pockets') pocketScrollYRef.current = y
+      else rulesScrollYRef.current = y
+      const maxY = Math.max(pocketScrollYRef.current, rulesScrollYRef.current)
+      header.onScroll(maxY === y ? event : { contentOffset: { ...event.contentOffset, y: maxY } })
+    },
+    [header],
+  )
 
   const [selectedFilter, setRuleFilter] = useState<RuleFilter>('all')
   const showFilters = canFilterMovements(state.rules)
@@ -899,33 +912,33 @@ function MovimientosYBolsillosScreenContent({
       layout={{
         flex: 1,
         flexDirection: split ? 'row' : 'column',
-        paddingTop: split ? topOffset : 0,
       }}
       style={{ background: colors.canvas }}
     >
       <View ref={contentRef} layout={{ flex: 1, flexDirection: split ? 'row' : 'column' }}>
         {split ? (
           <ScrollView
-            layout={{ width: panelWidth, marginLeft: spacing.pageMargin }}
+            onScroll={(event) => handleSplitScroll('pockets', event)}
+            layout={{ width: panelWidth, marginLeft: contentInsets.left + spacing.pageMargin }}
             contentInsetAdjustmentBehavior="never"
             showsVerticalScrollIndicator={false}
           >
-            <ScrollViewContent layout={{ paddingBottom: bottomOffset }}>
+            <ScrollViewContent layout={{ paddingTop: topOffset, paddingBottom: bottomOffset }}>
               {pockets}
             </ScrollViewContent>
           </ScrollView>
         ) : null}
         <List
-          onScroll={split ? undefined : header.onScroll}
+          onScroll={split ? (event) => handleSplitScroll('rules', event) : header.onScroll}
           dataSource={dataSource}
           renderers={renderers}
           estimatedItemSize={96}
           showsVerticalScrollIndicator={false}
           contentPadding={{
-            top: 0,
+            top: split ? topOffset : 0,
             bottom: bottomOffset,
             left: 0,
-            right: 0,
+            right: contentInsets.right,
           }}
           layout={{ flex: 1 }}
         />
