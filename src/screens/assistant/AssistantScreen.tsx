@@ -195,6 +195,7 @@ const TurnRow = memo(function TurnRow({
   onOpenFilter,
   onOpenSavings,
   onOpenTool,
+  onOpenTabRoute,
   onMarkPaid,
   onMarkReceiptPaid,
   onCollectReceivable,
@@ -219,6 +220,16 @@ const TurnRow = memo(function TurnRow({
   onOpenFilter: (filter: AnswerFilter) => void
   onOpenSavings: (page: 'MiMotoHome' | 'MetasHome') => void
   onOpenTool: (topic: ToolTopic, review?: ToolReview) => void
+  onOpenTabRoute: (
+    tab: 'HoyTab' | 'PlanTab' | 'PlataTab',
+    screen:
+      | 'HoyHome'
+      | 'PlanHome'
+      | 'DeudasHome'
+      | 'DeudaPlanSheet'
+      | 'WhatIfSheet'
+      | 'MovimientosHome',
+  ) => void
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
@@ -412,6 +423,108 @@ const TurnRow = memo(function TurnRow({
                   }
                 />
               ) : null}
+              {!readOnly && !topic && turn.answer.kind === 'debts' ? (
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Ver deudas"
+                    accessibilityLabel="Ver deudas y tarjetas"
+                    onPress={() => onOpenTabRoute('PlanTab', 'DeudasHome')}
+                  />
+                  {turn.answer.rows.some(
+                    (row) => Number.isFinite(row.balance) && row.balance > 0,
+                  ) ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="Abrir plan de pago"
+                      accessibilityLabel="Abrir plan de pago de deudas"
+                      onPress={() => onOpenTabRoute('PlanTab', 'DeudaPlanSheet')}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+              {!readOnly && !topic && turn.answer.kind === 'receivables' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Ver por cobrar"
+                  accessibilityLabel="Ver cuentas por cobrar"
+                  onPress={() => onOpenTabRoute('PlanTab', 'DeudasHome')}
+                  layout={{ alignSelf: 'flex-start' }}
+                />
+              ) : null}
+              {!readOnly && !topic && turn.answer.kind === 'projection' ? (
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Simular un cambio"
+                    accessibilityLabel="Simular un cambio en el saldo proyectado"
+                    onPress={() => onOpenTabRoute('PlanTab', 'WhatIfSheet')}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Ver en Plan"
+                    accessibilityLabel="Ver proyección en Plan"
+                    onPress={() => onOpenTabRoute('PlanTab', 'PlanHome')}
+                  />
+                </View>
+              ) : null}
+              {!readOnly &&
+              !topic &&
+              turn.answer.kind === 'metric' &&
+              turn.answer.detail?.kind === 'balance' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Ver bolsillos"
+                  accessibilityLabel="Ver saldos y bolsillos en Plata"
+                  onPress={() => onOpenTabRoute('PlataTab', 'MovimientosHome')}
+                  layout={{ alignSelf: 'flex-start' }}
+                />
+              ) : null}
+              {!readOnly &&
+              !topic &&
+              turn.answer.kind === 'metric' &&
+              turn.answer.detail?.kind === 'available' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Ir a Hoy"
+                  accessibilityLabel="Ver disponible en Hoy"
+                  onPress={() => onOpenTabRoute('HoyTab', 'HoyHome')}
+                  layout={{ alignSelf: 'flex-start' }}
+                />
+              ) : null}
+              {!readOnly &&
+              !topic &&
+              turn.answer.kind === 'metric' &&
+              turn.answer.detail?.kind === 'briefing' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Ir a Hoy"
+                  accessibilityLabel="Ver resumen del período en Hoy"
+                  onPress={() => onOpenTabRoute('HoyTab', 'HoyHome')}
+                  layout={{ alignSelf: 'flex-start' }}
+                />
+              ) : null}
+              {!readOnly &&
+              !topic &&
+              turn.answer.kind === 'metric' &&
+              turn.answer.detail?.kind === 'simulation' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Abrir simulador"
+                  accessibilityLabel="Abrir simulador de escenarios"
+                  onPress={() => onOpenTabRoute('PlanTab', 'WhatIfSheet')}
+                  layout={{ alignSelf: 'flex-start' }}
+                />
+              ) : null}
             </View>
           </View>
         </>
@@ -433,7 +546,12 @@ const TurnRow = memo(function TurnRow({
         />
       ) : null}
       {turn.kind === 'receipts' ? (
-        <ReceiptStackCard key={turn.id} itemIds={turn.itemIds} onOpen={onOpenReceipt} />
+        <ReceiptStackCard
+          key={turn.id}
+          itemIds={turn.itemIds}
+          onOpen={onOpenReceipt}
+          onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+        />
       ) : null}
     </View>
   )
@@ -1013,6 +1131,25 @@ function AssistantSession() {
     [navigation, inputRef, openSavings],
   )
 
+  const openTabRoute = useCallback(
+    (
+      tab: 'HoyTab' | 'PlanTab' | 'PlataTab',
+      screen:
+        | 'HoyHome'
+        | 'PlanHome'
+        | 'DeudasHome'
+        | 'DeudaPlanSheet'
+        | 'WhatIfSheet'
+        | 'MovimientosHome',
+    ) => {
+      inputRef.current?.blur()
+      const target = { screen: tab, params: { screen, initial: false, pop: true } }
+      markExplicitSubPageNavigation()
+      navigation.navigate('MainTabs', target)
+    },
+    [inputRef, navigation],
+  )
+
   const openComprobantes = useCallback(() => {
     navigation.navigate('Comprobantes')
   }, [navigation])
@@ -1031,6 +1168,7 @@ function AssistantSession() {
           onOpenFilter={openFilter}
           onOpenSavings={openSavings}
           onOpenTool={openTool}
+          onOpenTabRoute={openTabRoute}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
           onCollectReceivable={collectReceivable}
@@ -1085,6 +1223,7 @@ function AssistantSession() {
       openFilter,
       openSavings,
       openTool,
+      openTabRoute,
       clearReceiptFlight,
       openMovementEdit,
       openReceipt,

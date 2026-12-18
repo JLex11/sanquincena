@@ -102,7 +102,10 @@ function PayrollRow({
           {title}
         </Text>
         {detail ? (
-          <Text {...typography.bodySm} color={warning ? colors.warning : colors.onSurfaceVariant}>
+          <Text
+            {...typography.bodySm}
+            color={warning ? colors.onWarningContainer : colors.onSurfaceVariant}
+          >
             {detail}
           </Text>
         ) : null}

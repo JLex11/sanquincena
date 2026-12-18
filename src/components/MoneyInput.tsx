@@ -1,3 +1,4 @@
+import { Platform } from 'nitro-ui-core'
 import {
   Text,
   TextInput,
@@ -148,7 +149,9 @@ export function MoneyInput({
   )
 
   const handleTextChanged = useCallback((change: TextInputChange) => {
-    if (change.markedTextRange !== undefined) {
+    // iOS needs native composition until the IME commits; Android reports a
+    // marked range continuously and ignoring it drops Gboard characters.
+    if (Platform.OS === 'ios' && change.markedTextRange !== undefined) {
       return
     }
     lastSyncedTextRef.current = change.text

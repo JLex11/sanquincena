@@ -46,6 +46,7 @@ export type QuickAddActionId =
   | 'receivable'
   | 'transfer'
   | 'receipt'
+  | 'paste'
 
 export interface QuickAddActionDefinition {
   id: QuickAddActionId
@@ -59,6 +60,7 @@ const movement = { id: 'movement', label: 'Programar', icon: 'calendar' } as con
 const debt = { id: 'debt', label: 'Nueva deuda', icon: 'debts' } as const
 const receivable = { id: 'receivable', label: 'Me deben', icon: 'receivable' } as const
 const transfer = { id: 'transfer', label: 'Registrar transferencia', icon: 'transfer' } as const
+const paste = { id: 'paste', label: 'Pegar mensaje', icon: 'chat' } as const
 
 export const QUICK_ADD_ACTIONS = [expense, income, transfer, movement, debt, receivable] as const
 
@@ -66,6 +68,7 @@ export const QUICK_ADD_FAB_ACTIONS = [
   expense,
   income,
   { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
+  paste,
   transfer,
   movement,
 ] as const satisfies ReadonlyArray<QuickAddActionDefinition>
@@ -344,6 +347,8 @@ export function QuickAddFab({
         return navigation.navigate('MovimientoFormSheet', {})
       case 'receipt':
         return navigation.navigate('EscanearComprobante')
+      case 'paste':
+        return navigation.navigate('AnalizarMensajeSheet', {})
       case 'transfer':
         return navigation.navigate('TransferirBolsillosSheet')
     }
@@ -371,7 +376,7 @@ export function QuickAddFab({
     </Fragment>
   ))
   const railSpace = layout.usableHeight - spacing.md
-  const menuHeight = Math.max(44, Math.min(railSpace, 332))
+  const menuHeight = Math.max(44, Math.min(railSpace, 392))
   const compactHeight = layout.usableHeight - fabBottom
   const scrollMenu = !!renderRail || compactHeight < menuHeight + size + spacing.md
   const menuWidth = Math.min(MENU_WIDTH, layout.usableWidth - spacing.md)

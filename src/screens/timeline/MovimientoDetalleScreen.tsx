@@ -593,7 +593,7 @@ function MovementDetail({
     formatSpanishDate(paidDate ?? event.scheduledDateISO),
     isRule ? undefined : getSourceBadgeLabel(event),
     status,
-    event.isException ? 'Excepción' : undefined,
+    event.isException ? 'Solo esta vez' : undefined,
   ]
     .filter(Boolean)
     .join(' · ')

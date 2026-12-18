@@ -73,13 +73,16 @@ function PocketCard({
     showRate && !operating && pocket.rateEA > 0
       ? `${Number((pocket.rateEA * 100).toFixed(2))}% E.A.`
       : undefined
-  const detail = impact ?? [rate, maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
+  const hasQr = Boolean(pocket.qrFileName)
+  const detailText = impact ?? [rate, maskedPocketAccountRef(pocket)].filter(Boolean).join(' · ')
+  const detail = [detailText, hasQr ? 'QR' : undefined].filter(Boolean).join(' · ')
   const label = [
     pocket.name,
     amount,
     operating ? 'Uso diario' : 'Personal',
-    detail,
-    'Configurar bolsillo',
+    detailText,
+    hasQr ? 'Tiene QR para recibir' : undefined,
+    'Ver bolsillo',
   ]
     .filter(Boolean)
     .join('. ')

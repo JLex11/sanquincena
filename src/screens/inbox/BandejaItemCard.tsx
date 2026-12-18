@@ -2,7 +2,7 @@ import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
-import { Button, Card, EnteringView, InlineNotice, ToggleSwitch } from '../../components/ui'
+import { Button, Card, EnteringView, InlineNotice } from '../../components/ui'
 import { PlanLine } from '../../components/ui/PlanSummary'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { useDisclosureChevron } from '../../components/ui/useDisclosureChevron'
@@ -40,9 +40,9 @@ import {
   typeLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
-import { DuplicateConfirmation } from './DuplicateConfirmation'
 import { debtSplitReceipt } from './debtSplitReceipt'
 import { ExistingCollectionChoices, ReceivableLinkPicker } from './ReceivableLinkPicker'
+import { ReviewCashImpactBlock } from './ReviewCashImpactBlock'
 import { useCollectionLink } from './useCollectionLink'
 import { useTransferAssociation } from './useTransferAssociation'
 
@@ -172,7 +172,12 @@ function ItemHeader({
           fontWeight={typography.headlineMd.fontWeight}
           numberOfLines={1}
         >
-          {observation.currency === 'COP' ? formatCOP(observation.amount) : 'Otra moneda'}
+          {observation.currency === 'COP'
+            ? formatCOP(
+                observation.direction === 'income' ? observation.amount : -observation.amount,
+                { signed: true },
+              )
+            : 'Otra moneda'}
         </Text>
       ) : null}
     </View>
@@ -757,33 +762,15 @@ export function BandejaItemCard({
           !bank &&
           (!links.length || item.duplicateOf) &&
           !isCardPurchase ? (
-            <View layout={{ gap: spacing.sm }}>
-              <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-                <Icon
-                  name="wallet"
-                  layout={{ width: 20, height: 20 }}
-                  style={{ tintColor: colors.onSurfaceVariant }}
-                />
-                <View layout={{ flex: 1, gap: spacing.xxs }}>
-                  <ToggleSwitch
-                    value={affectsCash}
-                    onValueChange={setCashChoice}
-                    label="Afectar saldo"
-                    accessibilityLabel={`Afectar saldo. ${effectLongCopy}`}
-                  />
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    fontWeight={typography.bodySm.fontWeight}
-                    lineHeight={typography.bodySm.lineHeight}
-                    numberOfLines={2}
-                  >
-                    {affectSubtitle}
-                  </Text>
-                </View>
-              </View>
-            </View>
+            <ReviewCashImpactBlock
+              toggle={{
+                value: affectsCash,
+                onChange: setCashChoice,
+                accessibilityLabel: `Afectar saldo. ${effectLongCopy}`,
+                subtitle: affectSubtitle,
+                withIcon: true,
+              }}
+            />
           ) : null}
 
           {canConfirm && !bank && openDebt ? (
@@ -827,19 +814,21 @@ export function BandejaItemCard({
           !invalidSplit &&
           observation &&
           item.duplicateOf !== undefined ? (
-            <DuplicateConfirmation
-              key={JSON.stringify([
-                item.id,
-                item.duplicateOf,
-                observation.amount,
-                observation.occurredAtISO,
-                matchedCard?.id,
-                matchedPocket?.id,
-                effectLongCopy,
-              ])}
-              amount={observation.amount}
-              effect={effectLongCopy}
-              onConfirm={() => handleConfirm(confirmOptions(true))}
+            <ReviewCashImpactBlock
+              duplicate={{
+                resetKey: JSON.stringify([
+                  item.id,
+                  item.duplicateOf,
+                  observation.amount,
+                  observation.occurredAtISO,
+                  matchedCard?.id,
+                  matchedPocket?.id,
+                  effectLongCopy,
+                ]),
+                amount: observation.amount,
+                effect: effectLongCopy,
+                onConfirm: () => handleConfirm(confirmOptions(true)),
+              }}
             />
           ) : null}
         </View>

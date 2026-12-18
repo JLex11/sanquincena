@@ -512,7 +512,10 @@ function DebtDetail({
                           ...(isCreditCard
                             ? [{ value: 'full' as const, label: 'Pago total' }]
                             : []),
-                          { value: 'custom', label: isCreditCard ? 'Otro valor' : 'Abonar' },
+                          {
+                            value: 'custom',
+                            label: isCreditCard ? 'Otro valor' : 'Abonar a cuota',
+                          },
                         ]}
                         value={payMode}
                         onChange={(nextMode) => {
@@ -566,7 +569,7 @@ function DebtDetail({
                           confirmation === 'pay'
                             ? 'Confirmar pago'
                             : remaining
-                              ? 'Registrar abono'
+                              ? 'Registrar abono a cuota'
                               : 'Registrar cuota'
                         }
                         disabled={invalidAmount}

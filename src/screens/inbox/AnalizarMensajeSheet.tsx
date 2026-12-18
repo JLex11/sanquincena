@@ -6,10 +6,8 @@ import {
   EnteringView,
   FormChapter,
   InlineNotice,
-  SelectField,
   SheetFormLayout,
   TextField,
-  ToggleSwitch,
 } from '../../components/ui'
 import { AllocationTotal } from '../../components/ui/AllocationRow'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
@@ -72,10 +70,10 @@ import {
   typeLabel,
   unmatchedCardPaymentCopy,
 } from './bankCopy'
-import { DuplicateConfirmation } from './DuplicateConfirmation'
 import { debtSplitReceipt } from './debtSplitReceipt'
 import { matchesReviewedDuplicate } from './duplicateReview'
 import { ExistingCollectionChoices, ReceivableLinkPicker } from './ReceivableLinkPicker'
+import { ReviewCashImpactBlock } from './ReviewCashImpactBlock'
 import { useCollectionLink } from './useCollectionLink'
 import { useTransferAssociation } from './useTransferAssociation'
 
@@ -612,7 +610,7 @@ export function AnalizarMensajeSheet({
                                 ? 'Ingreso detectado'
                                 : 'Gasto detectado'
                   }
-                  value={formatCOP(income ? values.amount : -values.amount)}
+                  value={formatCOP(income ? values.amount : -values.amount, { signed: true })}
                 />
               ) : null}
               {canConfirm && !expanded ? (
@@ -712,16 +710,11 @@ export function AnalizarMensajeSheet({
                   )}
                   {pocketChoices.length > 1 ? (
                     <EnteringView key="pocket-choices">
-                      <SelectField
-                        label="Bolsillo"
-                        value={values.pocketId}
-                        options={pocketChoices.map((choice) => ({
-                          value: choice.id,
-                          label: pocketDisplayLabel(choice),
-                        }))}
-                        onChange={(pocketId) => {
-                          hapticSelection()
-                          edit({ pocketId })
+                      <ReviewCashImpactBlock
+                        pocketPicker={{
+                          pockets: pocketChoices,
+                          value: values.pocketId,
+                          onChange: (pocketId) => edit({ pocketId }),
                         }}
                       />
                     </EnteringView>
@@ -759,62 +752,59 @@ export function AnalizarMensajeSheet({
                       {openDebt ? (
                         <Button title="Pagar deuda" fullWidth variant="tonal" onPress={openDebt} />
                       ) : null}
-                      {!isCardPurchase ? (
-                        <ToggleSwitch
-                          value={affectsCash}
-                          onValueChange={(affectsCash) => edit({ affectsCash })}
-                          label="Afectar saldo"
-                        />
-                      ) : null}
-                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                        {effect}
-                      </Text>
-                      {message && !item?.duplicateOf ? (
-                        <InlineNotice message={message} tone={error ? 'error' : 'success'} />
-                      ) : null}
-                      {reviewingCollection ? null : balanceAfter}
-                      {item?.duplicateOf || duplicate ? (
-                        <EnteringView
-                          key={duplicate ? 'duplicate' : 'item-duplicate'}
-                          layout={{ gap: spacing.sm }}
-                        >
-                          <InlineNotice
-                            tone="error"
-                            message={
-                              duplicate
-                                ? duplicateCopy(duplicate)
-                                : (item?.error ??
-                                  'Posible duplicado. Regístralo solo si es otro movimiento.')
-                            }
-                          />
-                          {!invalidSplit &&
-                          !invalid.amount &&
-                          (!ambiguous || edits.amount !== undefined) ? (
-                            <DuplicateConfirmation
-                              key={JSON.stringify([
-                                item?.id ?? envelopeId,
-                                item?.duplicateOf ?? duplicate,
-                                values,
-                                matchedCard?.id,
-                                pocket?.id,
+                      <ReviewCashImpactBlock
+                        toggle={
+                          !isCardPurchase
+                            ? {
+                                value: affectsCash,
+                                onChange: (next) => edit({ affectsCash: next }),
+                              }
+                            : undefined
+                        }
+                        effectCopy={effect}
+                        notice={
+                          message && !item?.duplicateOf ? (
+                            <InlineNotice message={message} tone={error ? 'error' : 'success'} />
+                          ) : null
+                        }
+                        balanceAfter={reviewingCollection ? null : balanceAfter}
+                        duplicate={
+                          item?.duplicateOf || duplicate
+                            ? {
+                                resetKey: JSON.stringify([
+                                  item?.id ?? envelopeId,
+                                  item?.duplicateOf ?? duplicate,
+                                  values,
+                                  matchedCard?.id,
+                                  pocket?.id,
+                                  effect,
+                                ]),
+                                amount: values.amount,
                                 effect,
-                              ])}
-                              amount={values.amount}
-                              effect={effect}
-                              onConfirm={() => register(true)}
-                            />
-                          ) : (
-                            <Button
-                              title="Revisar monto"
-                              variant="ghost"
-                              fullWidth
-                              onPress={() => register(false)}
-                            />
-                          )}
-                        </EnteringView>
-                      ) : reviewingCollection ? null : (
-                        submit
-                      )}
+                                onConfirm: () => register(true),
+                                notice: {
+                                  tone: 'error',
+                                  message: duplicate
+                                    ? duplicateCopy(duplicate)
+                                    : (item?.error ??
+                                      'Posible duplicado. Regístralo solo si es otro movimiento.'),
+                                },
+                                fallback:
+                                  !invalidSplit &&
+                                  !invalid.amount &&
+                                  (!ambiguous || edits.amount !== undefined) ? undefined : (
+                                    <Button
+                                      title="Revisar monto"
+                                      variant="ghost"
+                                      fullWidth
+                                      onPress={() => register(false)}
+                                    />
+                                  ),
+                              }
+                            : undefined
+                        }
+                      />
+                      {!(item?.duplicateOf || duplicate) && !reviewingCollection ? submit : null}
                     </>
                   )}
                 </>

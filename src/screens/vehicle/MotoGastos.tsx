@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { EnteringView } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
+import type { VehicleExpenseKind } from '../../domain/types'
 import { VEHICLE_CATEGORY, VEHICLE_EXPENSE_KIND_LABELS } from '../../domain/vehiclePresets'
 import type { VehicleSummary } from '../../domain/vehicles'
 import type {
@@ -18,12 +19,16 @@ import { MotoAmount } from './MotoSavingsCards'
 import { VEHICLE_KIND_ICONS } from './motoIcons'
 
 function MotoSpending({ summary }: { summary: VehicleSummary }) {
+  const plan = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const todayISO = useTodayISO()
   const ledger = useLedger()
   const { colors, spacing, typography, fonts, radii } = useTheme()
   const spending = useMemo(() => {
     const start = `${todayISO.slice(0, 7)}-01`
-    const totals = new Map<string, number>()
+    const buckets = new Map<
+      string,
+      { net: number; count: number; kind?: VehicleExpenseKind; categories: Set<string> }
+    >()
     for (const entry of ledger) {
       if (
         entry.vehicleId !== summary.vehicle.id ||
@@ -35,9 +40,34 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
       const label = entry.vehicleExpenseKind
         ? VEHICLE_EXPENSE_KIND_LABELS[entry.vehicleExpenseKind]
         : entry.category || VEHICLE_CATEGORY
-      totals.set(label, (totals.get(label) ?? 0) - entry.amount)
+      const existing = buckets.get(label)
+      if (existing) {
+        existing.net -= entry.amount
+        existing.count += 1
+        existing.categories.add(entry.category)
+        if (!existing.kind && entry.vehicleExpenseKind) existing.kind = entry.vehicleExpenseKind
+      } else {
+        buckets.set(label, {
+          net: -entry.amount,
+          count: 1,
+          kind: entry.vehicleExpenseKind,
+          categories: new Set([entry.category]),
+        })
+      }
     }
-    return [...totals].filter(([, net]) => net !== 0).sort((a, b) => b[1] - a[1])
+    return [...buckets.entries()]
+      .filter(([, bucket]) => bucket.net !== 0)
+      .sort((a, b) => b[1].net - a[1].net)
+      .map(([label, bucket]) => {
+        const [onlyCategory] = bucket.categories
+        return {
+          label,
+          net: bucket.net,
+          count: bucket.count,
+          kind: bucket.kind,
+          singleCategory: bucket.categories.size === 1 && onlyCategory ? onlyCategory : undefined,
+        }
+      })
   }, [ledger, summary.vehicle.id, todayISO])
   const palette = [colors.primary, colors.secondaryContainer, colors.accent, colors.secondary]
   const amount = formatCOP(summary.spentThisMonth)
@@ -61,7 +91,7 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
           layout={{ flexDirection: 'row', height: spacing.sm, overflow: 'hidden' }}
           style={{ cornerRadius: radii.full }}
         >
-          {spending.map(([label, net], index) =>
+          {spending.map(({ label, net }, index) =>
             net > 0 ? (
               <View
                 key={label}
@@ -72,8 +102,23 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
           )}
         </View>
       ) : null}
-      {spending.map(([label, net]) => (
-        <MotoAmount key={label} label={label} amount={net} />
+      {spending.map(({ label, net, kind, count, singleCategory }) => (
+        <MotoListRow
+          key={label}
+          icon={kind ? VEHICLE_KIND_ICONS[kind] : 'receipt'}
+          title={label}
+          detail={count === 1 ? '1 movimiento' : `${count} movimientos`}
+          amount={net}
+          onPress={() =>
+            plan.navigate('LineaTemporalHome', {
+              linkId: `moto-${label}-${todayISO}`,
+              initialFilter: 'expense',
+              initialRecordStatus: 'paid',
+              initialMonthKey: todayISO.slice(0, 7),
+              ...(singleCategory ? { initialCategory: singleCategory } : {}),
+            })
+          }
+        />
       ))}
       <MotoDivider />
       <MotoAmount strong label="Últimos 12 meses" amount={summary.spentLast12Months} />

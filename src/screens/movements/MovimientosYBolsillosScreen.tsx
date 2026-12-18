@@ -594,7 +594,7 @@ function MovimientosYBolsillosScreenContent({
     [navigation],
   )
   const openPocketEditor = useCallback(
-    (pocketId: PocketId) => navigation.navigate('ConfigurarBolsilloSheet', { pocketId }),
+    (pocketId: PocketId) => navigation.navigate('BolsilloDetalle', { pocketId }),
     [navigation],
   )
   const openComprobantes = useCallback(

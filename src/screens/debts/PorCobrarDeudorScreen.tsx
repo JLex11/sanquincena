@@ -395,8 +395,8 @@ const ReceivableAccountRow = memo(function ReceivableAccountRow({
       : `Vence el ${shortDate}`
   const progressCaption =
     collectedAmount > 0
-      ? `Abonado ${formatCOP(collectedAmount)} de ${formatCOP(receivable.amount)}`
-      : `Sin abonos · ${formatCOP(receivable.amount)} en total`
+      ? `Cobrado ${formatCOP(collectedAmount)} de ${formatCOP(receivable.amount)}`
+      : `Sin cobros · ${formatCOP(receivable.amount)} en total`
   const activate = useCallback(() => onPress(receivable.id), [onPress, receivable.id])
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: activate,

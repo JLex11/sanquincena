@@ -15,7 +15,7 @@ import { useReminderPermission } from '../../state/useReminderPermission'
 import { useTheme } from '../../theme/tokens'
 
 const KIND_LABEL: Record<ReminderKind, string> = {
-  payday: 'Pago',
+  payday: 'Ingreso',
   payment_due: 'Pago',
   card_cutoff: 'Tarjeta',
   floor_breach: 'Colchón',

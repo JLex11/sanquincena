@@ -213,10 +213,11 @@ export function ReglaDetalleScreen({
                   : event.scheduledDateISO === todayISO
                     ? 'Hoy'
                     : event.isException
-                      ? 'Excepción'
+                      ? 'Solo esta vez'
                       : undefined
               }
               amount={formatCOP(event.amount, { signed: true })}
+              onPress={() => navigation.navigate('MovimientoDetalle', { occurrenceKey: event.key })}
             />
           ))}
         </>

@@ -22,7 +22,11 @@ import { expenseCategory } from '../../domain/expenseCategory'
 import { formatCOP } from '../../domain/format'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { Budget } from '../../domain/types'
-import type { PlataStackParamList, StackNavigationProp } from '../../navigation/types'
+import type {
+  PlataStackParamList,
+  RootStackParamList,
+  StackNavigationProp,
+} from '../../navigation/types'
 import {
   useBudgets,
   useFinancialActions,
@@ -36,12 +40,13 @@ import { availableBudgetCategories, mergeBudgetSuggestions } from './budgetSugge
 
 export function ControlSheet() {
   const navigation = useNavigation<StackNavigationProp<PlataStackParamList, 'ControlSheet'>>()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const budgets = useBudgets()
   const { setBudgets } = useFinancialActions()
-  const { patterns } = useRecurrence()
-  const { colors, spacing, typography } = useTheme()
+  const { suggestions, draftFor, dismiss } = useRecurrence()
+  const { colors, fonts, spacing, typography } = useTheme()
 
   const suggested = useMemo(() => suggestBudgets(state, todayISO), [state, todayISO])
   const history = suggested.filter((item) => item.monthlyLimit > 0)
@@ -85,12 +90,12 @@ export function ControlSheet() {
   )
   const subscriptions = useMemo(
     () =>
-      patterns.filter(
+      suggestions.filter(
         (pattern) =>
           pattern.kind === 'expense' &&
           (pattern.cadence === 'monthly' || pattern.cadence === 'semiannual'),
       ),
-    [patterns],
+    [suggestions],
   )
   const monthlySubscriptions = subscriptions.reduce(
     (sum, pattern) => sum + (pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6),
@@ -324,52 +329,78 @@ export function ControlSheet() {
             <FormChapter title="Posibles suscripciones" />
             <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
               <Text
+                {...typography.bodySm}
+                font={fonts.tabularRegular}
                 color={colors.onSurfaceVariant}
-                fontSize={typography.bodySm.fontSize}
-                lineHeight={typography.bodySm.lineHeight}
               >
                 {`${subscriptions.length} cobro${subscriptions.length === 1 ? '' : 's'} recurrente${subscriptions.length === 1 ? '' : 's'} · ${formatCOP(monthlySubscriptions)} al mes`}
               </Text>
-              {subscriptions.map((pattern) => {
+              {subscriptions.map((pattern, index) => {
                 const monthly = pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6
                 return (
-                  <View key={pattern.key} layout={{ gap: spacing.xxs }}>
-                    <View
-                      layout={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: spacing.sm,
-                      }}
-                    >
-                      <Text
-                        color={colors.onSurface}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                        fontWeight={typography.titleMd.fontWeight}
-                        numberOfLines={1}
-                        layout={{ flex: 1 }}
+                  <View key={pattern.key} layout={{ gap: spacing.xs }}>
+                    {index > 0 ? (
+                      <View
+                        layout={{ height: 1, marginBottom: spacing.xxs }}
+                        style={{ background: colors.outlineVariant }}
+                      />
+                    ) : null}
+                    <View layout={{ gap: spacing.xxs }}>
+                      <View
+                        layout={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: spacing.sm,
+                        }}
                       >
-                        {pattern.title}
-                      </Text>
+                        <Text
+                          {...typography.titleMd}
+                          color={colors.onSurface}
+                          numberOfLines={1}
+                          layout={{ flex: 1 }}
+                        >
+                          {pattern.title}
+                        </Text>
+                        <Text
+                          {...typography.labelMd}
+                          font={fonts.tabularBold}
+                          color={colors.onSurface}
+                          numberOfLines={1}
+                        >
+                          {`${formatCOP(monthly)}/mes`}
+                        </Text>
+                      </View>
                       <Text
-                        color={colors.onSurface}
-                        fontSize={typography.bodySm.fontSize}
-                        lineHeight={typography.bodySm.lineHeight}
-                        fontWeight="semibold"
+                        {...typography.labelSm}
+                        font={fonts.tabularRegular}
+                        color={colors.onSurfaceVariant}
                         numberOfLines={1}
                       >
-                        {`${formatCOP(monthly)}/mes`}
+                        {`${recurrenceCadenceLabel(pattern.cadence)} · ${formatCOP(pattern.amount)} · ${formatCOP(monthly * 12)} al año`}
                       </Text>
                     </View>
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.labelSm.fontSize}
-                      lineHeight={typography.labelSm.lineHeight}
-                      numberOfLines={1}
-                    >
-                      {`${recurrenceCadenceLabel(pattern.cadence)} · ${formatCOP(pattern.amount)} · ${formatCOP(monthly * 12)} al año`}
-                    </Text>
+                    <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
+                      <Button
+                        title="Programar"
+                        variant="tonal"
+                        size="sm"
+                        accessibilityLabel={`Programar ${pattern.title}`}
+                        onPress={() =>
+                          rootNavigation.navigate('MovimientoFormSheet', {
+                            draft: draftFor(pattern),
+                            recurrencePatternKey: pattern.key,
+                          })
+                        }
+                      />
+                      <Button
+                        title="No sugerir"
+                        variant="ghost"
+                        size="sm"
+                        accessibilityLabel={`No sugerir ${pattern.title}`}
+                        onPress={() => dismiss(pattern.key)}
+                      />
+                    </View>
                   </View>
                 )
               })}

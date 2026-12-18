@@ -23,6 +23,10 @@ export function useAnswerPulseEnabled(): boolean {
 export interface MetricAnswerProps extends AnswerHandlers {
   answer: MetricAnswerData
   todayISO?: string
+  onOpenBalance?: () => void
+  onOpenAvailable?: () => void
+  onOpenBriefing?: () => void
+  onOpenSimulation?: () => void
 }
 
 interface SuggestionChip {
@@ -203,7 +207,16 @@ function metricSummary(answer: MetricAnswerData) {
   }
 }
 
-export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: MetricAnswerProps) {
+export function MetricAnswer({
+  answer,
+  todayISO,
+  onSuggestion,
+  onOpenFilter,
+  onOpenBalance,
+  onOpenAvailable,
+  onOpenBriefing,
+  onOpenSimulation,
+}: MetricAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
@@ -221,6 +234,53 @@ export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: M
       ? { label: 'Comparar con el período anterior', patch: { compare: 'previous_period' } }
       : undefined
   const quickChips = metricQuickChips(answer, todayISO)
+  const detailAction = (() => {
+    if (!detail || detail.kind === 'movements') {
+      return onOpenFilter
+        ? {
+            title: 'Ver detalle',
+            accessibilityLabel: `Ver detalle de ${answer.title}`,
+            onPress: () => onOpenFilter(answer.filter),
+          }
+        : undefined
+    }
+    switch (detail.kind) {
+      case 'balance':
+        return onOpenBalance
+          ? {
+              title: 'Ver bolsillos',
+              accessibilityLabel: 'Ver saldos y bolsillos en Plata',
+              onPress: onOpenBalance,
+            }
+          : undefined
+      case 'available':
+        return onOpenAvailable
+          ? {
+              title: 'Ir a Hoy',
+              accessibilityLabel: 'Ver disponible en Hoy',
+              onPress: onOpenAvailable,
+            }
+          : undefined
+      case 'briefing':
+        return onOpenBriefing
+          ? {
+              title: 'Ir a Hoy',
+              accessibilityLabel: 'Ver resumen del período en Hoy',
+              onPress: onOpenBriefing,
+            }
+          : undefined
+      case 'simulation':
+        return onOpenSimulation
+          ? {
+              title: 'Abrir simulador',
+              accessibilityLabel: 'Abrir simulador de escenarios',
+              onPress: onOpenSimulation,
+            }
+          : undefined
+      default:
+        return undefined
+    }
+  })()
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -357,8 +417,7 @@ export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: M
         </Text>
       ) : null}
 
-      {(onSuggestion && (compareChip || chip || quickChips.length > 0)) ||
-      (onOpenFilter && (!detail || detail.kind === 'movements')) ? (
+      {(onSuggestion && (compareChip || chip || quickChips.length > 0)) || detailAction ? (
         <View layout={{ gap: spacing.sm }}>
           <AnswerDivider />
           <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -394,13 +453,13 @@ export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: M
                 onPress={() => onSuggestion?.(chip.patch)}
               />
             ) : null}
-            {onOpenFilter ? (
+            {detailAction ? (
               <Button
                 variant="ghost"
                 size="sm"
-                title="Ver detalle"
-                accessibilityLabel={`Ver detalle de ${answer.title}`}
-                onPress={() => onOpenFilter(answer.filter)}
+                title={detailAction.title}
+                accessibilityLabel={detailAction.accessibilityLabel}
+                onPress={detailAction.onPress}
               />
             ) : null}
           </View>

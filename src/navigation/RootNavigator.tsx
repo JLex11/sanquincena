@@ -189,6 +189,11 @@ const RegistrarCobroSheet = deferredScreen(
 const SimularAbonoSheet = deferredScreen(
   () => require('../screens/debts/SimularAbonoSheet').SimularAbonoSheet as DeferredScreenComponent,
 )
+const BolsilloDetalleScreen = deferredScreen(
+  () =>
+    require('../screens/movements/BolsilloDetalleScreen')
+      .BolsilloDetalleScreen as DeferredScreenComponent,
+)
 const ConfigurarBolsilloSheet = deferredScreen(
   () =>
     require('../screens/movements/ConfigurarBolsilloSheet')
@@ -470,6 +475,7 @@ function PlataStack() {
     <Plata.Navigator screenOptions={stackOptions}>
       <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
       <Plata.Screen name="ReglaDetalle" component={ReglaDetalleScreen} />
+      <Plata.Screen name="BolsilloDetalle" component={BolsilloDetalleScreen} />
       <Plata.Screen name="MovimientoDetalle" component={MovimientoDetalleScreen} />
       <Plata.Screen
         name="ExcepcionPuntualSheet"

@@ -78,7 +78,11 @@ export function MotoListRow({
     () => onPress?.(),
   )
   const toneColor =
-    detailTone === 'error' ? colors.error : detailTone === 'warning' ? colors.warning : undefined
+    detailTone === 'error'
+      ? colors.error
+      : detailTone === 'warning'
+        ? colors.onWarningContainer
+        : undefined
   return (
     <View
       ref={viewRef}

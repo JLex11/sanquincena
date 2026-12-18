@@ -570,9 +570,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(screen).not.toContain('Cuenta operativa')
     expect(screen).not.toContain('Bolsillo remunerado')
 
-    // Create opens the sheet without params, tapping a card opens it with its id.
+    // Create opens the sheet without params, tapping a card opens its detail view.
     expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', undefined)")
-    expect(screen).toContain("navigation.navigate('ConfigurarBolsilloSheet', { pocketId })")
+    expect(screen).toContain("navigation.navigate('BolsilloDetalle', { pocketId })")
     expect(screen).toContain('accessibilityLabel="Nuevo bolsillo"')
     expect(screen).toContain('title="Programar"')
     expect(screen).toContain("rootNavigation.navigate('MovimientoFormSheet', {})")

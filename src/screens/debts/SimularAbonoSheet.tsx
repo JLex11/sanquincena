@@ -178,7 +178,7 @@ export function SimularAbonoSheet({
               />
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
               <MoneyInput
-                label="Abono a capital"
+                label="Abono extra a capital"
                 value={extraAmount}
                 dimmed={isSettled}
                 onChangeValue={changeAmount}
@@ -239,7 +239,7 @@ export function SimularAbonoSheet({
               >
                 {deductFromOperating
                   ? `Saldo operativo disponible: ${formatCOP(operatingBalance(state))}`
-                  : 'Solo reduce el saldo de la deuda sin mover tu Cuenta operativa.'}
+                  : 'Solo reduce el saldo de la deuda sin mover tu bolsillo Cuenta operativa.'}
               </Text>
             </View>
             {isSettled || cappedExtra <= 0 ? (

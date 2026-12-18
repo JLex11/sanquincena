@@ -133,13 +133,13 @@ export function CaptureSection({
       {
         key: 'bandeja',
         icon: 'wallet',
-        title: 'Movimientos detectados',
-        caption: 'Revisa los avisos de tu banco',
+        title: 'Bandeja',
+        caption: 'Mensajes bancarios por revisar',
         count: inboxPendingCount,
         accessibilityLabel:
           inboxPendingCount > 0
-            ? `Movimientos detectados. ${inboxPendingCount} pendientes. Abrir bandeja.`
-            : 'Movimientos detectados. Abrir bandeja.',
+            ? `Bandeja. ${inboxPendingCount} pendientes. Abrir bandeja.`
+            : 'Bandeja. Mensajes bancarios por revisar. Abrir bandeja.',
         onPress: onOpenBandeja,
       },
     ],

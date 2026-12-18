@@ -155,7 +155,7 @@ function LocalAssistantSection() {
         lineHeight={typography.titleMd.lineHeight}
         fontWeight={typography.titleMd.fontWeight}
       >
-        Asistente local (Beta)
+        Ayuda local del asistente (Beta)
       </Text>
 
       <Text
@@ -164,8 +164,8 @@ function LocalAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        Enrutador semántico 100 % sin conexión: ayuda al Asistente a entender paráfrasis coloquiales
-        y categorías sin inventar montos ni fechas.
+        Ayuda sin conexión para entender cómo escribes tus gastos y categorías, sin inventar montos
+        ni fechas.
       </Text>
 
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -175,11 +175,7 @@ function LocalAssistantSection() {
         />
         <Badge
           label={
-            currentInstalled
-              ? 'Embeddings instalado'
-              : status.installed
-                ? 'Instalado'
-                : 'No instalado'
+            currentInstalled ? 'Ayuda instalada' : status.installed ? 'Instalado' : 'No instalado'
           }
           tone={status.installed ? 'primary' : 'neutral'}
         />
@@ -192,7 +188,7 @@ function LocalAssistantSection() {
         fontWeight={typography.bodySm.fontWeight}
       >
         {deviceProfile.supported
-          ? `${formatRamGigabytes(deviceProfile.totalRamMb)} de RAM · ${deviceProfile.recommendedThreads} hilos recomendados`
+          ? `${formatRamGigabytes(deviceProfile.totalRamMb)} de RAM disponibles`
           : deviceProfile.reason ||
             'Este dispositivo no tiene recursos suficientes para el modelo.'}
       </Text>
@@ -239,8 +235,8 @@ function LocalAssistantSection() {
         value={enabled}
         onValueChange={setEnabled}
         disabled={!deviceProfile.supported}
-        label="Activar respaldo local"
-        accessibilityLabel="Activar respaldo local del asistente"
+        label="Activar ayuda local"
+        accessibilityLabel="Activar ayuda local del asistente"
       />
       <Text
         color={colors.onSurfaceVariant}
@@ -249,24 +245,24 @@ function LocalAssistantSection() {
         fontWeight={typography.bodySm.fontWeight}
       >
         Solo se usa en el Asistente al enviar cuando una frase no coincide con las reglas rápidas.
-        Buzón y Comprobantes funcionan 100 % con el motor determinista.
+        Bandeja y Comprobantes funcionan siempre sin conexión, sin necesitar esto.
       </Text>
 
       <TextField
-        label="URL del archivo .gguf"
+        label="Enlace de descarga del modelo"
         value={urlDraft}
         onChangeText={setUrlDraft}
         placeholder="https://…/modelo.gguf"
         hint={
           !trimmedUrl
-            ? 'Escribe la URL del modelo para habilitar la descarga.'
+            ? 'Escribe el enlace del modelo para habilitar la descarga.'
             : defaultSelected
-              ? 'multilingual-e5-small Q8 · ~126 MiB (licencia MIT).'
+              ? 'Descarga opcional de ~126 MiB.'
               : trimmedSha !== ''
-                ? 'Se verificará el SHA-256 del archivo.'
-                : 'Sin SHA-256 configurado: el archivo se acepta sin verificar.'
+                ? 'Se verificará la integridad del archivo al descargar.'
+                : 'Sin código de verificación configurado.'
         }
-        accessibilityLabel="URL del archivo del modelo local"
+        accessibilityLabel="Enlace de descarga del modelo local"
       />
 
       {isDownloading ? (

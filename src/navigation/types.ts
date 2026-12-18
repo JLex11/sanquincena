@@ -180,6 +180,7 @@ export type PlataStackParamList = {
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
   PagoParcialSheet: { occurrenceKey: string }
   ReglaDetalle: { ruleId: string; filter?: 'all' | 'income' | 'expense' }
+  BolsilloDetalle: { pocketId: PocketId }
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
   AjustarSaldoSheet: RootStackParamList['AjustarSaldoSheet']
   TransferirBolsillosSheet: RootStackParamList['TransferirBolsillosSheet']

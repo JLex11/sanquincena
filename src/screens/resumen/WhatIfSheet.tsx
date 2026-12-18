@@ -23,7 +23,9 @@ import { describeRuleSchedule } from '../../domain/frequency'
 import { projectCashFlow } from '../../domain/projection'
 import type { FinancialState, MovementRule, SimulationPatch } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
+import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
+  PlanStackParamList,
   ResumenStackParamList,
   RootStackParamList,
   ScreenRouteProp,
@@ -1591,7 +1593,7 @@ export function WhatIfSheet() {
                       onChangeValue={(value) =>
                         update({ extraDebtOneTimePayment: value > 0 ? value : undefined })
                       }
-                      hint="Simula cómo quedaría tu saldo si compras hoy."
+                      hint="Simula cómo bajaría tu deuda si abonas hoy."
                     />
                   ) : (
                     <Button
@@ -1607,6 +1609,34 @@ export function WhatIfSheet() {
                       onPress={() => setShowDebtOneTime(true)}
                     />
                   )}
+                  {activeDebts.length > 0 ? (
+                    <Button
+                      title="Ver plan de pago"
+                      variant="tonal"
+                      fullWidth
+                      onPress={() => {
+                        const routeNames = navigation.getState().routeNames as readonly string[]
+                        const params = selectedDebtId ? { debtId: selectedDebtId } : undefined
+                        if (routeNames.includes('DeudaPlanSheet')) {
+                          ;(
+                            navigation as unknown as StackNavigationProp<PlanStackParamList>
+                          ).navigate('DeudaPlanSheet', params)
+                          return
+                        }
+                        markExplicitSubPageNavigation()
+                        const target = {
+                          screen: 'PlanTab' as const,
+                          params: {
+                            screen: 'DeudaPlanSheet' as const,
+                            params,
+                            initial: false,
+                            pop: true,
+                          },
+                        }
+                        rootNavigation.navigate('MainTabs', target)
+                      }}
+                    />
+                  ) : null}
                 </>
               ) : null}
 
@@ -1753,25 +1783,39 @@ export function WhatIfSheet() {
                     />
                     {financeEdit === 'rate' ? (
                       <EnteringView key="finance-rate-editor">
-                        <TextField
-                          label="Tasa E.A. (%)"
-                          value={
+                        {(() => {
+                          const rateValue =
                             newDebtRateText ??
                             String(Math.round((draft.newDebt?.annualRateEA ?? 0.24) * 1000) / 10)
-                          }
-                          keyboardType="decimal"
-                          onBeforeTextChange={(edit) =>
-                            sanitizeDecimalInput(edit.text, edit.proposedText)
-                          }
-                          onChangeText={(text) => {
-                            setNewDebtRateText(text)
-                            const parsed = Number(text.replace(',', '.'))
-                            const rate = Number.isFinite(parsed)
-                              ? Math.min(100, Math.max(0, parsed)) / 100
-                              : 0
-                            update({ newDebt: { ...financing, annualRateEA: rate } })
-                          }}
-                        />
+                          const parsedRate = Number(rateValue.trim().replace(',', '.'))
+                          const rateError =
+                            rateValue.trim() !== '' &&
+                            (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 1000)
+                              ? 'Entre 0 y 1.000 %'
+                              : undefined
+                          return (
+                            <TextField
+                              label="Tasa E.A. (%)"
+                              value={rateValue}
+                              keyboardType="decimal"
+                              error={rateError}
+                              onBeforeTextChange={(edit) =>
+                                sanitizeDecimalInput(edit.text, edit.proposedText)
+                              }
+                              onChangeText={(text) => {
+                                setNewDebtRateText(text)
+                                const trimmed = text.trim()
+                                if (trimmed === '') {
+                                  update({ newDebt: { ...financing, annualRateEA: 0 } })
+                                  return
+                                }
+                                const parsed = Number(trimmed.replace(',', '.'))
+                                if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1000) return
+                                update({ newDebt: { ...financing, annualRateEA: parsed / 100 } })
+                              }}
+                            />
+                          )
+                        })()}
                       </EnteringView>
                     ) : null}
                     <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />

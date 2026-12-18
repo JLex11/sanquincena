@@ -53,13 +53,16 @@ export const ComprobanteRow = memo(function ComprobanteRow({
     .filter((value): value is string => value !== undefined)
     .join(' · ')
 
+  const signedAmount =
+    amount !== undefined ? formatCOP(income ? amount : -amount, { signed: true }) : undefined
+  const directionLabel = income ? 'ingreso' : 'gasto'
   const { viewRef, gestureRecognizers } = usePressFeedback({
     onPress: () => onOpen(item),
     pressedScale: 0.985,
   })
   useAccessibility(
     viewRef,
-    `${title}. ${amount !== undefined ? formatCOP(amount) : 'Sin monto'}. ${meta}. ${statusLabel}.${item.duplicateOf ? ' Posible duplicado.' : ''}`,
+    `${title}. ${signedAmount !== undefined ? `${directionLabel}, ${signedAmount}` : 'Sin monto'}. ${meta}. ${statusLabel}.${item.duplicateOf ? ' Posible duplicado.' : ''}`,
     'button',
     true,
     false,
@@ -136,7 +139,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
               </Text>
             )}
 
-            {!busy && amount !== undefined ? (
+            {!busy && signedAmount !== undefined ? (
               <Text
                 color={income ? colors.primary : colors.onSurface}
                 font={fonts.tabularBold}
@@ -144,7 +147,7 @@ export const ComprobanteRow = memo(function ComprobanteRow({
                 lineHeight={typography.titleMd.lineHeight}
                 numberOfLines={1}
               >
-                {formatCOP(amount)}
+                {signedAmount}
               </Text>
             ) : null}
           </View>

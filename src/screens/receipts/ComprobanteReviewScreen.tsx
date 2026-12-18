@@ -14,18 +14,17 @@ import {
   Button,
   EnteringView,
   InlineNotice,
-  SegmentedControl,
   SheetHeader,
   ToggleSwitch,
   useAppKeyboardInset,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { AllocationTotal } from '../../components/ui/AllocationRow'
 import { captureHistory } from '../../domain/captureHistory'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
-import { activePockets, maskedPocketAccountRef, OPERATING_POCKET_ID } from '../../domain/pockets'
-import type { PocketId } from '../../domain/types'
+import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
 import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -37,6 +36,7 @@ import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
 import { cardPaymentEffectCopy, cardPurchaseEffectCopy, cashEffectCopy } from '../inbox/bankCopy'
+import { ReviewCashImpactBlock } from '../inbox/ReviewCashImpactBlock'
 import { ReviewCalendar, ReviewFields, useReview } from './ReviewFields'
 import { receiptReasonCopy } from './receiptCopy'
 import { receiptLayout } from './receiptLayout'
@@ -329,7 +329,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             lineHeight={typography.bodyMd.lineHeight}
             textAlign="center"
           >
-            Vuelve a la bandeja para ver los comprobantes pendientes.
+            Vuelve a Comprobantes para ver los pendientes.
           </Text>
         </View>
       </View>
@@ -342,6 +342,21 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const meta = [formatSpanishDate(dateISO, 'short'), category.trim()].filter(
     (value) => value !== '',
   )
+  const selectedPocket = pocketOptions.find((option) => option.id === effectivePocketId)
+  const isCardFlow = (canUseCardPayment || canUseCardPurchase) && useMatchedCard
+  const effectCopy =
+    matchedCard && useMatchedCard && canUseCardPayment
+      ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
+      : matchedCard && useMatchedCard && canUseCardPurchase
+        ? cardPurchaseEffectCopy(matchedCard.name, 1)
+        : cashEffectCopy(kind, affectsCash, amount, selectedPocket?.name)
+  const balanceAfter =
+    selectedPocket && affectsCash && !isCardFlow && Number.isFinite(amount) && amount > 0 ? (
+      <AllocationTotal
+        label="Saldo después"
+        value={selectedPocket.balance + (kind === 'income' ? amount : -amount)}
+      />
+    ) : null
   const panelKey =
     item.status === 'queued' || item.status === 'processing'
       ? 'skeleton'
@@ -505,50 +520,49 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             </View>
           ) : null}
 
-          {!((canUseCardPayment || canUseCardPurchase) && useMatchedCard) ? (
-            <View layout={{ gap: spacing.xs }}>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-              >
-                Bolsillo
-              </Text>
-              <SegmentedControl<PocketId>
-                options={pocketOptions.map((pocket) => {
-                  const masked = maskedPocketAccountRef(pocket)
-                  return {
-                    value: pocket.id,
-                    label: masked !== undefined ? `${pocket.name} ${masked}` : pocket.name,
+          <ReviewCashImpactBlock
+            pocketPicker={
+              !isCardFlow
+                ? {
+                    pockets: pocketOptions,
+                    value: effectivePocketId,
+                    onChange: (pocketId) => edit({ pocketId }),
                   }
-                })}
-                value={effectivePocketId}
-                onChange={(pocketId) => edit({ pocketId })}
-                fullWidth
-              />
-            </View>
-          ) : null}
-
-          {!(canUseCardPurchase && useMatchedCard) ? (
-            <ToggleSwitch
-              value={affectsCash}
-              onValueChange={(affectsCash) => edit({ affectsCash })}
-              label="Afectar saldo"
-            />
-          ) : null}
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {matchedCard && useMatchedCard && canUseCardPayment
-              ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
-              : matchedCard && useMatchedCard && canUseCardPurchase
-                ? cardPurchaseEffectCopy(matchedCard.name, 1)
-                : cashEffectCopy(
-                    kind,
-                    affectsCash,
+                : undefined
+            }
+            toggle={
+              !(canUseCardPurchase && useMatchedCard)
+                ? {
+                    value: affectsCash,
+                    onChange: (next) => edit({ affectsCash: next }),
+                  }
+                : undefined
+            }
+            effectCopy={effectCopy}
+            balanceAfter={balanceAfter}
+            duplicate={
+              item.duplicateOf !== undefined
+                ? {
+                    resetKey: JSON.stringify([
+                      item.id,
+                      item.duplicateOf,
+                      amount,
+                      effectivePocketId,
+                      affectsCash,
+                      useMatchedCard,
+                      effectCopy,
+                    ]),
                     amount,
-                    pocketOptions.find((option) => option.id === effectivePocketId)?.name,
-                  )}
-          </Text>
+                    effect: effectCopy,
+                    onConfirm: save,
+                    fallback:
+                      Number.isFinite(amount) && amount > 0 ? undefined : (
+                        <Button title="Revisar monto" variant="ghost" fullWidth onPress={save} />
+                      ),
+                  }
+                : undefined
+            }
+          />
 
           {ocrPreview !== undefined ? (
             <AdvancedOptions title="Texto del comprobante">
@@ -711,22 +725,24 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             >
               <Button
                 title="Ignorar"
-                variant="secondary"
+                variant={item.duplicateOf !== undefined ? 'tonal' : 'secondary'}
                 layout={{ flex: 1 }}
                 onPress={ignoreAndClose}
               />
-              <Button
-                title={
-                  canUseCardPayment && useMatchedCard
-                    ? 'Registrar pago'
-                    : canUseCardPurchase && useMatchedCard
-                      ? 'Cargar a tarjeta'
-                      : 'Registrar'
-                }
-                variant="primary"
-                layout={{ flex: 2 }}
-                onPress={save}
-              />
+              {item.duplicateOf === undefined ? (
+                <Button
+                  title={
+                    canUseCardPayment && useMatchedCard
+                      ? 'Registrar pago'
+                      : canUseCardPurchase && useMatchedCard
+                        ? 'Cargar a tarjeta'
+                        : 'Registrar'
+                  }
+                  variant="primary"
+                  layout={{ flex: 2 }}
+                  onPress={save}
+                />
+              ) : null}
             </View>
           </View>
         ) : null}

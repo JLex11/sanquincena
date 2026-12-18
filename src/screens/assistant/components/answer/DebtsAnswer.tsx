@@ -118,6 +118,8 @@ export interface DebtsAnswerProps {
   onPayDebt?: AnswerPayDebtHandler
   inlineDebtPayment?: { readonly summary: string }
   onUndoDebtPayment?: AnswerUndoDebtPaymentHandler
+  onOpenDebts?: () => void
+  onOpenDebtPlan?: () => void
   /** Full debt records; when present the estimate includes interest savings. */
   debts?: readonly Debt[]
   /** Reference date for the payoff estimate. Defaults to today. */
@@ -185,6 +187,8 @@ export function DebtsAnswer({
   onPayDebt,
   inlineDebtPayment,
   onUndoDebtPayment,
+  onOpenDebts,
+  onOpenDebtPlan,
   debts,
   todayISO,
 }: DebtsAnswerProps) {
@@ -374,7 +378,7 @@ export function DebtsAnswer({
         </View>
       ) : null}
 
-      {canSimulate || (nextPayment && onPayDebt) ? (
+      {canSimulate || (nextPayment && onPayDebt) || onOpenDebts || onOpenDebtPlan ? (
         <View layout={{ gap: spacing.sm }}>
           <AnswerDivider />
           <View
@@ -397,6 +401,23 @@ export function DebtsAnswer({
                     : 'Simular abono extra y ver el ahorro estimado'
                 }
                 onPress={() => setSimulatorOpen((value) => !value)}
+              />
+            ) : null}
+            {onOpenDebts ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Ver deudas"
+                accessibilityLabel="Ver deudas y tarjetas"
+                onPress={onOpenDebts}
+              />
+            ) : onOpenDebtPlan && !(canSimulate && simulatorOpen) ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Abrir plan de pago"
+                accessibilityLabel="Abrir plan de pago de deudas"
+                onPress={onOpenDebtPlan}
               />
             ) : null}
             {nextPayment && onPayDebt ? (
@@ -485,6 +506,16 @@ export function DebtsAnswer({
                       ? 'Cálculo aproximado con el saldo y la cuota actuales; no modifica tus deudas.'
                       : 'Cálculo estimado; no modifica tus deudas.'}
                   </Text>
+                  {onOpenDebtPlan ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="Abrir plan de pago"
+                      accessibilityLabel="Abrir plan de pago de deudas"
+                      onPress={onOpenDebtPlan}
+                      layout={{ alignSelf: 'flex-start' }}
+                    />
+                  ) : null}
                 </View>
               ) : null}
             </View>

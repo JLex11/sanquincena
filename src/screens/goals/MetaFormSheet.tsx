@@ -17,6 +17,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
 import { goalFunding } from '../../domain/pockets'
 import { hapticNotification } from '../../native/haptics'
+import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   RootStackParamList,
   ScreenRouteProp,
@@ -24,6 +25,7 @@ import type {
 } from '../../navigation/types'
 import {
   useFinancialActions,
+  useFinancialState,
   useGoalProgress,
   usePayCycle,
   useTodayISO,
@@ -32,6 +34,8 @@ import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
+
+const DEEP_LINK_DELAY_MS = 180
 
 interface GoalErrors {
   title?: string
@@ -44,6 +48,7 @@ export function MetaFormSheet() {
   const route = useRoute<ScreenRouteProp<RootStackParamList, 'MetaFormSheet'>>()
   const { createGoal, updateGoal, archiveGoal, contributeToGoal } = useFinancialActions()
   const todayISO = useTodayISO()
+  const state = useFinancialState()
   const goals = useGoalProgress()
   const { colors, spacing, typography } = useTheme()
   const goalId = route.params?.goalId
@@ -163,6 +168,45 @@ export function MetaFormSheet() {
   const [editingName, setEditingName] = useState(!existing)
   const [adding, setAdding] = useState(false)
   const linked = !!existing?.goal.vehicleRuleId
+  const linkedPocket = existing?.goal.pocketId
+    ? state.pockets.find((item) => item.id === existing.goal.pocketId && !item.archived)
+    : undefined
+  const openLinkedVehicleRule = () => {
+    const vehicleRuleId = existing?.goal.vehicleRuleId
+    if (!vehicleRuleId) return
+    navigation.goBack()
+    setTimeout(() => {
+      markExplicitSubPageNavigation()
+      const target = {
+        screen: 'PlanTab' as const,
+        params: {
+          screen: 'MotoDetalleSheet' as const,
+          params: { ruleId: vehicleRuleId },
+          initial: false,
+          pop: true,
+        },
+      }
+      navigation.navigate('MainTabs', target)
+    }, DEEP_LINK_DELAY_MS)
+  }
+  const openLinkedPocket = () => {
+    if (!linkedPocket) return
+    const pocketId = linkedPocket.id
+    navigation.goBack()
+    setTimeout(() => {
+      markExplicitSubPageNavigation()
+      const target = {
+        screen: 'PlataTab' as const,
+        params: {
+          screen: 'BolsilloDetalle' as const,
+          params: { pocketId },
+          initial: false,
+          pop: true,
+        },
+      }
+      navigation.navigate('MainTabs', target)
+    }, DEEP_LINK_DELAY_MS)
+  }
   const { balance, saved, remaining, progress } = goalFunding(
     existing?.pocket,
     targetAmount,
@@ -244,9 +288,17 @@ export function MetaFormSheet() {
           )}
 
           {existing?.goal.vehicleRuleId ? (
-            <Text color={colors.onSurfaceVariant}>
-              El monto y la fecha de esta meta se ajustan desde el gasto en Mi moto.
-            </Text>
+            <View layout={{ gap: spacing.sm }}>
+              <Text color={colors.onSurfaceVariant}>
+                El monto y la fecha de esta meta se ajustan desde el gasto en Mi moto.
+              </Text>
+              <Button
+                title="Ver gasto en Mi moto"
+                variant="tonal"
+                fullWidth
+                onPress={openLinkedVehicleRule}
+              />
+            </View>
           ) : (
             <>
               <MoneyInput
@@ -306,6 +358,14 @@ export function MetaFormSheet() {
                   value={formatCOP(balance < 0 ? balance : saved)}
                 />
                 <PlanLine icon="target" title="Falta" value={formatCOP(remaining)} />
+                {linkedPocket ? (
+                  <PlanLine
+                    icon="wallet"
+                    title="Ver bolsillo"
+                    subtitle={linkedPocket.name}
+                    onPress={openLinkedPocket}
+                  />
+                ) : null}
               </View>
               {adding || contribution > 0 ? (
                 <EnteringView key="contribute-form" layout={{ gap: spacing.lg }}>

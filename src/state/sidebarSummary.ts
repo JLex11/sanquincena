@@ -212,7 +212,7 @@ function buildPendingItems(input: {
         input.inboxPendingCount === 1
           ? '1 mensaje por revisar'
           : `${input.inboxPendingCount} mensajes por revisar`,
-      subtitle: 'Bandeja de bancos',
+      subtitle: 'Mensajes bancarios',
       target: { kind: 'root', route: 'BandejaSheet' },
     })
   }

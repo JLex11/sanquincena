@@ -93,23 +93,30 @@ export function MotoDetalleSheet() {
             }}
           >
             {item.goalId ? (
-              <Button
-                title="Editar meta"
-                variant="ghost"
-                size="sm"
-                layout={{ minHeight: 44 }}
-                onPress={configure}
-              />
+              <>
+                <Button
+                  title="Ajustar ahorro"
+                  variant="ghost"
+                  size="sm"
+                  layout={{ minHeight: 44 }}
+                  onPress={configure}
+                />
+                <Button
+                  title="Ver meta"
+                  variant="ghost"
+                  size="sm"
+                  layout={{ minHeight: 44 }}
+                  onPress={() => root.navigate('MetaFormSheet', { goalId: item.goalId })}
+                />
+              </>
             ) : null}
-            {!item.overdue ? (
-              <Button
-                title="Ver movimiento"
-                variant="ghost"
-                size="sm"
-                layout={{ minHeight: 44 }}
-                onPress={() => navigation.replace('MovimientoDetalle', { occurrenceKey })}
-              />
-            ) : null}
+            <Button
+              title="Ver movimiento"
+              variant="ghost"
+              size="sm"
+              layout={{ minHeight: 44 }}
+              onPress={() => navigation.replace('MovimientoDetalle', { occurrenceKey })}
+            />
           </View>
         </View>
       }

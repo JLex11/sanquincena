@@ -13,8 +13,11 @@ export function MensajesSheet() {
   const {
     supported,
     messagingApps,
+    hasNotificationAccess,
+    pendingAccessRequest,
     hasSmsPermission,
     pendingSmsPermission,
+    openNotificationAccessSettings,
     requestSmsPermission,
     handleSmsCaptureToggle,
   } = useMessageInboxPermissions()
@@ -95,22 +98,44 @@ export function MensajesSheet() {
                 No encontramos una app de mensajes instalada.
               </Text>
             ) : (
-              <Card variant="surface" padding={0}>
-                {messagingApps.map((app, index) => (
-                  <SettingsRow
-                    key={app.packageName}
-                    title={app.label}
-                    switchValue={settings.allowedPackages.includes(app.packageName)}
-                    onSwitchChange={(enabled) =>
-                      setAllowedPackages(
-                        toggleAllowedPackage(settings.allowedPackages, app.packageName, enabled),
-                      )
-                    }
-                    switchAccessibilityLabel={`Detectar mensajes de ${app.label}`}
-                    isLast={index === messagingApps.length - 1}
-                  />
-                ))}
-              </Card>
+              <>
+                {!hasNotificationAccess ? (
+                  <View layout={{ gap: spacing.sm }}>
+                    <Button
+                      title="Conceder acceso"
+                      accessibilityLabel="Dar acceso a notificaciones"
+                      variant="secondary"
+                      fullWidth
+                      onPress={openNotificationAccessSettings}
+                    />
+                    {pendingAccessRequest ? (
+                      <Text
+                        color={colors.onSurfaceVariant}
+                        fontSize={typography.bodySm.fontSize}
+                        lineHeight={typography.bodySm.lineHeight}
+                      >
+                        Concede el permiso y vuelve a la app.
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                <Card variant="surface" padding={0}>
+                  {messagingApps.map((app, index) => (
+                    <SettingsRow
+                      key={app.packageName}
+                      title={app.label}
+                      switchValue={settings.allowedPackages.includes(app.packageName)}
+                      onSwitchChange={(enabled) =>
+                        setAllowedPackages(
+                          toggleAllowedPackage(settings.allowedPackages, app.packageName, enabled),
+                        )
+                      }
+                      switchAccessibilityLabel={`Detectar mensajes de ${app.label}`}
+                      isLast={index === messagingApps.length - 1}
+                    />
+                  ))}
+                </Card>
+              </>
             )}
 
             <Text

@@ -1,3 +1,4 @@
+import { useNavigation } from 'nitro-ui-navigation'
 import { Text, type TextInputRef, View } from 'nitro-ui-renderer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
@@ -29,6 +30,7 @@ import type { PocketId } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
 import type {
   MovementsStackParamList,
+  RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
@@ -73,6 +75,7 @@ export function ConfigurarBolsilloSheet({
   route: ScreenRouteProp<MovementsStackParamList, 'ConfigurarBolsilloSheet'>
 }) {
   const state = useFinancialState()
+  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { createPocket, updatePocket, archivePocket } = useFinancialActions()
   const { colors, fonts, radii, spacing, typography } = useTheme()
 
@@ -141,6 +144,11 @@ export function ConfigurarBolsilloSheet({
   const activeRules = pocket
     ? state.rules.filter((rule) => rule.active && rule.pocketId === pocket.id)
     : []
+  const linkedGoals =
+    isEdit && pocket
+      ? (state.goals?.filter((goal) => goal.pocketId === pocket.id && goal.status === 'active') ??
+        [])
+      : []
   const otherPockets = activePockets(state).filter((item) => item.id !== pocket?.id)
   const otherPocketOptions = otherPockets.map((item) => ({
     value: item.id,
@@ -461,7 +469,7 @@ export function ConfigurarBolsilloSheet({
               ) : (
                 <Button
                   variant="ghost"
-                  title={isEdit ? 'Agregar cuenta o QR' : 'Agregar cuenta o llave'}
+                  title="Agregar cuenta o llave"
                   onPress={() => setShowAccount(true)}
                 />
               )
@@ -557,7 +565,23 @@ export function ConfigurarBolsilloSheet({
             </View>
           ) : null}
 
-          {isEdit && pocket && showAccount && !qrWillBeCleared ? (
+          {isEdit && pocket && linkedGoals.length > 0 ? (
+            <View layout={{ gap: spacing.xs }}>
+              {linkedGoals.map((goal, index) => (
+                <SettingsRow
+                  key={goal.id}
+                  icon="target"
+                  title={goal.title}
+                  subtitle="Meta vinculada"
+                  value="Ver meta"
+                  isLast={index === linkedGoals.length - 1}
+                  onPress={() => rootNavigation.navigate('MetaFormSheet', { goalId: goal.id })}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          {isEdit && pocket && !qrWillBeCleared ? (
             <>
               <FormChapter title="Recibir transferencias" />
               <PocketQrReceiveSection pocket={pocket} />

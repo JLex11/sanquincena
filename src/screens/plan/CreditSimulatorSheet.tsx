@@ -21,6 +21,7 @@ import type {
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
+import { useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { SimulationColumns } from './SimulationColumns'
 
@@ -97,7 +98,8 @@ export function CreditSimulatorSheet() {
   const navigation =
     useNavigation<StackNavigationProp<PlanStackParamList, 'CreditSimulatorSheet'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { colors, spacing, typography } = useTheme()
+  const todayISO = useTodayISO()
+  const { colors, fonts, spacing, typography } = useTheme()
 
   const [principal, setPrincipal] = useState(0)
   const [termMonths, setTermMonths] = useState<TermOption>(DEFAULT_TERM)
@@ -153,6 +155,22 @@ export function CreditSimulatorSheet() {
         balance: cheapestResult.principal,
         monthlyPayment: cheapestResult.monthlyPayment,
         annualRateEA: cheapestResult.annualRateEA,
+      },
+    })
+  }
+
+  const handleSeeCashFlowImpact = () => {
+    if (cheapestResult === undefined) return
+    navigation.navigate('WhatIfSheet', {
+      intent: 'financing',
+      prefill: {
+        newDebt: {
+          name: cheapestResult.name,
+          principal: cheapestResult.principal,
+          annualRateEA: cheapestResult.annualRateEA,
+          termMonths: Number(termMonths),
+          startDateISO: todayISO,
+        },
       },
     })
   }
@@ -267,6 +285,13 @@ export function CreditSimulatorSheet() {
                         </Text>
                         <Text
                           {...typography.labelMd}
+                          font={
+                            label === 'Condiciones'
+                              ? undefined
+                              : label === 'Total'
+                                ? fonts.tabularBold
+                                : fonts.tabularRegular
+                          }
                           color={winner === 'a' ? colors.primary : colors.onSurface}
                           textAlign="end"
                           layout={{ flex: 1 }}
@@ -275,6 +300,13 @@ export function CreditSimulatorSheet() {
                         </Text>
                         <Text
                           {...typography.labelMd}
+                          font={
+                            label === 'Condiciones'
+                              ? undefined
+                              : label === 'Total'
+                                ? fonts.tabularBold
+                                : fonts.tabularRegular
+                          }
                           color={winner === 'b' ? colors.primary : colors.onSurface}
                           textAlign="end"
                           layout={{ flex: 1 }}
@@ -317,6 +349,14 @@ export function CreditSimulatorSheet() {
                 La simulación usa cuota fija. Al elegir una oferta se abre el formulario de deuda.
                 Solo se registra cuando la guardas.
               </Text>
+              {canUseCheapest ? (
+                <Button
+                  title="Ver impacto en mi flujo"
+                  variant="tonal"
+                  fullWidth
+                  onPress={handleSeeCashFlowImpact}
+                />
+              ) : null}
             </>
           }
         />

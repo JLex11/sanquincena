@@ -20,6 +20,7 @@ import { ExpandableRows } from './ExpandableRows'
 export interface ReceiptStackCardProps {
   itemIds: string[]
   onOpen: (itemId: string) => void
+  onOpenReceipts?: () => void
 }
 
 function statusColor(item: ReceiptItem, colors: ThemePalette): string {
@@ -334,7 +335,7 @@ const COLLAPSED_ROWS = 4
  * directly from ReceiptStore, so OCR progress, auto-registration and undo are
  * reflected without freezing the result into the chat turn.
  */
-export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
+export function ReceiptStackCard({ itemIds, onOpen, onOpenReceipts }: ReceiptStackCardProps) {
   const { colors, spacing, typography } = useTheme()
   const { items, undo, retry } = useReceipts()
   const todayISO = useTodayISO()
@@ -362,6 +363,8 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
   }
 
   const summary = summarizeReceiptStack(stack)
+  const hasOpenOrRegistered =
+    summary.busy > 0 || summary.review > 0 || summary.registered > 0 || summary.failed > 0
   const hidden = expanded ? 0 : Math.max(0, stack.length - COLLAPSED_ROWS)
   const renderRow = (item: ReceiptItem) => (
     <ReceiptStackRow
@@ -467,6 +470,16 @@ export function ReceiptStackCard({ itemIds, onOpen }: ReceiptStackCardProps) {
               ? 'Toca un comprobante para revisarlo y registrarlo.'
               : 'Todo listo. Nada salió de tu teléfono.'}
       </Text>
+      {onOpenReceipts && hasOpenOrRegistered ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title="Ver comprobantes"
+          accessibilityLabel="Ver todos los comprobantes"
+          onPress={onOpenReceipts}
+          layout={{ alignSelf: 'flex-start' }}
+        />
+      ) : null}
     </Card>
   )
 }

@@ -127,10 +127,13 @@ export function DeudaPlanSheet() {
     )
   }
 
-  const target = plan.items.find((item) => item.debtId === plan.targetDebtId)
   const ratio = plan.debtToIncomeRatio
   const signal = ratio !== null ? ratioTone(ratio) : null
-  const selectedDebtId = route.params?.debtId ?? plan.targetDebtId
+  const hasRouteDebt =
+    route.params?.debtId !== undefined &&
+    plan.items.some((item) => item.debtId === route.params?.debtId)
+  const selectedDebtId = hasRouteDebt ? route.params!.debtId! : plan.targetDebtId
+  const target = plan.items.find((item) => item.debtId === selectedDebtId)
   const multiple = plan.items.length > 1
   const showInterest = advanced || plan.totalInterest > 0
   const savings = [
@@ -237,7 +240,13 @@ export function DeudaPlanSheet() {
 
                 <View layout={{ flexDirection: 'row', gap: spacing.md }}>
                   <Stat
-                    label={advanced ? 'Cuotas al mes' : 'Pago mensual'}
+                    label={
+                      advanced
+                        ? 'Cuotas al mes'
+                        : plan.extraMonthly > 0
+                          ? 'Cuotas + extra'
+                          : 'Pago total/mes'
+                    }
                     value={formatCOP(plan.monthlyCommitted + (advanced ? 0 : plan.extraMonthly), {
                       compact: advanced,
                     })}
@@ -315,6 +324,10 @@ export function DeudaPlanSheet() {
                       variant={item.debtId === selectedDebtId ? 'low' : 'surface'}
                       padding={spacing.md}
                       layout={{ gap: spacing.xs }}
+                      accessibilityLabel={`Simular abono a ${item.name}`}
+                      onPress={() =>
+                        navigation.navigate('SimularAbonoSheet', { debtId: item.debtId })
+                      }
                     >
                       <View
                         layout={{

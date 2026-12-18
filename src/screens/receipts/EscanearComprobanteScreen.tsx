@@ -87,7 +87,7 @@ export function EscanearComprobanteScreen({ navigation }: EscanearComprobanteScr
     phase === 'duplicate' ? 'Ese comprobante ya estaba en la lista' : 'La cámara no está disponible'
   const fallbackDescription =
     phase === 'duplicate'
-      ? 'Puedes volver a la bandeja o subir otra captura.'
+      ? 'Puedes volver a Comprobantes o subir otra captura.'
       : message !== ''
         ? message
         : 'Puedes elegir una imagen de tu galería.'

@@ -90,12 +90,20 @@ export function OnboardingScreen() {
   const monthly = income.frequency === 'monthly'
   const editingExisting = editor !== undefined && editor.index < payments.length
 
+  const finish = useCallback(() => {
+    if (navigation.canGoBack()) {
+      navigation.goBack()
+    } else {
+      navigation.replace('MainTabs')
+    }
+  }, [navigation])
+
   const skip = useCallback(() => {
     if (submitted.current) return
     submitted.current = true
     dismissOnboarding()
-    navigation.replace('MainTabs')
-  }, [dismissOnboarding, navigation])
+    finish()
+  }, [dismissOnboarding, finish])
   const cancelEdit = useCallback(() => {
     setError(undefined)
     setEditor(undefined)
@@ -171,7 +179,7 @@ export function OnboardingScreen() {
       return
     }
     hapticNotification('success')
-    navigation.replace('MainTabs')
+    finish()
   }
   const title = editor
     ? editingExisting

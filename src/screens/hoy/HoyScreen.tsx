@@ -558,9 +558,9 @@ function InboxRow({ onOpen }: { onOpen: () => void }) {
   return (
     <View layout={{ gap: spacing.md, marginBottom: spacing.md }}>
       <ActionRow
-        title="Movimientos detectados"
+        title="Bandeja"
         icon="mail"
-        detail={`${pendingCount} por revisar`}
+        detail={pendingCount === 1 ? '1 mensaje bancario' : `${pendingCount} mensajes bancarios`}
         onPress={onOpen}
       />
       <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
