@@ -61,6 +61,8 @@ android {
   buildTypes {
     getByName("debug") {
       signingConfig = signingConfigs.getByName("debug")
+      // Dev client (servidor JS): se instala en paralelo con la dev release.
+      applicationIdSuffix = ".dev"
     }
     getByName("release") {
       isMinifyEnabled = true
@@ -74,6 +76,16 @@ android {
     create("debugBundled") {
       initWith(getByName("debug"))
       matchingFallbacks += "release"
+    }
+  }
+}
+
+android {
+  sourceSets {
+    // La dev release no hereda src/debug; debugBundled sí comparte identidad "Dev"
+    // con el dev client (mismo applicationId con sufijo y mismos textos).
+    getByName("debugBundled") {
+      res.srcDir("src/debug/res")
     }
   }
 }

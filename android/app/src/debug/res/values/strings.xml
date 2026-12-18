@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overrides solo para la variante debug (dev client, com.sanquincena.dev).
+     La dev release conserva los textos de src/main. -->
+<resources>
+  <string name="app_name">SanQuincena Dev</string>
+  <string name="sq_share_document_label">SanQuincena Dev · Documentos</string>
+  <string name="sq_widget_hoy_name">SanQuincena Dev · Hoy</string>
+  <string name="sq_moto_widget_name">SanQuincena Dev · Mi moto</string>
+</resources>

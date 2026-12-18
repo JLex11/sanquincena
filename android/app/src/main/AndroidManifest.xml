@@ -211,7 +211,7 @@
       android:launchMode="singleTop"
       android:noHistory="true"
       android:process=":inboxaction"
-      android:taskAffinity="com.sanquincena.inboxaction"
+      android:taskAffinity="${applicationId}.inboxaction"
       android:theme="@style/InboxActionTheme"
       android:windowSoftInputMode="adjustResize" />
 
@@ -224,7 +224,7 @@
       android:launchMode="singleTop"
       android:noHistory="true"
       android:process=":quickadd"
-      android:taskAffinity="com.sanquincena.quickadd"
+      android:taskAffinity="${applicationId}.quickadd"
       android:theme="@style/QuickAddOverlayTheme"
       android:windowSoftInputMode="adjustResize" />
   </application>
