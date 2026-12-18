@@ -28,7 +28,7 @@ export interface GlassBackdropProps {
    * (Android header dropdowns). Aligned and clipped to the measured frame.
    */
   snapshotBackdrop?: LoadedImage
-  /** View whose frame aligns a snapshot backdrop. Required with snapshotBackdrop. */
+  /** View whose frame aligns a snapshot backdrop; defaults to the backdrop's own frame. */
   snapshotMeasureRef?: RefObject<ViewRef | null>
   /** Alpha suffix for the opaque-ish fallback surface, e.g. 'E6' or 'F2'. */
   fallbackAlpha?: string
@@ -60,6 +60,7 @@ export function GlassBackdrop({
   const glass = isLiquidGlassSupported
   const root = useRootContext()
   const targetRef = useRef<ViewRef | null>(null)
+  const snapshotRef = useRef<ViewRef | null>(null)
   const [snapshotLayout, setSnapshotLayout] = useState<{
     left: number
     top: number
@@ -126,7 +127,9 @@ export function GlassBackdrop({
       setSnapshotLayout(null)
       return
     }
-    const view = snapshotMeasureRef?.current
+    // A parent HostComponent's ref is attached after child layout effects run,
+    // so fall back to the backdrop's own full-bleed view on initial mount.
+    const view = snapshotMeasureRef?.current ?? snapshotRef.current
     if (!view) return
     const frame = view.getFrameInWindow()
     const rootFrame = root.view.getFrameInWindow()
@@ -159,6 +162,7 @@ export function GlassBackdrop({
   return (
     <>
       <View
+        ref={snapshotRef}
         isUserInteractionEnabled={false}
         layout={{
           ...backgroundLayout,
