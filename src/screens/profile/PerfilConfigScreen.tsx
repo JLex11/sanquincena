@@ -89,8 +89,6 @@ function LocalAssistantSection() {
     downloadProgress,
     isDownloading,
     downloadError,
-    modelUrl,
-    expectedSha256,
     downloadModel,
     cancelDownload,
     deleteModel,
@@ -99,7 +97,6 @@ function LocalAssistantSection() {
     exportMissesJsonl,
   } = useLocalModel()
   const { colors, spacing, typography } = useTheme()
-  const [urlDraft, setUrlDraft] = useState(modelUrl)
   const [copiedMisses, setCopiedMisses] = useState(false)
   const totalMissOccurrences = useMemo(
     () => misses.reduce((sum, item) => sum + item.count, 0),
@@ -119,21 +116,13 @@ function LocalAssistantSection() {
     }
   }
 
-  const trimmedUrl = urlDraft.trim()
-  const defaultSelected = trimmedUrl === DEFAULT_LOCAL_MODEL_URL
   const currentInstalled = status.installed && status.modelFileName === DEFAULT_LOCAL_MODEL_FILENAME
-  const trimmedSha = defaultSelected
-    ? DEFAULT_LOCAL_MODEL_SHA256
-    : trimmedUrl === modelUrl
-      ? expectedSha256
-      : ''
-  const downloadTitle =
-    defaultSelected && status.installed
-      ? currentInstalled
-        ? 'Reinstalar'
-        : 'Actualizar'
-      : 'Descargar'
-  const canDownload = deviceProfile.supported && trimmedUrl !== '' && !isDownloading
+  const downloadTitle = !status.installed
+    ? 'Descargar'
+    : currentInstalled
+      ? 'Reinstalar'
+      : 'Actualizar'
+  const canDownload = deviceProfile.supported && !isDownloading
   const fraction = downloadFraction(downloadProgress)
   const downloadedMb =
     downloadProgress !== null ? downloadProgress.bytesDownloaded / (1024 * 1024) : 0
@@ -144,7 +133,7 @@ function LocalAssistantSection() {
 
   const handleDownload = () => {
     if (!canDownload) return
-    void downloadModel(trimmedUrl, trimmedSha)
+    void downloadModel(DEFAULT_LOCAL_MODEL_URL, DEFAULT_LOCAL_MODEL_SHA256)
   }
 
   return (
@@ -247,23 +236,6 @@ function LocalAssistantSection() {
         Solo se usa en el Asistente al enviar cuando una frase no coincide con las reglas rápidas.
         Bandeja y Comprobantes funcionan siempre sin conexión, sin necesitar esto.
       </Text>
-
-      <TextField
-        label="Enlace de descarga del modelo"
-        value={urlDraft}
-        onChangeText={setUrlDraft}
-        placeholder="https://…/modelo.gguf"
-        hint={
-          !trimmedUrl
-            ? 'Escribe el enlace del modelo para habilitar la descarga.'
-            : defaultSelected
-              ? 'Descarga opcional de ~126 MiB.'
-              : trimmedSha !== ''
-                ? 'Se verificará la integridad del archivo al descargar.'
-                : 'Sin código de verificación configurado.'
-        }
-        accessibilityLabel="Enlace de descarga del modelo local"
-      />
 
       {isDownloading ? (
         <Button title="Cancelar descarga" variant="secondary" fullWidth onPress={cancelDownload} />
