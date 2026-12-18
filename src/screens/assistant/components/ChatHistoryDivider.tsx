@@ -5,10 +5,9 @@ import { useTheme } from '../../../theme/tokens'
 
 export interface ChatHistoryDividerProps {
   label: string
+  beforeIntro: boolean
   /** Optional second line, used when the archive is still empty. */
   hint?: string
-  /** The pull is looking for an older conversation. */
-  loading?: boolean
   /** There are no more archived conversations. */
   empty?: boolean
 }
@@ -43,11 +42,31 @@ export function historyDividerLabel(updatedAtISO: string, todayISO: string) {
  * Hairline separator between archived messages and the active conversation.
  * It carries the themed history icon that replaces the native pull spinner.
  */
-export function ChatHistoryDivider({ label, hint, empty = false }: ChatHistoryDividerProps) {
-  const { colors, spacing, typography } = useTheme()
+export function ChatHistoryDivider({
+  label,
+  hint,
+  empty = false,
+  beforeIntro,
+}: ChatHistoryDividerProps) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const radius = radii.xl + spacing.xs
 
   return (
-    <View layout={{ paddingBottom: spacing.xs }}>
+    <View layout={{ paddingBottom: beforeIntro ? spacing.sm : spacing.xs }}>
+      {beforeIntro ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: radius }}
+          style={{ background: colors.primaryContainer }}
+        />
+      ) : null}
+      {beforeIntro ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: radius * 2 }}
+          style={{ background: colors.canvas, cornerRadius: radius }}
+        />
+      ) : null}
       <View
         layout={{
           flexDirection: 'row',

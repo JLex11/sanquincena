@@ -93,7 +93,7 @@ function RowFacts({
         <Text
           {...typography.titleMd}
           color={colors.onSurface}
-          layout={{ flex: 1 }}
+          layout={{ flex: 1, flexShrink: 1 }}
           numberOfLines={2}
         >
           {row.title}
@@ -103,6 +103,8 @@ function RowFacts({
           color={row.amount !== undefined ? colors.onSurface : colors.onSurfaceVariant}
           fontSize={typography.titleMd.fontSize}
           lineHeight={typography.titleMd.lineHeight}
+          numberOfLines={1}
+          layout={{ flexShrink: 0 }}
         >
           {amount}
         </Text>
@@ -131,7 +133,7 @@ const ReceiptRow = memo(function ReceiptRow({
   const busy = row.status === 'processing' || row.status === 'queued'
   const label = busy ? 'En proceso' : row.status === 'failed' ? 'No se pudo leer' : 'Por revisar'
   return (
-    <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View
         layout={{
           width: 48,
@@ -139,6 +141,7 @@ const ReceiptRow = memo(function ReceiptRow({
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
+          flexShrink: 0,
         }}
         style={{ background: colors.surfaceContainerLow, cornerRadius: radii.sm }}
       >
@@ -153,19 +156,28 @@ const ReceiptRow = memo(function ReceiptRow({
           />
         )}
       </View>
-      <View layout={{ flex: 1 }}>
+      <View layout={{ flex: 1, flexShrink: 1 }}>
         <RowFacts row={row} status={label} tone={busy ? 'neutral' : 'warning'} />
-        {!busy && onOpen ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Revisar"
-            accessibilityLabel={`Revisar comprobante: ${row.title}`}
-            onPress={() => onOpen(row.id)}
-            layout={{ alignSelf: 'flex-end' }}
-          />
-        ) : null}
       </View>
+      {onOpen ? (
+        <Button
+          variant="icon"
+          disabled={busy}
+          accessibilityLabel={
+            busy ? `Comprobante en proceso: ${row.title}` : `Revisar comprobante: ${row.title}`
+          }
+          onPress={() => onOpen(row.id)}
+          leftIcon={
+            <Icon
+              name="arrow"
+              resizeMode="contain"
+              layout={{ width: 16, height: 16 }}
+              style={{ tintColor: busy ? colors.onSurfaceVariant : colors.primary }}
+            />
+          }
+          layout={{ flexShrink: 0 }}
+        />
+      ) : null}
     </View>
   )
 })

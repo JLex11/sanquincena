@@ -340,6 +340,7 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
               flexDirection: 'row',
               flexWrap: 'wrap',
               alignItems: 'center',
+              justifyContent: 'space-between',
               gap: spacing.sm,
             }}
           >
@@ -356,7 +357,6 @@ export function DebtsAnswer({ answer, onPayDebt, debts, todayISO }: DebtsAnswerP
                 onPress={() => setSimulatorOpen((value) => !value)}
               />
             ) : null}
-            <View layout={{ flex: 1 }} />
             {nextPayment && onPayDebt ? (
               <Button
                 variant="subtle"

@@ -19,7 +19,7 @@ export interface ContextBarProps {
 
 type ContextListTypes = { chip: ContextChip }
 
-const FLOATING_RAIL_HEIGHT = 56
+const FLOATING_RAIL_HEIGHT = 44
 
 export function ContextBar({ chips, onPick }: ContextBarProps) {
   const sidebar = useAppSidebar()
@@ -56,8 +56,8 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
             layout={{ height: railHeight }}
           >
             <View
-              layout={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs }}
-              style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+              layout={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm }}
+              style={{ background: `${colors.primaryContainer}D9`, cornerRadius: radii.full }}
             >
               <Text
                 color={colors.primary}
@@ -81,6 +81,7 @@ export function ContextBar({ chips, onPick }: ContextBarProps) {
       railHeight,
       spacing.xs,
       spacing.sm,
+      spacing.md,
       typography.labelLg.fontSize,
       typography.labelLg.fontWeight,
       typography.labelLg.lineHeight,

@@ -298,7 +298,7 @@ export function BatchSuggestionCard({
             style={{
               background: {
                 type: 'linear-gradient',
-                colors: [`${colors.background}E6`, `${colors.background}00`],
+                colors: [`${colors.backgroundFade}E6`, `${colors.backgroundFade}00`],
                 start: { x: 0, y: 0.5 },
                 end: { x: 1, y: 0.5 },
               },
@@ -319,7 +319,7 @@ export function BatchSuggestionCard({
             style={{
               background: {
                 type: 'linear-gradient',
-                colors: [`${colors.background}00`, `${colors.background}E6`],
+                colors: [`${colors.backgroundFade}00`, `${colors.backgroundFade}E6`],
                 start: { x: 0, y: 0.5 },
                 end: { x: 1, y: 0.5 },
               },

@@ -1100,9 +1100,14 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
     const items = assistant.slice(
       assistant.indexOf('const listItems ='),
-      assistant.indexOf('const previousItemsRef'),
+      assistant.indexOf('const openFilter ='),
     )
     expect(items).toContain('items.push(...historyItems)')
+    expect(items.match(/dataSource\.replaceData\(/g)).toHaveLength(1)
+    expect(items).toContain('dataSource.replaceData(listItems, animateScroll)')
+    expect(items).toMatch(/const animateScroll =\s*Platform\.OS === 'android' &&/)
+    expect(items).toMatch(/questionId !== undefined &&\s*questionId !== publishedQuestion\.current/)
+    expect(items).not.toContain('dataSource.insertItem')
     expect(items).toMatch(/if \(showIntro\)[\s\S]*?type: 'intro'/)
     expect(items).toMatch(
       /buildAssistantTurnItems\([\s\S]*?if \(!showIntro\)[\s\S]*?type: 'conversationClear'/,

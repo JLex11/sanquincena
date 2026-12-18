@@ -30,6 +30,8 @@
 | `background` | Fondo general de pantalla | `#F9F9F9` | `#171717` | — |
 | `onBackground` | Texto sobre `background` | `#0D0D0D` | `#ECECEC` | sin uso verificado |
 | `canvas` | Lienzo continuo de pantalla (raíz de tab y `ConnectedSurface`); en claro equivale a `surface`, en oscuro a `background` | `#FFFFFF` | `#171717` | — |
+| `surfaceFade` | Degradados de cabeceras con scroll, menús de campo y compositor | `#FFFFFF` | `#000000` | — |
+| `backgroundFade` | Degradados de cabeceras sin scroll, menú lateral y carrusel de sugerencias | `#F9F9F9` | `#000000` | — |
 | `surface` | Contenido continuo, tarjetas, menús y píldoras | `#FFFFFF` | `#2A2A2A` | — |
 | `surfaceContainerLowest` | Fondo común de cabecera, cuerpo y pie de sheet | `#FFFFFF` | `#171717` | — |
 | `surfaceContainerLow` | Campos de texto y paneles internos | `#F4F4F4` | `#262626` | — |

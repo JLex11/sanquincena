@@ -1,11 +1,13 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useCallback, useRef, useState } from 'react'
+import { Icon } from '../../../../assets/icons'
 import { Badge, Button } from '../../../../components/ui'
 import { IconTile, movementIcon } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
+import type { LayoutProps } from '../../../../theme/tokens'
 import { useTheme } from '../../../../theme/tokens'
 import { eventsQuickChips } from './answerChips'
 import {
@@ -35,13 +37,25 @@ interface EventRowProps {
   baseFilter: AnswerFilter
   onOpenFilter?: AnswerFilterHandler
   onMarkPaid?: AnswerMarkPaidHandler
+  reserveMarkPaidSlot: boolean
 }
+
+const MARK_PAID_SLOT_SIZE = 44
+const MARK_PAID_BUTTON_LAYOUT: LayoutProps = {
+  width: MARK_PAID_SLOT_SIZE,
+  height: MARK_PAID_SLOT_SIZE,
+  paddingHorizontal: 0,
+  paddingVertical: 0,
+  flexShrink: 0,
+}
+const TRAILING_BADGE_LAYOUT: LayoutProps = { alignSelf: 'flex-end' }
 
 const EventRow = memo(function EventRow({
   event,
   baseFilter,
   onOpenFilter,
   onMarkPaid,
+  reserveMarkPaidSlot,
 }: EventRowProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const amountLabel = eventAmountLabel(event)
@@ -97,12 +111,12 @@ const EventRow = memo(function EventRow({
         minHeight: 44,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing.md,
+        gap: reserveMarkPaidSlot ? spacing.sm : spacing.md,
         paddingVertical: spacing.xs,
       }}
     >
       {/* El gesto de abrir el filtro vive solo en el área de texto: si cubre
-          toda la fila, gana sobre el botón «Marcar pagado» anidado y pagar
+          toda la fila, gana sobre el botón de marcar pagado anidado y pagar
           navega al filtro en vez de pagar. */}
       <View
         gestureRecognizers={gestureRecognizers}
@@ -110,6 +124,7 @@ const EventRow = memo(function EventRow({
           flexDirection: 'row',
           alignItems: 'center',
           flex: 1,
+          flexShrink: 1,
           gap: spacing.sm,
           minHeight: 44,
         }}
@@ -117,7 +132,7 @@ const EventRow = memo(function EventRow({
         <IconTile
           icon={movementIcon(event.title, event.category, event.kind === 'income' ? 'in' : 'out')}
         />
-        <View layout={{ flex: 1, gap: spacing.xxs }}>
+        <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
           <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={2}>
             {event.title}
           </Text>
@@ -144,25 +159,46 @@ const EventRow = memo(function EventRow({
         </View>
       </View>
 
-      <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
-        <Text
-          color={amountColor}
-          font={fonts.tabularBold}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          numberOfLines={1}
-        >
-          {amountLabel}
-        </Text>
-        <Badge label={statusLabel} tone={eventStatusBadgeTone(event)} size="sm" />
-        {showMarkPaid ? (
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 }}>
+        <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
+          <Text
+            color={amountColor}
+            font={fonts.tabularBold}
+            fontSize={typography.bodyMd.fontSize}
+            lineHeight={typography.bodyMd.lineHeight}
+            numberOfLines={1}
+          >
+            {amountLabel}
+          </Text>
+          <Badge
+            label={statusLabel}
+            tone={eventStatusBadgeTone(event)}
+            size="sm"
+            layout={TRAILING_BADGE_LAYOUT}
+          />
+        </View>
+
+        {reserveMarkPaidSlot ? (
           <Button
             variant="ghost"
-            size="sm"
-            title="Marcar pagado"
-            accessibilityLabel={`Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`}
+            disabled={!showMarkPaid}
+            accessibilityLabel={
+              showMarkPaid
+                ? `Marcar como pagado: ${event.title}, ${formatSpanishDate(event.dateISO, 'short')}`
+                : event.recordStatus === 'paid'
+                  ? `${event.title}, ya pagado`
+                  : `${event.title}, no se puede marcar como pagado desde aquí`
+            }
             onPress={handleMarkPaid}
-            layout={{ alignSelf: 'flex-end' }}
+            leftIcon={
+              <Icon
+                name="checkCircle"
+                resizeMode="contain"
+                layout={{ width: 22, height: 22 }}
+                style={{ tintColor: showMarkPaid ? colors.primary : colors.onSurfaceVariant }}
+              />
+            }
+            layout={MARK_PAID_BUTTON_LAYOUT}
           />
         ) : null}
       </View>
@@ -188,6 +224,7 @@ export function EventsAnswer({
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
   const visibleEvents = expanded ? answer.events : answer.events.slice(0, EVENT_PREVIEW_COUNT)
+  const reserveMarkPaidSlot = onMarkPaid !== undefined && visibleEvents.some(canMarkEventPaid)
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -237,6 +274,7 @@ export function EventsAnswer({
                 baseFilter={answer.filter}
                 onOpenFilter={onOpenFilter}
                 onMarkPaid={onMarkPaid}
+                reserveMarkPaidSlot={reserveMarkPaidSlot}
               />
             </Fragment>
           ))}

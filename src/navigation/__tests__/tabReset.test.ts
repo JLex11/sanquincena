@@ -3,7 +3,9 @@ import {
   consumeExplicitSubPageNavigation,
   isPeerPageRoute,
   markExplicitSubPageNavigation,
+  PRIMARY_TAB,
   shouldResetTabToHome,
+  shouldReturnToPrimaryTabOnBack,
   TAB_HOME_ROUTES,
   tabHomeTarget,
 } from '../tabReset'
@@ -78,5 +80,17 @@ describe('explicit sub-page mark', () => {
     expect(consumeExplicitSubPageNavigation(1200)).toBe(false)
     markExplicitSubPageNavigation(1000)
     expect(consumeExplicitSubPageNavigation(10000)).toBe(false)
+  })
+})
+
+describe('shouldReturnToPrimaryTabOnBack', () => {
+  test('returns to HoyTab from any secondary main tab, and exits on HoyTab', () => {
+    expect(PRIMARY_TAB).toBe('HoyTab')
+    expect(shouldReturnToPrimaryTabOnBack('HoyTab')).toBe(false)
+    expect(shouldReturnToPrimaryTabOnBack('PlanTab')).toBe(true)
+    expect(shouldReturnToPrimaryTabOnBack('PlataTab')).toBe(true)
+    expect(shouldReturnToPrimaryTabOnBack('AsistenteTab')).toBe(true)
+    expect(shouldReturnToPrimaryTabOnBack(undefined)).toBe(false)
+    expect(shouldReturnToPrimaryTabOnBack(null)).toBe(false)
   })
 })

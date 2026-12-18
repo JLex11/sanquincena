@@ -46,7 +46,7 @@ export function buildAssistantTurnItems(
   }))
 }
 
-/** Content equality for the recycled list: only a new turn or a stale flip re-binds. */
+/** Rebind recycled rows when the turn, freshness or available actions change. */
 export function isTurnItemContentEqual(
   previous: AssistantTurnItemData,
   next: AssistantTurnItemData,
@@ -56,38 +56,4 @@ export function isTurnItemContentEqual(
     previous.stale === next.stale &&
     previous.readOnly === next.readOnly
   )
-}
-
-export interface TurnItemLike {
-  key: string
-  data: AssistantTurnItemData
-}
-
-/**
- * Indices of rows appended when the new list keeps every previous row with the
- * same content. Returns null when anything else changed, so the caller falls
- * back to a full diff (stale flags, edits, undo, slicing old turns).
- */
-export function appendedTurnIndexes(
-  previous: readonly TurnItemLike[],
-  next: readonly TurnItemLike[],
-): number[] | null {
-  if (next.length <= previous.length) return null
-  for (let index = 0; index < previous.length; index += 1) {
-    const before = previous[index]
-    const after = next[index]
-    if (
-      before === undefined ||
-      after === undefined ||
-      before.key !== after.key ||
-      !isTurnItemContentEqual(before.data, after.data)
-    ) {
-      return null
-    }
-  }
-  const appended: number[] = []
-  for (let index = previous.length; index < next.length; index += 1) {
-    appended.push(index)
-  }
-  return appended
 }

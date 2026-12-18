@@ -260,11 +260,35 @@ index f202573775e11351f4dbcb9dcf677b29f40b2b22..e3aa74eb5c0efd3f3446e665c02f67c5
  private fun colorScheme(context: Context): ColorSchemeName {
    val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
    return if (nightMode == Configuration.UI_MODE_NIGHT_YES) ColorSchemeName.DARK else ColorSchemeName.LIGHT
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/HybridLabel.kt
+@@ -3,2 +3,3 @@
+ import android.content.Context
++import android.content.res.Configuration
+ import android.graphics.Color
+@@ -29,2 +30,12 @@
++  private var nightMode = label.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
++
+   override fun onActivityAttached(activity: androidx.fragment.app.FragmentActivity) {
++    val nextMode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
++    if (nightMode != nextMode) {
++      nightMode = nextMode
++      // Some system fonts change glyph widths with night mode at the same SP size.
++      // Invalidate both Android's measure cache and the retained intrinsic size.
++      label.forceLayout()
++      nativeState.layoutNode.markDirty()
++    }
+     val metrics = label.resources.displayMetrics
+@@ -182,3 +193,3 @@
+       label.ellipsize = TextUtils.TruncateAt.END
+-      val measure = textMeasure(label)
++      val measure = textMeasure(label, protectIntrinsicWidth = true)
+       val state = ViewState(label, measure)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944be708e3b0 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
+@@ -18,7 +18,7 @@
  class HybridListView private constructor(
    private val shell: ListViewShell,
    override val nativeState: ViewState,
@@ -273,7 +297,15 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
    private val recyclerView = RecyclerView(shell.context)
    private val layoutManager = LinearLayoutManager(shell.context)
    private val horizontal: Boolean get() = layoutManager.orientation == RecyclerView.HORIZONTAL
-@@ -46,6 +46,7 @@ class HybridListView private constructor(
+@@ -37,6 +37,7 @@
+   private var items = emptyList<CellItem>()
+   private var anchorId: String? = null
+   private var anchorAlignment = 0.0
++  private var scrollingToAnchor = false
+   private var anchorPosition = RecyclerView.NO_POSITION
+   private var pendingSnapshot: PendingSnapshot? = null
+   private var snapshotCompletion: Callback<() -> Unit>? = null
+@@ -46,6 +47,7 @@
    private var appliedPaddingDensity: Double? = null
    private var appliedCrossAxisSize = 0.0
    private var isApplyScheduled = false
@@ -281,7 +313,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
    private var isApplying = false
    private var needsClearDataSource = false
    private var isClosed = false
-@@ -56,6 +57,7 @@ class HybridListView private constructor(
+@@ -56,10 +58,20 @@
  
    init {
      nativeState.bind(this)
@@ -289,13 +321,59 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
      RuntimeResources.register(this)
      recyclerView.layoutManager = layoutManager
      recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-@@ -297,10 +299,27 @@ class HybridListView private constructor(
+       override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
++        if (scrollingToAnchor) {
++          if (newState == RecyclerView.SCROLL_STATE_SETTLING) return
++          scrollingToAnchor = false
++          if (newState == RecyclerView.SCROLL_STATE_IDLE) {
++            // Recheck after the keyboard and self-sizing rows have settled.
++            scheduleApply()
++            return
++          }
++        }
+         if (newState == RecyclerView.SCROLL_STATE_IDLE) return
+         anchorId = null
+         anchorPosition = RecyclerView.NO_POSITION
+@@ -221,4 +233,5 @@
+   override fun setAnchorItemId(id: String?, alignment: Double?) {
++    if (scrollingToAnchor) recyclerView.stopScroll()
+     anchorAlignment = alignment ?: 0.0
+     anchorId = id
+     updateAnchorPosition()
+@@ -233,5 +246,18 @@
+-  private fun positionMeasuredAnchor() {
++  private fun positionMeasuredAnchor(animate: Boolean) {
+     if (anchorPosition == RecyclerView.NO_POSITION) return
++    if (animate) {
++      // The new cell can still be below the viewport. Its preceding edge is
++      // known from the last visible row even before it is attached.
++      val top = layoutManager.findViewByPosition(anchorPosition)?.let(layoutManager::getDecoratedTop)
++        ?: layoutManager.findViewByPosition(anchorPosition - 1)?.let(layoutManager::getDecoratedBottom)
++        ?: return
++      val distance = top - recyclerView.paddingTop
++      if (distance > 0 && recyclerView.canScrollVertically(1)) {
++        scrollingToAnchor = true
++        recyclerView.smoothScrollBy(0, distance, android.view.animation.DecelerateInterpolator())
++        return
++      }
++    }
+     val cell = layoutManager.findViewByPosition(anchorPosition) ?: return
+     if (horizontal) {
+       val viewport = recyclerView.width - recyclerView.paddingLeft - recyclerView.paddingRight
+@@ -281,4 +307,5 @@
+   override fun clearDataSource() {
++    scrollingToAnchor = false
+     snapshotGeneration += 1
+     pendingSnapshot = null
+     snapshotCompletion = null
+@@ -297,10 +324,28 @@
      scheduleApply()
    }
  
 +  override fun onActivityDetached() {
 +    if (isClosed) return
 +    hostDetached = true
++    if (scrollingToAnchor) recyclerView.stopScroll()
 +    // A posted layout can bind cells synchronously while the JS runtime is inactive.
 +    handler.removeCallbacks(applyUpdate)
 +    isApplyScheduled = false
@@ -318,7 +396,49 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
      handler.post(applyUpdate)
    }
  
-@@ -390,7 +409,12 @@ class HybridListView private constructor(
+@@ -337,12 +382,23 @@
+       appliedCrossAxisSize = crossAxisSize
+       val snapshot = pendingSnapshot
+       pendingSnapshot = null
+-      if (snapshot != null) applySnapshotUpdate(snapshot)
++      val animateAnchor = snapshot != null && applySnapshotUpdate(snapshot)
+       val generation = snapshotGeneration
+       if (crossAxisChanged) adapter.notifyItemRangeChanged(0, items.size)
+-      val hasAnchor = width > 0 && height > 0 && anchorPosition != RecyclerView.NO_POSITION
++      val hasAnchor = !scrollingToAnchor && width > 0 && height > 0 && anchorPosition != RecyclerView.NO_POSITION
+       // An offscreen self-sizing cell must be attached before its alignment is known.
+-      if (hasAnchor && layoutManager.findViewByPosition(anchorPosition) == null) {
++      if (hasAnchor && animateAnchor) {
++        val previous = items.getOrNull(anchorPosition - 1)
++          ?.let { recyclerView.findViewHolderForItemId(it.stableId)?.itemView }
++        if (previous != null) {
++          // Preserve the visible row even if older items were dropped from the head.
++          val offset = layoutManager.getDecoratedTop(previous) - recyclerView.paddingTop
++          layoutManager.scrollToPositionWithOffset(anchorPosition - 1, offset)
++        } else {
++          val viewport = height - recyclerView.paddingTop - recyclerView.paddingBottom
++          layoutManager.scrollToPositionWithOffset(anchorPosition, (viewport - 1).coerceAtLeast(0))
++        }
++      } else if (hasAnchor && layoutManager.findViewByPosition(anchorPosition) == null) {
+         layoutManager.scrollToPositionWithOffset(anchorPosition, 0)
+       }
+       val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+@@ -352,7 +408,7 @@
+       content.layout(0, 0, width, height)
+       // Take in what the layout moved before aligning the anchor, which scrolls from there.
+       updateScrollOffset(0, 0)
+-      if (hasAnchor) positionMeasuredAnchor()
++      if (hasAnchor) positionMeasuredAnchor(animateAnchor)
+       if (snapshot != null) {
+         val animator = recyclerView.itemAnimator
+         if (animator == null) {
+@@ -383,4 +439,4 @@
+-  private fun applySnapshotUpdate(snapshot: PendingSnapshot) {
++  private fun applySnapshotUpdate(snapshot: PendingSnapshot): Boolean {
+     snapshotGeneration += 1
+     val previous = items
+     val previousById = previous.associateBy { it.descriptor.id }
+@@ -390,7 +446,12 @@
        val viewType = viewTypes.getOrPut(descriptor.type) { viewTypes.size }
        CellItem(descriptor, stableId, viewType)
      }
@@ -332,7 +452,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
        override fun getOldListSize(): Int = previous.size
        override fun getNewListSize(): Int = next.size
  
-@@ -401,6 +425,8 @@ class HybridListView private constructor(
+@@ -401,11 +462,18 @@
        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
          val oldItem = previous[oldItemPosition].descriptor
          val newItem = next[newItemPosition].descriptor
@@ -341,7 +461,18 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
          return oldItem.version == newItem.version && oldItemPosition == newItemPosition
        }
      })
-@@ -414,7 +440,28 @@ class HybridListView private constructor(
+     recyclerView.itemAnimator?.endAnimations()
+-    if (snapshot.animated) {
++    // An inserted leading anchor owns the transition. Moving its cells as well
++    // would make the viewport chase the item animator.
++    val target = anchorId
++    val animateAnchor = snapshot.animated && !horizontal && anchorAlignment == 0.0 &&
++      target != null && target !in previousById && next.any { it.descriptor.id == target }
++    if (snapshot.animated && !animateAnchor) {
+       recyclerView.itemAnimator = itemAnimator
+     } else {
+       recyclerView.itemAnimator = null
+@@ -414,7 +482,29 @@
      updateAnchorPosition()
      cellRenderer = snapshot.renderer
      snapshotCompletion = snapshot.onApplied
@@ -351,6 +482,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..6abdcb77d0630f0304a7337612f3944b
 +    } else if (appendedCount > 0) {
 +      adapter.notifyItemRangeInserted(previous.size, appendedCount)
 +    }
++    return animateAnchor && android.animation.ValueAnimator.areAnimatorsEnabled()
 +  }
 +
 +  /** Number of appended items when [next] is a pure append of [previous], or -1 otherwise. */
@@ -680,6 +812,25 @@ index 6970ad139745fe5cddb1ff1b2ef0561688d12e23..cc867e69b3d46d2eb190a4fbffd9134d
        editor.endMutation()
      }
    }
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+--- a/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/TextMeasurement.kt
+@@ -6,2 +6,2 @@
+-internal fun textMeasure(label: TextView): LayoutNode.Measure =
++internal fun textMeasure(label: TextView, protectIntrinsicWidth: Boolean = false): LayoutNode.Measure =
+   LayoutNode.Measure { width, widthMode, height, heightMode ->
+@@ -17,3 +17,10 @@
+     label.measure(widthSpec, heightSpec)
+-    val measuredWidth = label.measuredWidth / density
++    // Starlight rounds both edges independently. At half-pixel ties a centered
++    // label can lose one pixel and ellipsize. Keep exact sizes and inputs intact.
++    val naturalWidth = label.measuredWidth / density
++    val measuredWidth = when {
++      !protectIntrinsicWidth || naturalWidth == 0f || widthMode == LayoutNode.MEASURE_EXACTLY -> naturalWidth
++      widthMode == LayoutNode.MEASURE_UNDEFINED -> naturalWidth + 0.5f / density
++      else -> minOf(width, naturalWidth + 0.5f / density)
++    }
+     val measuredHeight = label.measuredHeight / density
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt b/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt
 index 4f2fbccc95e69a4c6bd74996388b1dfc46f5dc87..9e7db92fdfdbf3940d42768154991bdc4bd63197 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/VisibleImageView.kt

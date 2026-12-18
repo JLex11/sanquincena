@@ -6,9 +6,9 @@ import {
   useNavigation,
 } from 'nitro-ui-navigation'
 import type { ViewRef } from 'nitro-ui-renderer'
-import { type ComponentType, memo, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentType, memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { getTabIcon } from '../assets/icons'
-import { AppSidebarProvider } from '../components/ui'
+import { AppSidebarProvider, useAppSidebar } from '../components/ui'
 import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
 import { hapticSelection } from '../native/haptics'
 import { HoyScreen } from '../screens/hoy/HoyScreen'
@@ -24,7 +24,7 @@ import { TextShareSync } from '../state/TextShareSync'
 import { radii } from '../theme/tokens'
 import { MainTabBar } from './MainTabBar'
 import { TabBarScrollProvider } from './TabBarScrollContext'
-import { tabHomeTarget } from './tabReset'
+import { PRIMARY_TAB, shouldReturnToPrimaryTabOnBack, tabHomeTarget } from './tabReset'
 import type {
   AssistantStackParamList,
   HoyStackParamList,
@@ -513,6 +513,30 @@ function AssistantStack() {
   )
 }
 
+/**
+ * Bridges Android Back on secondary tabs (Plan, Plata, Asistente) to return to
+ * the primary Hoy tab before exiting the app. Child tab stacks register their
+ * own native back callbacks after RootStack, so in-tab subscreens and header
+ * search still pop first; this only fires at the root of a secondary tab.
+ */
+function MainTabBackSync({ activeTab }: { activeTab: keyof RootTabParamList | undefined }) {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  const sidebar = useAppSidebar()
+  const shouldReturnToHoy = shouldReturnToPrimaryTabOnBack(activeTab)
+
+  const goToHoyTab = useCallback(() => {
+    navigation.navigate('MainTabs', tabHomeTarget(PRIMARY_TAB))
+  }, [navigation])
+
+  useLayoutEffect(() => {
+    if (!sidebar) return
+    sidebar.setFallbackBackHandler(shouldReturnToHoy ? goToHoyTab : undefined)
+    return () => sidebar.setFallbackBackHandler(undefined)
+  }, [goToHoyTab, shouldReturnToHoy, sidebar])
+
+  return null
+}
+
 function MainTabs() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const backdropRef = useRef<ViewRef | null>(null)
@@ -521,6 +545,7 @@ function MainTabs() {
       nativeTabBar={false}
       layout={({ state, descriptors, children }) => (
         <TabBarScrollProvider activeTabKey={state.routes[state.index]?.key}>
+          <MainTabBackSync activeTab={state.routes[state.index]?.name} />
           <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
           <MainTabBar
             blurSourceRef={backdropRef}

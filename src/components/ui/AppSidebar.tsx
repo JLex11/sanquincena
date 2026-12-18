@@ -104,6 +104,12 @@ export interface AppSidebarContextValue {
   /** Called by `FloatingHeader` screens when they gain or lose focus. */
   reportFocusedRoute: (routeName: string) => void
   reportBlurredRoute: (routeName: string) => void
+  /**
+   * Registers the fallback Android back handler for `MainTabs` when the
+   * sidebar is closed (e.g. returning to Hoy from secondary tabs). Sharing one
+   * owner avoids the sidebar's cleanup wiping out the tab-level handler.
+   */
+  setFallbackBackHandler: (handler: (() => void) | undefined) => void
 }
 
 const AppSidebarContext = createContext<AppSidebarContextValue | null>(null)
@@ -173,6 +179,12 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
 
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
+  const [fallbackBackHandler, setFallbackBackHandlerState] = useState<(() => void) | undefined>(
+    undefined,
+  )
+  const setFallbackBackHandler = useCallback((handler: (() => void) | undefined) => {
+    setFallbackBackHandlerState(() => handler)
+  }, [])
   // Once shown, the panel stays mounted (parked off-screen while closed) so
   // its icons remain loaded across opens; only the backdrop unmounts.
   const [panelWarmed, setPanelWarmed] = useState(false)
@@ -498,6 +510,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       closeSidebar,
       reportFocusedRoute,
       reportBlurredRoute,
+      setFallbackBackHandler,
       navigateTo,
       suggestionRailRef,
     }),
@@ -508,6 +521,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       closeSidebar,
       reportFocusedRoute,
       reportBlurredRoute,
+      setFallbackBackHandler,
       navigateTo,
     ],
   )
@@ -698,17 +712,21 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   // While open, the predictive-back bridge below is the primary path (it
   // wins dispatcher arbitration and forwards gesture progress); this handler
   // remains the fallback during the exit and where the bridge cannot run.
+  // When closed, any tab-level fallback handler (e.g. returning to Hoy from
+  // secondary tabs) takes over on the same MainTabs screen option.
   useLayoutEffect(() => {
-    if (!mounted) return
-    navigation.setOptions({
-      onAndroidBackPress: () => {
-        // Consume without re-closing during the exit animation.
-        if (openRef.current) closeSidebar()
-        return true
-      },
-    })
+    if (mounted) {
+      navigation.setOptions({
+        onAndroidBackPress: () => {
+          // Consume without re-closing during the exit animation.
+          if (openRef.current) closeSidebar()
+        },
+      })
+    } else {
+      navigation.setOptions({ onAndroidBackPress: fallbackBackHandler })
+    }
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [mounted, navigation, closeSidebar])
+  }, [mounted, navigation, closeSidebar, fallbackBackHandler])
 
   // System predictive back (Android): while the sidebar is open, the native
   // bridge callback wins back arbitration over the navigation stacks and
@@ -1147,9 +1165,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
               background: {
                 type: 'linear-gradient',
                 colors: [
-                  `${colors.background}00`,
-                  `${colors.background}99`,
-                  `${colors.background}E6`,
+                  `${colors.backgroundFade}00`,
+                  `${colors.backgroundFade}99`,
+                  `${colors.backgroundFade}E6`,
                 ],
                 locations: [0, 0.62, 1],
                 start: { x: 0.5, y: 0 },

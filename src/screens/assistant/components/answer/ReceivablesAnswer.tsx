@@ -1,5 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useRef, useState } from 'react'
+import { Icon } from '../../../../assets/icons'
 import { Button } from '../../../../components/ui'
 import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -45,12 +46,12 @@ const ReceivableRow = memo(function ReceivableRow({
         minHeight: 44,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: spacing.md,
+        gap: onCollectReceivable ? spacing.sm : spacing.md,
         paddingVertical: spacing.xs,
       }}
     >
       <IconTile icon="receivable" />
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
+      <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
         <Text
           color={colors.onSurface}
           fontSize={typography.titleMd.fontSize}
@@ -71,7 +72,7 @@ const ReceivableRow = memo(function ReceivableRow({
         </Text>
       </View>
 
-      <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 }}>
         <Text
           color={colors.onSurface}
           font={fonts.tabularBold}
@@ -85,11 +86,18 @@ const ReceivableRow = memo(function ReceivableRow({
 
         {onCollectReceivable ? (
           <Button
-            variant="ghost"
-            size="sm"
-            title="Revisar cobro"
+            variant="icon"
             accessibilityLabel={`Revisar cobro: ${row.debtor}, ${row.title}`}
             onPress={() => onCollectReceivable(row)}
+            leftIcon={
+              <Icon
+                name="arrow"
+                resizeMode="contain"
+                layout={{ width: 16, height: 16 }}
+                style={{ tintColor: colors.primary }}
+              />
+            }
+            layout={{ flexShrink: 0 }}
           />
         ) : null}
       </View>

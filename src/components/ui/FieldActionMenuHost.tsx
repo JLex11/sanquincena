@@ -243,7 +243,7 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
                     style={{
                       background: {
                         type: 'linear-gradient',
-                        colors: [`${colors.surface}F2`, `${colors.surface}00`],
+                        colors: [`${colors.surfaceFade}F2`, `${colors.surfaceFade}00`],
                         start: { x: 0.5, y: 0 },
                         end: { x: 0.5, y: 1 },
                       },
@@ -261,7 +261,7 @@ export function FieldActionMenuHost({ children }: { children: ReactNode }) {
                     style={{
                       background: {
                         type: 'linear-gradient',
-                        colors: [`${colors.surface}00`, `${colors.surface}F2`],
+                        colors: [`${colors.surfaceFade}00`, `${colors.surfaceFade}F2`],
                         start: { x: 0.5, y: 0 },
                         end: { x: 0.5, y: 1 },
                       },

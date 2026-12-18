@@ -85,13 +85,20 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
         {[answer.current, answer.previous].map((side, index) => (
           <View key={index === 0 ? 'current' : 'previous'} layout={{ gap: spacing.xs }}>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-              <Text {...typography.bodyMd} color={colors.onSurface} layout={{ flex: 1 }}>
+              <Text
+                {...typography.bodyMd}
+                color={colors.onSurface}
+                numberOfLines={1}
+                layout={{ flex: 1, flexShrink: 1 }}
+              >
                 {side.label}
               </Text>
               <Text
                 font={fonts.tabularBold}
                 fontSize={typography.titleMd.fontSize}
                 color={colors.onSurface}
+                numberOfLines={1}
+                layout={{ flexShrink: 0 }}
               >
                 {formatCOP(side.amount)}
               </Text>

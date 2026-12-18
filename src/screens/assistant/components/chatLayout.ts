@@ -2,8 +2,29 @@ import type { ChatCandidate, MovementDraft } from '../../../domain/chat/types'
 import { expenseCategory } from '../../../domain/expenseCategory'
 import { formatCOP } from '../../../domain/format'
 import { TIGHT_AVAILABLE_COP } from '../../../domain/safeToSpend'
+import type { AssistantTurn } from '../chatSessionTypes'
 
 export const CHAT_MAX_BUBBLE_WIDTH = '86%'
+
+/** Keep the question in view even when its answer is taller than the list.
+ * Native scrolling clamps to the end for short replies and yields on drag. */
+export function conversationAnchor(
+  turns: readonly Pick<AssistantTurn, 'id' | 'kind'>[],
+  historyDividerKey?: string,
+) {
+  if (historyDividerKey) {
+    return {
+      type: 'historyDivider' as const,
+      key: historyDividerKey,
+      alignment: historyDividerKey === 'history-empty' ? 0 : 0.4,
+    }
+  }
+  const last = turns.at(-1)
+  if (!last) return undefined
+  const previous = turns.at(-2)
+  const prompt = previous?.kind === 'user' && last.kind !== 'user' ? previous : last
+  return { type: 'turn' as const, key: prompt.id, alignment: 0 }
+}
 
 export function showHistoryPanel(
   supportsTwoPanes: boolean,

@@ -38,6 +38,8 @@ export interface ThemePalette {
   readonly background: string
   readonly onBackground: string
   readonly canvas: string
+  readonly surfaceFade: string
+  readonly backgroundFade: string
   readonly surface: string
   readonly surfaceContainerLowest: string
   readonly surfaceContainerLow: string
@@ -74,6 +76,8 @@ export const lightPalette: ThemePalette = {
   background: '#F9F9F9',
   onBackground: '#0D0D0D',
   canvas: '#FFFFFF',
+  surfaceFade: '#FFFFFF',
+  backgroundFade: '#F9F9F9',
   surface: '#FFFFFF',
   surfaceContainerLowest: '#FFFFFF',
   surfaceContainerLow: '#F4F4F4',
@@ -110,6 +114,8 @@ export const darkPalette: ThemePalette = {
   background: '#171717',
   onBackground: '#ECECEC',
   canvas: '#171717',
+  surfaceFade: '#000000',
+  backgroundFade: '#000000',
   surface: '#2A2A2A',
   surfaceContainerLowest: '#171717',
   surfaceContainerLow: '#262626',

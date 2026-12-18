@@ -538,7 +538,7 @@ interface FloatingHeaderFadeProps {
 function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
   const { colors, spacing } = useTheme()
   const height = headerHeight + spacing.lg
-  const base = veil ? colors.surface : colors.background
+  const base = veil ? colors.surfaceFade : colors.backgroundFade
   return (
     <View
       ref={veil}

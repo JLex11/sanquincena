@@ -9,6 +9,7 @@ import {
   carouselEdges,
   composerInputHeight,
   confirmationNeeded,
+  conversationAnchor,
   conversationGeometry,
   estimateComposerLines,
   findNewSavedRule,
@@ -17,6 +18,34 @@ import {
   previewHeight,
   showHistoryPanel,
 } from '../components/chatLayout'
+
+describe('conversationAnchor', () => {
+  const question = { kind: 'user', id: 'q' } as const
+  const answer = { kind: 'answer', id: 'a' } as const
+
+  test('a reply keeps the latest question at the top of the reading area', () => {
+    const anchor = conversationAnchor([question])
+    expect(anchor).toEqual({ type: 'turn', key: 'q', alignment: 0 })
+    expect(conversationAnchor([question, answer])).toEqual(anchor)
+    const nextQuestion = { ...question, id: 'q2' }
+    const nextAnswer = { ...answer, id: 'a2' }
+    expect(conversationAnchor([question, answer, nextQuestion, nextAnswer])).toEqual({
+      type: 'turn',
+      key: 'q2',
+      alignment: 0,
+    })
+    expect(conversationAnchor([answer])?.key).toBe('a')
+    expect(conversationAnchor([])).toBeUndefined()
+  })
+
+  test('pull reveals both sides of the boundary and leaves an empty notice at the top', () => {
+    const boundary = conversationAnchor([question, answer], 'history-divider-1')
+    expect(boundary?.key).toBe('history-divider-1')
+    expect(boundary?.alignment).toBeGreaterThan(0)
+    expect(boundary?.alignment).toBeLessThan(1)
+    expect(conversationAnchor([], 'history-empty')?.alignment).toBe(0)
+  })
+})
 
 describe('conversationGeometry', () => {
   test('keeps history optional in a wide chat, defaulting to closed only at compact height', () => {

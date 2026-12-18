@@ -15,16 +15,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import {
-  memo,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Button,
@@ -101,6 +92,7 @@ import {
   CHAT_BUTTON_SIZE,
   type ChatCardFlight,
   type ContextChip,
+  conversationAnchor,
   conversationGeometry,
   findNewSavedRule,
   introColumns,
@@ -117,8 +109,6 @@ import { SettlementCard } from './components/SettlementCard'
 import { SuggestionCard } from './components/SuggestionCard'
 import {
   type AssistantTurnItemData,
-  type AssistantTurnListItem,
-  appendedTurnIndexes,
   buildAssistantTurnItems,
   isTurnItemContentEqual,
 } from './components/turnStaleness'
@@ -166,18 +156,18 @@ const toolScreens = {
 interface HistoryDividerData {
   label: string
   hint?: string
-  loading?: boolean
   empty?: boolean
+  beforeIntro: boolean
 }
 
 type AssistantListTypes = {
   turn: AssistantTurnItemData
   conversationClear: { draft: boolean }
   intro: {
+    headerInset: number
     columns: 0 | 1 | 2
     questions: readonly ContextChip[]
     entries: readonly ChatHistoryEntry[]
-    top: number
     todayISO: string
   }
   historyDivider: HistoryDividerData
@@ -432,37 +422,32 @@ const TurnRow = memo(function TurnRow({
 })
 
 const AssistantTurnList = memo(function AssistantTurnList({
-  backdropRef,
   dataSource,
   renderers,
   anchorItem,
   contentPadding,
-  refreshControl,
   onScroll,
+  refreshControl,
 }: {
-  backdropRef: RefObject<ViewRef | null>
+  contentPadding: { top: number; bottom: number }
+  onScroll?: ReturnType<typeof useScrollingHeader>['onScroll']
   dataSource: ListDataSource<AssistantListTypes>
   renderers: ListRenderers<AssistantListTypes>
   anchorItem?: Pick<ListItem<AssistantListTypes>, 'type' | 'key'> & { alignment?: number }
-  contentPadding: { top: number; bottom: number }
   refreshControl: RefreshControl
-  onScroll?: ReturnType<typeof useScrollingHeader>['onScroll']
 }) {
-  const { colors } = useTheme()
   return (
-    <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-      <List
-        dataSource={dataSource}
-        renderers={renderers}
-        estimatedItemSize={96}
-        onScroll={onScroll}
-        anchorItem={anchorItem}
-        contentPadding={contentPadding}
-        showsVerticalScrollIndicator={false}
-        refreshControl={refreshControl}
-        layout={{ flex: 1 }}
-      />
-    </View>
+    <List
+      dataSource={dataSource}
+      renderers={renderers}
+      estimatedItemSize={96}
+      contentPadding={contentPadding}
+      onScroll={onScroll}
+      anchorItem={anchorItem}
+      showsVerticalScrollIndicator={false}
+      refreshControl={refreshControl}
+      layout={{ flex: 1 }}
+    />
   )
 })
 
@@ -583,7 +568,8 @@ function AssistantSession() {
 
   const [refreshing, setRefreshing] = useState(false)
   const [historyNotice, setHistoryNotice] = useState<'none' | 'empty'>('none')
-  const [focusHistory, setFocusHistory] = useState(false)
+  const latestTurnId = turns.at(-1)?.id
+  const [historyFocus, setHistoryFocus] = useState<{ turnId?: string }>()
   const [composerPlaceholder, setComposerPlaceholder] = useState<string | undefined>(undefined)
   const [formSavedNote, setFormSavedNote] = useState(false)
   // Destination picked in the handoff card; a transfer never invents one.
@@ -594,18 +580,9 @@ function AssistantSession() {
     draft: MovementDraft
     knownRuleIds: ReadonlySet<string>
   } | null>(null)
-  const previousTurnCountRef = useRef(turns.length)
-
   useEffect(() => {
     if (refreshing) setRefreshing(false)
   }, [refreshing])
-
-  // Sending returns the anchor to the newest turn; the loaded history stays
-  // above as a read-only record.
-  useEffect(() => {
-    if (turns.length > previousTurnCountRef.current) setFocusHistory(false)
-    previousTurnCountRef.current = turns.length
-  }, [turns.length])
 
   const previewRef = useRef<ViewRef | null>(null)
 
@@ -649,10 +626,10 @@ function AssistantSession() {
     // Android pushes the refresh spinner off-screen; this is the only cue.
     hapticSelection()
     setRefreshing(true)
-    setFocusHistory(true)
+    setHistoryFocus({ turnId: latestTurnId })
     const loaded = loadPreviousHistory()
     setHistoryNotice(loaded ? 'none' : 'empty')
-  }, [loadPreviousHistory])
+  }, [latestTurnId, loadPreviousHistory])
 
   useEffect(() => {
     if (!link || link.linkId === consumedLink.current) return
@@ -667,7 +644,7 @@ function AssistantSession() {
     setHandoffDestination(undefined)
     setRefreshing(false)
     setHistoryNotice('none')
-    setFocusHistory(false)
+    setHistoryFocus(undefined)
     setComposerPlaceholder(undefined)
     setFormSavedNote(false)
     formWatchRef.current = null
@@ -697,16 +674,6 @@ function AssistantSession() {
     false,
     layout.headerMode === 'compact',
   )
-  const introFirst =
-    showIntro && historyNotice === 'none' && !refreshing && historyBlocks.length === 0
-  // Native anchors honor list padding. Space in the first row scrolls away
-  // and would leave a tall response underneath the floating header.
-  // A tall review leaves little space above the dock. Keep earlier turns
-  // inside the list viewport so they cannot scroll across the header.
-  const fixedHeader = layout.adaptive || !!settlement
-  const floatingTop = fixedHeader ? 0 : headerTop
-  const listTop = introFirst ? 0 : floatingTop
-  const rowTop = introFirst ? floatingTop : 0
   const bankActive =
     bankResult !== null &&
     bankResult.status !== 'rejected' &&
@@ -806,15 +773,10 @@ function AssistantSession() {
     () => (liveAnswer ? livePreviewModel(liveAnswer) : null),
     [liveAnswer],
   )
+  const roundedIntro = showIntro && columns === 0
   const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
-    if (refreshing) {
-      items.push({
-        key: 'history-loading',
-        type: 'historyDivider',
-        data: { label: 'Buscando mensajes anteriores…', loading: true },
-      })
-    } else if (historyNotice === 'empty') {
+    if (historyNotice === 'empty') {
       const hasLoadedBlocks = historyBlocks.length > 0
       items.push({
         key: 'history-empty',
@@ -824,6 +786,7 @@ function AssistantSession() {
             ? 'No hay más mensajes anteriores'
             : 'Aún no hay mensajes anteriores',
           empty: true,
+          beforeIntro: roundedIntro && !hasLoadedBlocks,
           ...(hasLoadedBlocks
             ? {}
             : { hint: 'La conversación actual aparecerá aquí al iniciar otra.' }),
@@ -841,29 +804,35 @@ function AssistantSession() {
       items.push({
         key: `history-divider-${block.id}`,
         type: 'historyDivider',
-        data: { label: historyDividerLabel(block.updatedAtISO, todayISO) },
+        data: {
+          label: historyDividerLabel(block.updatedAtISO, todayISO),
+          beforeIntro: roundedIntro && block === historyBlocks.at(-1),
+        },
       })
     }
     return items
-  }, [historyBlocks, historyNotice, refreshing, stateRevision, todayISO, triageRevision])
+  }, [historyBlocks, historyNotice, roundedIntro, stateRevision, todayISO, triageRevision])
 
-  const firstHistoryItem = historyItems[0]
-
+  // The first welcome row paints its own tint behind the floating header.
+  // For turns, native list padding keeps anchors below the controls.
+  const fixedHeader = layout.adaptive || !!settlement
+  const floatingInset = fixedHeader ? 0 : headerTop
+  const introInset = showIntro && !historyItems.length ? floatingInset : 0
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
         turn: (oldItem, newItem) => isTurnItemContentEqual(oldItem.data, newItem.data),
         conversationClear: (a, b) => a.data.draft === b.data.draft,
         intro: (a, b) =>
+          a.data.headerInset === b.data.headerInset &&
           a.data.columns === b.data.columns &&
           a.data.questions === b.data.questions &&
           a.data.entries === b.data.entries &&
-          a.data.top === b.data.top &&
           a.data.todayISO === b.data.todayISO,
         historyDivider: (oldItem, newItem) =>
           oldItem.data.label === newItem.data.label &&
           oldItem.data.hint === newItem.data.hint &&
-          oldItem.data.loading === newItem.data.loading &&
+          oldItem.data.beforeIntro === newItem.data.beforeIntro &&
           oldItem.data.empty === newItem.data.empty,
       },
     }),
@@ -876,8 +845,8 @@ function AssistantSession() {
         key: 'intro',
         type: 'intro',
         data: {
+          headerInset: introInset,
           entries: split ? [] : historyEntries,
-          top: introFirst ? rowTop : 0,
           todayISO,
           questions,
           columns,
@@ -893,11 +862,10 @@ function AssistantSession() {
     return items
   }, [
     historyEntries,
+    introInset,
     questions,
-    rowTop,
     split,
     columns,
-    introFirst,
     todayISO,
     historyItems,
     showIntro,
@@ -906,38 +874,17 @@ function AssistantSession() {
     triageRevision,
   ])
 
-  const previousItemsRef = useRef<readonly ListItem<AssistantListTypes>[]>([])
+  const questionId = turns.findLast((turn) => turn.kind === 'user')?.id
+  const publishedQuestion = useRef(questionId)
   useLayoutEffect(() => {
-    const previous = previousItemsRef.current
-    if (previous.length === 0) {
-      dataSource.replaceData(listItems, false)
-      previousItemsRef.current = listItems
-      return
-    }
-    const previousTurns = previous.filter(
-      (item): item is AssistantTurnListItem => item.type === 'turn',
-    )
-    const nextTurns = listItems.filter(
-      (item): item is AssistantTurnListItem => item.type === 'turn',
-    )
-    // Keep the inline clear action after newly appended turns.
-    if (
-      previous[previous.length - 1]?.type === 'conversationClear' &&
-      listItems[listItems.length - 1]?.type === 'conversationClear' &&
-      previousTurns.length > 0 &&
-      previousTurns.length + 1 === previous.length &&
-      nextTurns.length + 1 === listItems.length
-    ) {
-      const appended = appendedTurnIndexes(previousTurns, nextTurns)
-      if (appended !== null) {
-        for (const index of appended) dataSource.insertItem(index, listItems[index]!)
-        previousItemsRef.current = listItems
-        return
-      }
-    }
-    dataSource.replaceData(listItems, true)
-    previousItemsRef.current = listItems
-  }, [dataSource, listItems])
+    // Android moves the viewport instead of animating cells for a new leading anchor.
+    const animateScroll =
+      Platform.OS === 'android' &&
+      questionId !== undefined &&
+      questionId !== publishedQuestion.current
+    publishedQuestion.current = questionId
+    dataSource.replaceData(listItems, animateScroll)
+  }, [dataSource, listItems, questionId])
 
   const openFilter = useCallback(
     (filter: AnswerFilter) => {
@@ -1098,14 +1045,7 @@ function AssistantSession() {
         </View>
       ),
       intro: ({ item }) => <IntroCard {...item.data} onPick={handlePick} onResume={handleResume} />,
-      historyDivider: ({ item }) => (
-        <ChatHistoryDivider
-          label={item.data.label}
-          hint={item.data.hint}
-          loading={item.data.loading === true}
-          empty={item.data.empty === true}
-        />
-      ),
+      historyDivider: ({ item }) => <ChatHistoryDivider {...item.data} />,
     }),
     [
       colors.outlineVariant,
@@ -1135,39 +1075,40 @@ function AssistantSession() {
     ],
   )
 
-  const anchorItem = useMemo(() => {
-    if (focusHistory && firstHistoryItem) {
-      return { type: firstHistoryItem.type, key: firstHistoryItem.key, alignment: 0 }
-    }
-    if (latestTurn) {
-      return {
-        type: 'turn' as const,
-        key: latestTurn.id,
-        alignment: 1,
-      }
-    }
-    return undefined
-  }, [firstHistoryItem, focusHistory, latestTurn])
+  const loadedBlock = historyBlocks[0]
+  const historyDividerKey =
+    historyNotice === 'empty' ? 'history-empty' : loadedBlock && `history-divider-${loadedBlock.id}`
+  const anchorItem = useMemo(
+    () =>
+      conversationAnchor(
+        turns,
+        historyFocus && historyFocus.turnId === latestTurnId ? historyDividerKey : undefined,
+      ),
+    [historyDividerKey, historyFocus, latestTurnId, turns],
+  )
   const bottomPadding = keyboardOpen
     ? insets.bottom + keyboardInset + spacing.xs
-    : getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
-  const suggestions = [
-    ...nextStepChips,
-    ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
-  ]
+    : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) -
+      (layout.adaptive ? 0 : spacing.sm)
   const backdropRef = useRef<ViewRef | null>(null)
   const dockRef = useRef<ViewRef | null>(null)
-  const [dockHeight, setDockHeight] = useState(CHAT_BUTTON_SIZE + 2 * spacing.xs + spacing.sm)
+  const [dockHeight, setDockHeight] = useState(CHAT_BUTTON_SIZE + 2 * spacing.xs)
   const measureDock = useCallback(() => {
     const height = dockRef.current?.getFrame().height
     if (height && height > 0) setDockHeight(Math.ceil(height))
   }, [])
-  // Keep the whole list scrollable behind the controls, with enough trailing
-  // content space to bring the final action above them.
-  const listContentPadding = useMemo(
-    () => ({ top: listTop, bottom: bottomPadding + dockHeight + spacing.sm }),
-    [listTop, bottomPadding, dockHeight, spacing.sm],
+  // Let messages pass behind the dock while keeping the last action reachable.
+  const contentPadding = useMemo(
+    () => ({
+      top: introInset ? 0 : floatingInset,
+      bottom: bottomPadding + dockHeight + spacing.sm,
+    }),
+    [introInset, floatingInset, bottomPadding, dockHeight, spacing.sm],
   )
+  const suggestions = [
+    ...nextStepChips,
+    ...contextChips.filter((chip) => !nextStepChips.some((step) => step.prompt === chip.prompt)),
+  ]
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
   // draws a white circle that cannot be recolored from JS, so push it
@@ -1177,7 +1118,7 @@ function AssistantSession() {
       onRefresh: loadHistoryFromPull,
       refreshing,
       tintColor: colors.primaryContainer,
-      progressViewOffset: Platform.OS === 'android' ? -80 : 0,
+      progressViewOffset: Platform.OS === 'android' ? -160 : 0,
     }),
     [colors.primaryContainer, loadHistoryFromPull, refreshing],
   )
@@ -1579,16 +1520,23 @@ function AssistantSession() {
           onManage={openHistory}
         />
       ) : null}
-      <View layout={{ flex: 1, marginHorizontal: gutter, paddingTop: fixedHeader ? headerTop : 0 }}>
-        <AssistantTurnList
-          backdropRef={backdropRef}
-          dataSource={dataSource}
-          renderers={renderers}
-          anchorItem={anchorItem}
-          contentPadding={listContentPadding}
-          onScroll={fixedHeader ? undefined : header.onScroll}
-          refreshControl={refreshControl}
-        />
+      <View
+        layout={{
+          flex: 1,
+          marginHorizontal: gutter,
+          paddingTop: fixedHeader ? headerTop : 0,
+        }}
+      >
+        <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
+          <AssistantTurnList
+            dataSource={dataSource}
+            renderers={renderers}
+            anchorItem={anchorItem}
+            contentPadding={contentPadding}
+            onScroll={fixedHeader ? undefined : header.onScroll}
+            refreshControl={refreshControl}
+          />
+        </View>
         <View
           isUserInteractionEnabled={false}
           layout={{
@@ -1596,13 +1544,18 @@ function AssistantSession() {
             left: 0,
             right: 0,
             bottom: keyboardInset,
-            height: bottomPadding - keyboardInset + Math.min(dockHeight, 120) + spacing.xl,
+            height: bottomPadding - keyboardInset + dockHeight + spacing.xl + spacing.sm,
           }}
           style={{
             background: {
               type: 'linear-gradient',
-              colors: [`${colors.canvas}00`, `${colors.canvas}55`, `${colors.canvas}EB`],
-              locations: [0, 0.5, 1],
+              colors: [
+                `${colors.surfaceFade}00`,
+                `${colors.surfaceFade}A6`,
+                `${colors.surfaceFade}D9`,
+                `${colors.surfaceFade}F2`,
+              ],
+              locations: [0, 0.24, 0.55, 1],
               start: { x: 0.5, y: 0 },
               end: { x: 0.5, y: 1 },
             },
@@ -1616,7 +1569,6 @@ function AssistantSession() {
             right: 0,
             bottom: bottomPadding,
             paddingHorizontal: spacing.pageMargin,
-            paddingTop: spacing.sm,
             gap: spacing.xs,
           }}
         >

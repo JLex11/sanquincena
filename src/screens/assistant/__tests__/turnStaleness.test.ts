@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import type { ChatAnswer, QuerySpec } from '../../../domain/chat/query/types'
 import {
   type AssistantTurnItemData,
-  appendedTurnIndexes,
   buildAssistantTurnItems,
   isAnswerTurnStale,
   isTurnItemContentEqual,
@@ -83,25 +82,32 @@ describe('buildAssistantTurnItems', () => {
     expect(rebuilt.map((item) => item.data.stale)).toEqual([true, false])
   })
 
-  test('detects append-only updates and rejects anything else', () => {
+  test('existing turns retain their identity and content when either end grows', () => {
     const baseTurns = [userTurn('u1'), answerTurn('a1', 1)]
     const base = buildAssistantTurnItems(baseTurns, 1)
-    const appended = buildAssistantTurnItems([...baseTurns, userTurn('u2'), userTurn('u3')], 1)
-    expect(appendedTurnIndexes(base, appended)).toEqual([2, 3])
-    expect(appendedTurnIndexes([], appended)).toEqual([0, 1, 2, 3])
-    expect(appendedTurnIndexes(base, base)).toBeNull()
-
-    const staleFlip = buildAssistantTurnItems(baseTurns, 2)
-    expect(appendedTurnIndexes(base, staleFlip)).toBeNull()
-
-    const differentPrefix = buildAssistantTurnItems(
-      [userTurn('u9'), answerTurn('a1', 1), userTurn('u2')],
-      1,
-    )
-    expect(appendedTurnIndexes(base, differentPrefix)).toBeNull()
+    const prepended = buildAssistantTurnItems([answerTurn('a0', 1), ...baseTurns], 1)
+    const appended = buildAssistantTurnItems([...baseTurns, userTurn('u2'), answerTurn('a2', 1)], 1)
+    for (const [index, row] of base.entries()) {
+      for (const retained of [prepended[index + 1]!, appended[index]!]) {
+        expect(retained.key).toBe(row.key)
+        expect(isTurnItemContentEqual(row.data, retained.data)).toBe(true)
+      }
+    }
   })
 
-  test('content equality only re-binds a changed turn or a stale flip', () => {
+  test('archiving and resuming a turn rebind its actions even when its answer is unchanged', () => {
+    const turns = [answerTurn('a1', 1)]
+    const active = buildAssistantTurnItems(turns, 1)[0]!.data
+    const archived = buildAssistantTurnItems(turns, 1, true)[0]!.data
+    expect(archived.readOnly).toBe(true)
+    expect(isTurnItemContentEqual(active, archived)).toBe(false)
+    expect(isTurnItemContentEqual(archived, active)).toBe(false)
+    expect(isTurnItemContentEqual(archived, buildAssistantTurnItems(turns, 1, true)[0]!.data)).toBe(
+      true,
+    )
+  })
+
+  test('content equality detects a changed turn or a stale flip', () => {
     const turn = answerTurn('a', 1)
     const stale: AssistantTurnItemData = { turn, stale: true }
     const fresh: AssistantTurnItemData = { turn, stale: false }

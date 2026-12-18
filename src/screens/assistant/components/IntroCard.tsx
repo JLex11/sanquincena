@@ -10,13 +10,13 @@ import { historyDateLabel } from './ChatHistoryDivider'
 import { type ContextChip, INTRO_PROMPTS } from './chatLayout'
 
 export interface IntroCardProps {
+  headerInset: number
   columns: 0 | 1 | 2
   onPick: (prompt: string) => void
   entries: readonly ChatHistoryEntry[]
   questions: readonly ContextChip[]
   onResume: (id: string) => boolean
   todayISO: string
-  top: number
 }
 const questionIcons: Record<string, IconName> = {
   payment: 'calendar',
@@ -34,12 +34,12 @@ const examples = INTRO_PROMPTS.map((prompt, i) => ({
   icon: icons[i] ?? 'receipt',
 }))
 export function IntroCard({
+  headerInset,
   onPick,
   entries,
   questions,
   onResume,
   todayISO,
-  top,
   columns,
 }: IntroCardProps) {
   const { colors, spacing, typography } = useTheme()
@@ -62,7 +62,9 @@ export function IntroCard({
   )
   if (columns) {
     return (
-      <View layout={{ paddingTop: top, paddingHorizontal: spacing.pageMargin, gap: spacing.xs }}>
+      <View
+        layout={{ paddingTop: headerInset, paddingHorizontal: spacing.pageMargin, gap: spacing.xs }}
+      >
         {selector}
         <EnteringView key={mode} layout={{ gap: spacing.xs }}>
           {options.map((first, index) =>
@@ -106,7 +108,7 @@ export function IntroCard({
       <View
         layout={{
           alignItems: 'center',
-          paddingTop: top,
+          paddingTop: headerInset + spacing.lg,
           paddingHorizontal: spacing.pageMargin,
           paddingBottom: spacing.xl,
           gap: spacing.sm,
