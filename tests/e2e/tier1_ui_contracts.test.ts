@@ -844,12 +844,13 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     )
   })
 
-  test('sidebar button surface follows header scroll without blocking the button', () => {
+  test('sidebar button keeps its surface always visible without blocking the button', () => {
     const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
-    expect(header).toContain('if (sidebarSurface.current) sidebarSurface.current.opacity = next')
-    expect(header).toContain('if (view) view.opacity = opacity.current')
+    expect(header).not.toContain('sidebarSurface')
+    expect(header).not.toContain('setSidebarSurface')
+    expect(header).not.toContain('style={{ opacity: 0 }}')
     expect(header).toMatch(
-      /ref=\{scroll\?\.setSidebarSurface\}[\s\S]*?isUserInteractionEnabled=\{false\}[\s\S]*?style=\{\{ opacity: 0 \}\}[\s\S]*?<GlassBackdrop[\s\S]*?cornerRadius=\{radii\.full\}[\s\S]*?blurSourceRef=\{blurSourceRef\}/,
+      /isUserInteractionEnabled=\{false\}[\s\S]*?<GlassBackdrop[\s\S]*?cornerRadius=\{radii\.full\}[\s\S]*?blurSourceRef=\{blurSourceRef\}/,
     )
     expect(header).toContain('accessibilityLabel={sidebarButtonLabel}')
   })

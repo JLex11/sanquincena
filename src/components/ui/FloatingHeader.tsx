@@ -508,14 +508,9 @@ function ProfileMenuHeaderRow({ profileName, index, onPress }: ProfileMenuHeader
 
 export function useScrollingHeader() {
   const veil = useRef<ViewRef | null>(null)
-  const sidebarSurface = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
   const navigation = useNavigation()
   const tabBarScroll = useTabBarScrollReporter()
-  const setSidebarSurface = useCallback((view: ViewRef | null) => {
-    sidebarSurface.current = view
-    if (view) view.opacity = opacity.current
-  }, [])
   useLayoutEffect(() => {
     if (veil.current) veil.current.opacity = opacity.current
   }, [])
@@ -533,11 +528,10 @@ export function useScrollingHeader() {
       if (next === opacity.current) return
       opacity.current = next
       if (veil.current) veil.current.opacity = next
-      if (sidebarSurface.current) sidebarSurface.current.opacity = next
     },
     [navigation, tabBarScroll],
   )
-  return { veil, onScroll, setSidebarSurface }
+  return { veil, onScroll }
 }
 
 interface FloatingHeaderFadeProps {
@@ -1046,10 +1040,8 @@ export function FloatingHeader({
                 }}
               >
                 <View
-                  ref={scroll?.setSidebarSurface}
                   isUserInteractionEnabled={false}
                   layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
-                  style={{ opacity: 0 }}
                 >
                   <GlassBackdrop
                     cornerRadius={radii.full}
