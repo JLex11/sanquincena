@@ -1,9 +1,10 @@
 import type { DestinationId, DestinationParamsMap } from '../../../domain/assistantActions'
 import type { AnswerFilter, ToolReview, ToolTopic } from '../../../domain/chat/query/types'
+import { navigateToAssistantPrompt } from '../../../navigation/assistantPromptLink'
 import { markExplicitSubPageNavigation } from '../../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../../navigation/types'
 import { answerFilterToTimelineParams } from '../assistantFilterLink'
-import { TOOL_TOPICS, type ToolTopicDestination } from './toolTopics'
+import { findToolTopic, type ToolTopicDestination } from './toolTopics'
 
 export type AssistantNavigation = StackNavigationProp<RootStackParamList>
 
@@ -133,13 +134,7 @@ export function createAssistantNavigationAdapter(
       navigation.navigate('TransferirBolsillosSheet', { prefill })
     },
     'assistant.prompt': ({ prompt }) => {
-      navigation.navigate('MainTabs', {
-        screen: 'AsistenteTab',
-        params: {
-          screen: 'Asistente',
-          params: { prompt, linkId: String(Date.now()) },
-        },
-      })
+      navigateToAssistantPrompt(navigation, prompt)
     },
   }
 
@@ -169,7 +164,9 @@ export function createAssistantNavigationAdapter(
         go('tool.allocation_form', review)
         return
       }
-      openToolDestination(TOOL_TOPICS[topic].destination)
+      const spec = findToolTopic(topic)
+      if (spec === undefined) return
+      openToolDestination(spec.destination)
     },
   }
 }

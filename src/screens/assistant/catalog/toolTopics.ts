@@ -49,3 +49,9 @@ export const TOOL_TOPICS: { readonly [K in ToolTopic]: ToolTopicSpec } = {
   subscriptions: { title: 'Ver suscripciones', destination: 'plata.control' },
   recurring: { title: 'Ver ingresos y gastos', destination: 'plata.movements' },
 }
+
+/** Runtime lookup for persisted or future topics outside the closed union. */
+export function findToolTopic(topic: string): ToolTopicSpec | undefined {
+  if (!Object.hasOwn(TOOL_TOPICS, topic)) return undefined
+  return TOOL_TOPICS[topic as ToolTopic]
+}

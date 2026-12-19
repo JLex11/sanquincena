@@ -1,22 +1,19 @@
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { Icon } from '../../../assets/icons'
 import { Button, Card } from '../../../components/ui'
-import { resolveHandoff } from '../../../domain/assistantViews'
 import type { ChatHandoff } from '../../../domain/chat/types'
-import { formatCOP, formatSpanishDate } from '../../../domain/format'
-import { OPERATING_POCKET_ID } from '../../../domain/pockets'
-import type { Pocket, PocketId } from '../../../domain/types'
+import { formatCOP } from '../../../domain/format'
+import type { PocketId } from '../../../domain/types'
 import { hapticSelection } from '../../../native/haptics'
 import { useTheme } from '../../../theme/tokens'
-
-type Destination = Pick<Pocket, 'id' | 'name' | 'balance'>
+import { type HandoffCardPocket, handoffCardModel } from './handoffCardModel'
 
 export interface HandoffCardProps {
   handoff: ChatHandoff
   onOpen: () => void
   onConfirm?: () => void
   confirmLabel?: string
-  pockets?: readonly Destination[]
+  pockets?: readonly HandoffCardPocket[]
   destinationPocketId?: PocketId
   onSelectDestination?: (pocketId: PocketId) => void
 }
@@ -26,7 +23,7 @@ function TransferDestinations({
   selectedId,
   onSelect,
 }: {
-  pockets: readonly Destination[]
+  pockets: readonly HandoffCardPocket[]
   selectedId?: PocketId
   onSelect: (pocketId: PocketId) => void
 }) {
@@ -104,46 +101,25 @@ export function HandoffCard({
   onSelectDestination,
 }: HandoffCardProps) {
   const { colors, fonts, spacing, typography } = useTheme()
-  const resolved = resolveHandoff(handoff)
-  const transfer = resolved.id === 'handoff.transfer_pockets' ? resolved.handoff : undefined
-  const debt = resolved.id === 'handoff.create_debt' ? resolved.handoff.prefill : undefined
-  const receivable =
-    resolved.id === 'handoff.create_receivable' ? resolved.handoff.prefill : undefined
-  const amount = debt?.balance ?? receivable?.amount ?? transfer?.prefill.amount
-  const from = transfer?.prefill.from ?? OPERATING_POCKET_ID
-  const fromLabel =
-    pockets.find((pocket) => pocket.id === from)?.name ??
-    (from === OPERATING_POCKET_ID ? 'Operativa' : 'Origen no disponible')
-  const destinations = pockets.filter((pocket) => pocket.id !== from)
-  const to = destinations.find(
-    (pocket) => pocket.id === (destinationPocketId ?? transfer?.prefill.to),
-  )
-  const canConfirm = transfer && to && amount !== undefined && amount > 0 && onConfirm
-  const direction = `${fromLabel} → ${to?.name ?? 'Elige un destino'}`
-  const detail = debt
-    ? [
-        debt.name,
-        debt.monthlyPayment !== undefined ? `${formatCOP(debt.monthlyPayment)} al mes` : undefined,
-      ]
-    : [
-        receivable?.title,
-        receivable?.expectedDateISO
-          ? formatSpanishDate(receivable.expectedDateISO, 'medium')
-          : undefined,
-      ]
-  const caption = detail.filter(Boolean).join(' · ')
+  const model = handoffCardModel(handoff, {
+    pockets,
+    destinationPocketId,
+    canConfirm: onConfirm !== undefined,
+  })
+  if (model === undefined) return null
+  const { kind, amount, destinations, to, canConfirm, direction, caption, debtor } = model
 
   return (
     <Card variant="low" padding={spacing.sm} layout={{ gap: spacing.sm }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Icon
-          name={transfer ? 'transfer' : debt ? 'loan' : 'receivable'}
+          name={kind === 'transfer' ? 'transfer' : kind === 'debt' ? 'loan' : 'receivable'}
           layout={{ width: 18, height: 18 }}
           resizeMode="contain"
           style={{ tintColor: colors.primary }}
         />
         <Text {...typography.labelMd} color={colors.primary}>
-          {transfer ? 'TRANSFERENCIA' : debt ? 'DEUDA' : 'POR COBRAR'}
+          {kind === 'transfer' ? 'TRANSFERENCIA' : kind === 'debt' ? 'DEUDA' : 'POR COBRAR'}
         </Text>
       </View>
       {amount !== undefined ? (
@@ -160,7 +136,7 @@ export function HandoffCard({
           Falta el monto
         </Text>
       )}
-      {transfer ? (
+      {kind === 'transfer' ? (
         <>
           <Text {...typography.titleLg} color={colors.onSurface}>
             {direction}
@@ -174,7 +150,7 @@ export function HandoffCard({
           ) : null}
         </>
       ) : null}
-      {receivable?.debtor ? (
+      {debtor ? (
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
             Te debe
@@ -185,7 +161,7 @@ export function HandoffCard({
             textAlign="end"
             color={colors.onSurface}
           >
-            {receivable.debtor}
+            {debtor}
           </Text>
         </View>
       ) : null}
@@ -194,7 +170,7 @@ export function HandoffCard({
           {caption}
         </Text>
       ) : null}
-      {canConfirm ? (
+      {canConfirm && onConfirm && amount !== undefined ? (
         <Button
           fullWidth
           size="sm"
@@ -208,7 +184,7 @@ export function HandoffCard({
         size="sm"
         variant={canConfirm ? 'ghost' : 'primary'}
         title="Abrir formulario"
-        accessibilityLabel={`Abrir formulario: ${transfer && amount !== undefined ? `Transferencia ${formatCOP(amount)} · ${direction}` : handoff.label}`}
+        accessibilityLabel={model.openAccessibilityLabel}
         onPress={onOpen}
       />
     </Card>

@@ -50,7 +50,7 @@ export type ResolvedHandoff = {
   [K in HandoffRecipeId]: { id: K; handoff: HandoffByRecipe[K] }
 }[HandoffRecipeId]
 
-export function resolveHandoff(handoff: ChatHandoff): ResolvedHandoff {
+export function resolveHandoff(handoff: ChatHandoff): ResolvedHandoff | undefined {
   switch (handoff.intent) {
     case 'create_debt':
       return { id: 'handoff.create_debt', handoff }
@@ -58,5 +58,7 @@ export function resolveHandoff(handoff: ChatHandoff): ResolvedHandoff {
       return { id: 'handoff.create_receivable', handoff }
     case 'transfer_pockets':
       return { id: 'handoff.transfer_pockets', handoff }
+    default:
+      return undefined
   }
 }

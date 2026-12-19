@@ -148,6 +148,13 @@ describe('assistant navigation adapter', () => {
     expect(argCounts).toEqual([1])
   })
 
+  test('unknown runtime tool topics are ignored without navigating or blurring', () => {
+    const { adapter, calls, blurs } = setup()
+    adapter.openTool('future_topic' as never)
+    expect(calls).toEqual([])
+    expect(blurs()).toBe(0)
+  })
+
   test('maps handoff sheet destinations with their prefills', () => {
     const { adapter, calls, blurs } = setup()
     const debtPrefill = { name: 'Tarjeta', balance: 500_000 }

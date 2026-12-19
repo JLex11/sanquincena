@@ -4,6 +4,7 @@ import type { AssistantActionBindings } from '../actionBindings'
 import { createAssistantNavigationBindings } from '../actionBindings'
 import type { AssistantNavigationAdapter } from '../navigationAdapter'
 import {
+  type AnswerLinkActionId,
   type AnswerLinkNode,
   type AnswerLinkSpec,
   answerCardHandlers,
@@ -76,6 +77,109 @@ function flatLinks(nodes: readonly AnswerLinkNode[]): FlatLink[] {
     }
   }
   return links
+}
+
+type LinkCase = {
+  name: string
+  answer: ChatAnswer
+  query: QuerySpec
+  actions: readonly AnswerLinkActionId[]
+}
+
+const projectionAnswer: ChatAnswer = {
+  kind: 'projection',
+  title: 'Proyección',
+  endBalance: 1,
+  endDateISO: '2026-12-31',
+  lowest: { dateISO: '2026-12-01', total: 0 },
+  points: [],
+  breaches: 0,
+  caption: 'Caption',
+}
+
+const receivableAnswer: ChatAnswer = {
+  kind: 'receivables',
+  title: 'Por cobrar',
+  total: 0,
+  rows: [],
+  caption: 'Caption',
+}
+
+function linkMatrix(): LinkCase[] {
+  return [
+    {
+      name: 'tool',
+      answer: metric(),
+      query: baseQuery('tool', { topic: 'net_salary' }),
+      actions: ['open_tool'],
+    },
+    {
+      name: 'vehicle',
+      answer: metric(),
+      query: baseQuery('vehicle'),
+      actions: ['open_vehicle'],
+    },
+    {
+      name: 'goals',
+      answer: metric(),
+      query: baseQuery('goals'),
+      actions: ['open_goals'],
+    },
+    {
+      name: 'debts',
+      answer: debts([100]),
+      query: baseQuery('debts'),
+      actions: ['open_debts', 'open_debt_plan'],
+    },
+    {
+      name: 'receivables',
+      answer: receivableAnswer,
+      query: baseQuery('receivables'),
+      actions: ['open_receivables'],
+    },
+    {
+      name: 'projection',
+      answer: projectionAnswer,
+      query: baseQuery('projection'),
+      actions: ['open_what_if', 'open_plan'],
+    },
+    {
+      name: 'balance',
+      answer: metric({ kind: 'balance', rows: [] }),
+      query: baseQuery('balance'),
+      actions: ['open_pockets'],
+    },
+    {
+      name: 'available',
+      answer: metric({ kind: 'available', rows: [] }),
+      query: baseQuery('balance'),
+      actions: ['open_today'],
+    },
+    {
+      name: 'briefing',
+      answer: metric({
+        kind: 'briefing',
+        spent: 0,
+        expected: 0,
+        pendingCount: 0,
+        pendingTotal: 0,
+        status: 'OK',
+      }),
+      query: baseQuery('briefing'),
+      actions: ['open_today'],
+    },
+    {
+      name: 'simulation',
+      answer: metric({ kind: 'simulation', scenario: 'Escenario', explanation: 'Explica' }),
+      query: baseQuery('balance'),
+      actions: ['open_what_if'],
+    },
+  ]
+}
+
+function onlyBindings(action: AnswerLinkActionId): AssistantActionBindings {
+  const { actions } = recordingBindings()
+  return { [action]: actions[action] } as AssistantActionBindings
 }
 
 describe('assistant session policy', () => {
@@ -294,6 +398,24 @@ describe('assistant session policy', () => {
     )
     expect(topicTitle[0]?.title).toBe('Ver salario neto')
 
+    const unknownWithoutReview = answerLinkNodes({
+      answer: metric(),
+      query: baseQuery('tool', { topic: 'future_topic' as never }),
+      stale: false,
+      actions,
+    })
+    expect(unknownWithoutReview).toEqual([])
+
+    const unknownWithReview = flatLinks(
+      answerLinkNodes({
+        answer: metric(undefined, review),
+        query: baseQuery('tool', { topic: 'future_topic' as never }),
+        stale: false,
+        actions,
+      }),
+    )
+    expect(unknownWithReview.map((link) => link.title)).toEqual(['Revisar cambios'])
+
     const staleTool = answerLinkNodes({
       answer: metric(),
       query: baseQuery('tool', { topic: 'net_salary' }),
@@ -386,6 +508,32 @@ describe('assistant session policy', () => {
         }),
       ).map((link) => [link.action, link.title, link.accessibilityLabel, link.layout]),
     ).toEqual([['open_receivables', 'Ver por cobrar', 'Ver cuentas por cobrar', 'start']])
+  })
+
+  test('lifecycle gates hide every link family across read-only, historical and stale combinations', () => {
+    const { actions } = recordingBindings()
+    for (const item of linkMatrix()) {
+      const base = { answer: item.answer, query: item.query, actions }
+      expect(flatLinks(answerLinkNodes({ ...base, stale: false }))).not.toEqual([])
+      for (const gate of [{ readOnly: true }, { historical: true }] as const) {
+        expect(answerLinkNodes({ ...base, stale: false, ...gate })).toEqual([])
+        expect(answerLinkNodes({ ...base, stale: true, ...gate })).toEqual([])
+      }
+    }
+  })
+
+  test('partial bindings expose only links whose action is bound across every answer family', () => {
+    const { actions } = recordingBindings()
+    for (const item of linkMatrix()) {
+      const base = { answer: item.answer, query: item.query, stale: false }
+      const full = flatLinks(answerLinkNodes({ ...base, actions }))
+      expect(full.map((link) => link.action).sort()).toEqual([...item.actions].sort())
+      expect(answerLinkNodes({ ...base, actions: {} })).toEqual([])
+      for (const action of item.actions) {
+        const partial = flatLinks(answerLinkNodes({ ...base, actions: onlyBindings(action) }))
+        expect(partial.map((link) => link.action)).toEqual([action])
+      }
+    }
   })
 
   test('navigation bindings forward every post-card action to the adapter', () => {

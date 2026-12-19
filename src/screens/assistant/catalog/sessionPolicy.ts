@@ -3,7 +3,7 @@ import { hasPayableDebtBalance } from '../../../domain/assistantViews'
 import type { ChatAnswer, QueryKind, QuerySpec, ToolReview } from '../../../domain/chat/query/types'
 import type { AnswerHandlers } from '../components/answer/types'
 import { type AssistantActionBindings, bindAssistantAction } from './actionBindings'
-import { TOOL_TOPICS } from './toolTopics'
+import { findToolTopic } from './toolTopics'
 
 /** Session-owned invalidation keys for answers backed by derived snapshots. */
 export type SessionInvalidationKey = 'triage'
@@ -154,7 +154,8 @@ function toolLink(context: AnswerLinkContext): AnswerLinkSpec | undefined {
         : 'Revisar nueva meta'
       : review?.kind === 'allocation'
         ? 'Revisar reparto'
-        : TOOL_TOPICS[topic].title
+        : findToolTopic(topic)?.title
+  if (title === undefined) return undefined
   return linkFor(actions, 'open_tool', { topic, review }, title)
 }
 

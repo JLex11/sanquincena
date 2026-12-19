@@ -170,12 +170,20 @@ describe('assistant view catalog', () => {
     ]
     for (const handoff of handoffs) {
       const resolved = resolveHandoff(handoff)
+      if (resolved === undefined) throw new Error('expected a resolved handoff')
       const recipe = HANDOFF_RECIPES[resolved.id]
       expect(recipe.intent).toBe(handoff.intent)
       expect(DESTINATION_IDS).toContain(recipe.formDestination)
       if (recipe.confirmAction !== undefined) expect(ACTION_IDS).toContain(recipe.confirmAction)
     }
     expect(Object.keys(HANDOFF_RECIPES)).toHaveLength(3)
+
+    const unknown = {
+      intent: 'future_intent',
+      label: 'Futuro',
+      prefill: {},
+    } as unknown as ChatHandoff
+    expect(resolveHandoff(unknown)).toBeUndefined()
   })
 
   test('action and destination contracts are closed', () => {

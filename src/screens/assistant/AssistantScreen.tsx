@@ -27,7 +27,6 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
-import { resolveHandoff } from '../../domain/assistantViews'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
@@ -73,6 +72,7 @@ import {
   type AssistantActionBindings,
   createAssistantNavigationBindings,
 } from './catalog/actionBindings'
+import { openHandoffForm } from './catalog/handoffNavigation'
 import { createAssistantNavigationAdapter } from './catalog/navigationAdapter'
 import { answerCardHandlers, answerLinkNodes } from './catalog/sessionPolicy'
 import { AnswerActionLinks } from './catalog/views'
@@ -1085,18 +1085,7 @@ function AssistantSession() {
 
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
-      setInput('')
-      const resolved = resolveHandoff(next)
-      switch (resolved.id) {
-        case 'handoff.create_debt':
-          navigator.go('sheet.debt_form', { prefill: resolved.handoff.prefill })
-          return
-        case 'handoff.create_receivable':
-          navigator.go('sheet.receivable_form', { prefill: resolved.handoff.prefill })
-          return
-        case 'handoff.transfer_pockets':
-          navigator.go('sheet.transfer_pockets', { prefill: resolved.handoff.prefill })
-      }
+      if (openHandoffForm(navigator, next)) setInput('')
     },
     [navigator, setInput],
   )
