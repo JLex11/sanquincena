@@ -26,6 +26,7 @@ export function detectInsightsTopic(text: string): ToolTopic | undefined {
     !/\b(?:tarjeta|facturacion|proximo|proxima|voy a|llegar a|hasta el cierre|para el cierre|al cierre)\b/.test(
       text,
     ) &&
+    !/\ben que (?:se )?me\b/.test(text) &&
     !isFutureProjection(text)
   )
     return 'closing'

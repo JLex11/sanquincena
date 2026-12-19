@@ -38,6 +38,8 @@ const SAFE_TO_SPEND_MARKERS = [
   'disponible para gastar',
   'disponible esta quincena',
   'libre para gastar',
+  'cuanto tengo libre',
+  'tengo libre',
 ] as const
 
 const PAYDAY_MARKERS = [
@@ -59,11 +61,21 @@ const SAVINGS_MARKERS = [
   'ahorro este mes',
   'cuanto ahorre',
   'cuanto he ahorrado',
+  'cuanto ahorro',
+  'ahorro al mes',
+  'ahorro mensual',
   'guarde en ahorros',
   'ahorros del mes',
 ] as const
 
-const AVERAGE_DAILY_MARKERS = ['promedio diario', 'promedio por dia', 'promedio al dia'] as const
+const AVERAGE_DAILY_MARKERS = [
+  'promedio diario',
+  'promedio por dia',
+  'promedio al dia',
+  'gasto al dia',
+  'gasto diario',
+  'gasto por dia',
+] as const
 
 const LARGEST_EXPENSE_MARKERS = [
   'gasto mas grande',
@@ -90,6 +102,10 @@ const TYPO_FIXES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bdevo\b/g, 'debo'],
   [/\bqe\b/g, 'que'],
   [/\bq\b/g, 'que'],
+  [/\bk\b/g, 'que'],
+  [/\btngo\b/g, 'tengo'],
+  [/\bkeda\b/g, 'queda'],
+  [/\bgste\b/g, 'gaste'],
 ]
 
 /** Tolerates the common aborted-keystroke spellings of the query markers. */
@@ -101,6 +117,7 @@ export function fixQueryTypos(text: string): string {
 
 const BREAKDOWN_MARKERS = [
   'en que',
+  'donde se me va',
   'desglose',
   'desglosame',
   'por categoria',
@@ -142,6 +159,8 @@ const BALANCE_MARKERS = [
 
 const DEBT_MARKERS = [
   'cuanto debo',
+  'cuanto pago en cuotas',
+  'mis cuotas',
   'deuda',
   'deudas',
   'a quien le debo',
@@ -173,6 +192,10 @@ const UPCOMING_MARKERS = [
   'quedan pendientes',
   'proximos pagos',
   'proximo pago',
+  'se me vence',
+  'se vencen',
+  'me vence',
+  'me vencen',
 ] as const
 
 const PROJECTION_MARKERS = [
@@ -202,6 +225,8 @@ const TREND_MARKERS = [
   'por mes',
   'mensual',
   'evolucion',
+  'evolucionado',
+  'han evolucionado',
   'grafica de gastos',
   'grafica de ingresos',
 ] as const
@@ -212,6 +237,11 @@ const YIELD_MARKERS = [
   'cuanto rendi',
   'cuanto rendiste',
   'cuanto he rendido',
+  'cuanto rentan',
+  'cuanto renta',
+  'rentan mis',
+  'me rentan',
+  'rentabilidad',
   'rendimiento',
   'rendimientos',
   'intereses ganados',
@@ -258,6 +288,7 @@ const BUDGET_MARKERS = ['presupuesto', 'presupuestos'] as const
 const PENDING_PAYMENT_MARKERS = [
   'tengo que pagar',
   'que tengo que pagar',
+  'que debo pagar',
   'cuanto tengo que pagar',
   'cuanta tengo que pagar',
   'por pagar',
@@ -316,6 +347,7 @@ const PAYMENT_QUERY_MARKERS = [
   'que vienen',
   'pagos vienen',
   'que tengo que pagar',
+  'que debo pagar',
   'cuanto tengo que pagar',
   'cuanta tengo que pagar',
 ] as const
@@ -399,6 +431,21 @@ const QUERY_SIGNALS = [
   'por mes',
   'mensual',
   'evolucion',
+  'evolucionado',
+  'han evolucionado',
+  'compara',
+  'comparar',
+  'vs',
+  'versus',
+  'mas o menos que',
+  'donde se me va',
+  'se me vence',
+  'se vencen',
+  'me vence',
+  'me vencen',
+  'cuanto rentan',
+  'cuanto renta',
+  'rentabilidad',
   'grafica de gastos',
   'grafica de ingresos',
   'rendimiento',
@@ -521,6 +568,8 @@ const INCOME_VERBS = [
   'consigne',
   'vendi',
   'gane',
+  'he ganado',
+  'ganado',
   'me pagan',
   'me consignan',
 ] as const
@@ -832,10 +881,11 @@ function detectWhatIf(
   if (affirmativeSi) return null
   const hypothetical =
     /^\s*(?:y\s+)?si\b/.test(text) ||
-    /\bsi\s+(?:gasto|gastas|gastaste|pago|pagas|pague|compro|compras|compre|recibo|recibes|llego|me\s+llega|me\s+queda|tengo|ahorro|ahorras|abono|abonas|gano)\b/.test(
+    /\bsi\s+(?:gasto|gastas|gastaste|pago|pagas|pague|me\s+pagan|compro|compras|compre|recibo|recibes|llego|me\s+llega|me\s+llegan|me\s+consignan|me\s+queda|tengo|ahorro|ahorras|abono|abonas|gano)\b/.test(
       text,
     ) ||
-    /\bme\s+alcanza\s+si\b/.test(text) ||
+    /\bme\s+alcanza(?:n)?\b.*?\b(?:si|para)\b/.test(text) ||
+    /\bpuedo\s+comprar\b/.test(text) ||
     /\bque\s+pasa\s+si\b/.test(text) ||
     /\by\s+si\b/.test(text)
   if (!hypothetical) return null
@@ -860,8 +910,9 @@ function detectWhatIf(
   }
 
   const receives =
-    /\b(?:recibo|recibes|gano|ganas|me\s+llega|me\s+pagan|me\s+consignan)\b/.test(text) &&
-    !/\b(?:gasto|gastas|pago|pagas|compro|compras)\b/.test(text)
+    /\b(?:recibo|recibes|gano|ganas|me\s+llega|me\s+llegan|me\s+pagan|me\s+consignan)\b/.test(
+      text,
+    ) && !/\b(?:gasto|gastas|pago|pagas|compro|compras)\b/.test(text)
   if (receives) return { amount, mode: 'income' }
 
   return { amount, mode: 'expense' }
@@ -967,6 +1018,15 @@ export function parseQuerySpec(
 
   let kind: QueryKind =
     whatIf !== null ? 'what_if' : futureProjection ? 'projection' : detectKind(intentText)
+  // "gastos últimos 3 meses" and "ingresos vs gastos últimos 6 meses" ask for a
+  // monthly trend, not a single summed movement or a bogus period comparison.
+  const isIncomeVsExpense = /\bingresos?\s+vs\.?\s+gastos?\b|\bgastos?\s+vs\.?\s+ingresos?\b/.test(
+    normalized,
+  )
+  const isMultiMonthSpan = /\bultimos?\s+(?:[2-9]|1[0-2])\s+meses\b/.test(normalized)
+  if ((isIncomeVsExpense || isMultiMonthSpan) && kind === 'movements') {
+    kind = 'trend'
+  }
   const measure = detectMeasure(normalized)
   if (
     measure !== undefined &&
@@ -975,7 +1035,9 @@ export function parseQuerySpec(
     kind = 'movements'
   }
   const horizonDays = detectHorizonDays(normalized)
-  const detectedMovementKind = detectMovementKind(normalized, entities, tokenTexts)
+  const detectedMovementKind = isIncomeVsExpense
+    ? undefined
+    : detectMovementKind(normalized, entities, tokenTexts)
   const category = explicitCategory ?? entities.categories[0]?.category
   // A bare category noun ("comida") names expense movements of that
   // category (or income for the Ingresos category), never a net clarify.
@@ -999,7 +1061,13 @@ export function parseQuerySpec(
     kind === 'upcoming'
   const pocketId = entities.pockets[0]?.pocketId
   const scope = detectScope(kind, normalized, defaultScope)
-  const comparison = explicitComparisonPeriods(normalized, todayISO)
+  const comparison = isIncomeVsExpense ? {} : explicitComparisonPeriods(normalized, todayISO)
+  const comparePreviousPhrase =
+    !isIncomeVsExpense &&
+    comparison.comparePeriod === undefined &&
+    /\b(?:compara(?:r)?\b.*\b(?:pasado|anterior)|mas o menos que (?:el |la )?(?:mes|semana|quincena|ano) (?:pasad[oa]|anterior))\b/.test(
+      normalized,
+    )
   const period = comparison.period ?? resolvePeriod(kind, normalized, todayISO, horizonDays)
   const grouping = detectGrouping(normalized, kind)
   const explicitNet = hasAnyPhrase(normalized, NET_MARKERS) ? true : undefined
@@ -1018,6 +1086,7 @@ export function parseQuerySpec(
     ...(scope !== undefined ? { scope } : {}),
     ...(explicitNet !== undefined ? { explicitNet } : {}),
     ...(measure !== undefined ? { measure } : {}),
+    ...(comparePreviousPhrase ? { compare: 'previous_period' as const } : {}),
     ...(comparison.comparePeriod !== undefined ? { comparePeriod: comparison.comparePeriod } : {}),
     ...(whatIf !== null
       ? {

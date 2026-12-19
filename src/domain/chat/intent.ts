@@ -68,6 +68,8 @@ const INTERROGATIVE_MARKERS = [
   'en que gaste',
   'en que me gaste',
   'en que se me fue',
+  'donde se me va',
+  'en que se me va',
   'cual fue',
   'muestrame',
   'muestra mis',
@@ -109,6 +111,17 @@ const INTERROGATIVE_MARKERS = [
   'por mes',
   'mensual',
   'evolucion',
+  'evolucionado',
+  'han evolucionado',
+  'compara',
+  'comparar',
+  'vs',
+  'versus',
+  'mas o menos que',
+  'se me vence',
+  'se vencen',
+  'me vence',
+  'me vencen',
   'cuanto rendi',
   'cuanto rendiste',
   'cuanto he rendido',
@@ -132,10 +145,18 @@ const INTERROGATIVE_MARKERS = [
   'en q gaste',
   'q tengo q pagar',
   'q debo pagar',
+  'k debo pagar',
+  'k tengo q pagar',
   'q me queda',
   'que me queda',
+  'cuanto me keda',
+  'cuanto tngo',
+  'tngo libre',
   'cuanto puedo gastar',
   'puedo gastar',
+  'puedo comprar',
+  'me alcanza para',
+  'me alcanzan',
 ] as const
 
 const BALANCE_MARKERS = [
@@ -144,6 +165,9 @@ const BALANCE_MARKERS = [
   'cuanta plata tengo',
   'cuanta plata me queda',
   'cuanto me queda',
+  'cuanto me keda',
+  'cuanto tngo libre',
+  'tngo libre',
   'saldo',
   'plata libre',
   'cuanto puedo gastar',
@@ -199,6 +223,10 @@ const UPCOMING_MARKERS = [
   'siguen pendientes',
   'queda pendiente',
   'quedan pendientes',
+  'se me vence',
+  'se vencen',
+  'me vence',
+  'me vencen',
 ] as const
 
 // A bare noun is a query, not a half-filled movement. "gastos" asks for the
@@ -335,7 +363,7 @@ const COPILOT_QUERY_RE =
 
 // Hypothetical phrasing that carries an amount the copilot can simulate.
 const HYPOTHETICAL_QUERY_RE =
-  /\b(?:si\s+(?:me\s+)?(?:puedo\s+)?(?:gasto|gaste|pago|pagas|pague|pagar|compro|compras|compre|tengo|recibo|recibes|abono|abonas)|me\s+alcanza\s+si|que\s+pasa\s+si|y\s+si\s+(?:gasto|pago|compro|recibo|abono))\b/
+  /\b(?:si\s+(?:me\s+)?(?:puedo\s+)?(?:gasto|gaste|pago|pagas|pague|pagar|pagan|compro|compras|compre|tengo|recibo|recibes|consignan|llegan|abono|abonas)|me\s+alcanza(?:n)?\s+(?:si|para)|puedo\s+comprar|que\s+pasa\s+si|y\s+si\s+(?:gasto|pago|compro|recibo|abono))\b/
 
 // "me pagaron ya" without an amount asks whether the payment landed.
 const PAID_ALREADY_QUESTION_RE = /(?:^|\s)(?:me\s+pagaron\s+ya|ya\s+me\s+pagaron)\s*$/
@@ -375,6 +403,8 @@ const PAYMENT_QUERY_MARKERS = [
   'cuanto debo pagar',
   'cuanta debo pagar',
   'q debo pagar',
+  'k debo pagar',
+  'k tengo q pagar',
   'q tengo q pagar',
 ] as const
 

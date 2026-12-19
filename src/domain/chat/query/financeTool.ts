@@ -93,9 +93,35 @@ function clarify(
   }
 }
 
+const GENERIC_DEBT_TOKENS = new Set([
+  'credito',
+  'creditos',
+  'tarjeta',
+  'tarjetas',
+  'prestamo',
+  'prestamos',
+  'cuenta',
+  'banco',
+  'cuota',
+  'cuotas',
+  'deuda',
+  'deudas',
+])
+
+function distinctiveTokens(name: string): string[] {
+  return normalizeText(name)
+    .text.split(/\s+/)
+    .filter((token) => token.length >= 4 && !GENERIC_DEBT_TOKENS.has(token))
+}
+
 function mentions(text: string, name: string): boolean {
   const key = normalizeText(name).text
   return !!key && ` ${text} `.includes(` ${key} `)
+}
+
+function mentionsDebtToken(text: string, name: string): boolean {
+  const padded = ` ${text} `
+  return distinctiveTokens(name).some((token) => padded.includes(` ${token} `))
 }
 
 function amountIn(text: string) {
@@ -336,11 +362,15 @@ export function buildFinanceAnswer(
   const eligible = state.debts.filter(
     (d) => d.active && (card ? d.kind === 'credit_card' : debtScheduleTotal(d) > 0),
   )
-  const matches = eligible.filter((d) =>
+  const exactMatches = eligible.filter((d) =>
     spec.selectionId
       ? d.id === spec.selectionId
       : mentions(text, d.name) || (d.cardLast4 && mentions(text, d.cardLast4)),
   )
+  const matches =
+    exactMatches.length > 0 || spec.selectionId
+      ? exactMatches
+      : eligible.filter((d) => mentionsDebtToken(text, d.name))
   if (!eligible.length)
     return clarify(
       card ? 'Sin tarjetas activas' : 'Sin deuda pendiente',
