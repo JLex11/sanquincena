@@ -17,6 +17,16 @@ export function bindAssistantAction<K extends ActionId>(
   return () => handler(params)
 }
 
+/** Resolves a parametrized action handler for UI callbacks that pass their own params. */
+export function assistantActionHandler<K extends ActionId>(
+  bindings: AssistantActionBindings,
+  action: K,
+): ((params: ActionParamsMap[K]) => void) | undefined {
+  const handler = bindings[action]
+  if (handler === undefined) return undefined
+  return (params) => handler(params)
+}
+
 /**
  * Navigation actions implemented by the UI adapter. Query and money actions
  * stay bound per turn by the real session handlers; declaring them here never
@@ -40,6 +50,5 @@ export function createAssistantNavigationBindings(
     open_tool: ({ topic, review }) => navigator.openTool(topic, review),
     open_vehicle: () => navigator.go('plan.moto', undefined),
     open_goals: () => navigator.go('plan.goals', undefined),
-    open_starter: (prompt) => navigator.go('assistant.prompt', { prompt }),
   }
 }

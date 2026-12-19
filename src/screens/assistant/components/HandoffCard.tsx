@@ -12,7 +12,6 @@ export interface HandoffCardProps {
   handoff: ChatHandoff
   onOpen: () => void
   onConfirm?: () => void
-  confirmLabel?: string
   pockets?: readonly HandoffCardPocket[]
   destinationPocketId?: PocketId
   onSelectDestination?: (pocketId: PocketId) => void
@@ -95,7 +94,6 @@ export function HandoffCard({
   handoff,
   onOpen,
   onConfirm,
-  confirmLabel = 'Transferir ahora',
   pockets = [],
   destinationPocketId,
   onSelectDestination,
@@ -174,8 +172,8 @@ export function HandoffCard({
         <Button
           fullWidth
           size="sm"
-          title={confirmLabel}
-          accessibilityLabel={`${confirmLabel}: ${formatCOP(amount)} · ${direction}`}
+          title="Transferir ahora"
+          accessibilityLabel={`Transferir ahora: ${formatCOP(amount)} · ${direction}`}
           onPress={onConfirm}
         />
       ) : null}

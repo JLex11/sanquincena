@@ -1,7 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
-import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
@@ -13,11 +12,9 @@ type ProjectionAnswerData = Extract<ChatAnswer, { kind: 'projection' }>
 
 export interface ProjectionAnswerProps {
   answer: ProjectionAnswerData
-  onOpenWhatIf?: () => void
-  onOpenPlan?: () => void
 }
 
-export function ProjectionAnswer({ answer, onOpenWhatIf, onOpenPlan }: ProjectionAnswerProps) {
+export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
 
@@ -132,39 +129,6 @@ export function ProjectionAnswer({ answer, onOpenWhatIf, onOpenPlan }: Projectio
               ? 'El saldo queda 1 día por debajo del piso.'
               : `El saldo queda ${answer.breaches} días por debajo del piso.`}
           </Text>
-        </View>
-      ) : null}
-
-      {onOpenWhatIf || onOpenPlan ? (
-        <View layout={{ gap: spacing.sm }}>
-          <AnswerDivider />
-          <View
-            layout={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: spacing.sm,
-            }}
-          >
-            {onOpenWhatIf ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Simular un cambio"
-                accessibilityLabel="Simular un cambio en el saldo proyectado"
-                onPress={onOpenWhatIf}
-              />
-            ) : null}
-            {onOpenPlan ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Ver en Plan"
-                accessibilityLabel="Ver proyección en Plan"
-                onPress={onOpenPlan}
-              />
-            ) : null}
-          </View>
         </View>
       ) : null}
     </View>

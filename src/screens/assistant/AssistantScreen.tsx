@@ -30,7 +30,6 @@ import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
-  AnswerFilter,
   AnswerReceivableRow,
   QueryReferenceKind,
   QuerySpec,
@@ -46,6 +45,7 @@ import type {
 import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { Debt, PocketId } from '../../domain/types'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
+import { assistantStarters } from '../../navigation/assistantStarters'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   AssistantStackParamList,
@@ -163,7 +163,6 @@ const TurnRow = memo(function TurnRow({
   todayISO,
   onUndo,
   onSuggestion,
-  onOpenFilter,
   linkActions,
   onMarkPaid,
   onMarkReceiptPaid,
@@ -172,9 +171,6 @@ const TurnRow = memo(function TurnRow({
   onPayDebt,
   onUndoDebtPayment,
   onEditReceipt,
-  onOpenReceipt,
-  onOpenInbox,
-  onOpenReceipts,
   stale,
   readOnly = false,
   onRefresh,
@@ -186,7 +182,6 @@ const TurnRow = memo(function TurnRow({
   todayISO: string
   onUndo: (turnId: string) => void
   onSuggestion: (turnId: string, patch: Partial<QuerySpec>) => void
-  onOpenFilter: (filter: AnswerFilter) => void
   linkActions: AssistantActionBindings
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
@@ -195,9 +190,6 @@ const TurnRow = memo(function TurnRow({
   onPayDebt: (turnId: string, debtId: string, dateISO: string) => void
   onUndoDebtPayment: (turnId: string) => void
   onEditReceipt: (ruleId: string, occurrenceKey?: string) => void
-  onOpenReceipt: (itemId: string) => void
-  onOpenInbox: () => void
-  onOpenReceipts: () => void
   /** Frozen answer is older than the current store revision. */
   stale: boolean
   /** Archived block: answer and receipt actions are hidden. */
@@ -210,29 +202,26 @@ const TurnRow = memo(function TurnRow({
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
-  const handleSuggestion = useCallback(
-    (patch: Partial<QuerySpec>) => onSuggestion(turn.id, patch),
-    [turn.id, onSuggestion],
-  )
-  const handleMarkPaid = useCallback(
-    (event: AnswerEvent) => onMarkPaid(turn.id, event),
-    [onMarkPaid, turn.id],
-  )
-  const handleCollectReceivable = useCallback(
-    (row: AnswerReceivableRow) => onCollectReceivable(turn.id, row),
-    [onCollectReceivable, turn.id],
-  )
-  const handleUndoReceivable = useCallback(
-    (receivableId: string) => onUndoReceivable(turn.id, receivableId),
-    [onUndoReceivable, turn.id],
-  )
-  const handlePayDebt = useCallback(
-    (debtId: string, dateISO: string) => onPayDebt(turn.id, debtId, dateISO),
-    [onPayDebt, turn.id],
-  )
-  const handleUndoDebtPayment = useCallback(
-    () => onUndoDebtPayment(turn.id),
-    [onUndoDebtPayment, turn.id],
+  const actions = useMemo<AssistantActionBindings>(
+    () => ({
+      ...linkActions,
+      apply_suggestion: (patch) => onSuggestion(turn.id, patch),
+      mark_paid: (event) => onMarkPaid(turn.id, event),
+      collect_receivable: (row) => onCollectReceivable(turn.id, row),
+      undo_receivable: (receivableId) => onUndoReceivable(turn.id, receivableId),
+      pay_debt: ({ debtId, dateISO }) => onPayDebt(turn.id, debtId, dateISO),
+      undo_debt_payment: () => onUndoDebtPayment(turn.id),
+    }),
+    [
+      linkActions,
+      turn.id,
+      onSuggestion,
+      onMarkPaid,
+      onCollectReceivable,
+      onUndoReceivable,
+      onPayDebt,
+      onUndoDebtPayment,
+    ],
   )
   const handleUndo = useCallback(() => onUndo(turn.id), [onUndo, turn.id])
   const handleMarkReceiptPaid = useCallback(
@@ -244,20 +233,15 @@ const TurnRow = memo(function TurnRow({
   const cardHandlers =
     turn.kind === 'answer'
       ? answerCardHandlers(
+          actions,
           {
-            onSuggestion: handleSuggestion,
-            onOpenFilter,
-            onMarkPaid: handleMarkPaid,
-            inlinePaidKeys: turn.inlinePaid,
-            onCollectReceivable: handleCollectReceivable,
-            inlineCollections: turn.inlineCollections,
-            onUndoReceivable: handleUndoReceivable,
-            onPayDebt: handlePayDebt,
-            inlineDebtPayment: turn.inlineDebtPayment,
-            onUndoDebtPayment: handleUndoDebtPayment,
-            onOpenInbox,
-            onOpenReceipts,
-            onOpenReceipt,
+            ...(turn.inlinePaid !== undefined ? { inlinePaidKeys: turn.inlinePaid } : {}),
+            ...(turn.inlineCollections !== undefined
+              ? { inlineCollections: turn.inlineCollections }
+              : {}),
+            ...(turn.inlineDebtPayment !== undefined
+              ? { inlineDebtPayment: turn.inlineDebtPayment }
+              : {}),
           },
           { query: turn.query, readOnly },
         )
@@ -383,8 +367,8 @@ const TurnRow = memo(function TurnRow({
         <ReceiptStackCard
           key={turn.id}
           itemIds={turn.itemIds}
-          onOpen={onOpenReceipt}
-          onOpenReceipts={readOnly ? undefined : onOpenReceipts}
+          onOpen={(itemId) => actions.open_receipt?.(itemId)}
+          onOpenReceipts={readOnly ? undefined : () => actions.open_receipts?.(undefined)}
         />
       ) : null}
     </View>
@@ -723,11 +707,15 @@ function AssistantSession() {
       [
         {
           id: 'spend',
-          label: '¿Cuánto puedo gastar ahora?',
-          prompt: '¿Cuánto puedo gastar ahora?',
+          label: assistantStarters.spend.prompt,
+          prompt: assistantStarters.spend.prompt,
         },
         ...contextChips,
-        { id: 'expenses', label: '¿Cuánto gasté este mes?', prompt: '¿Cuánto gasté este mes?' },
+        {
+          id: 'expenses',
+          label: assistantStarters.expenses.prompt,
+          prompt: assistantStarters.expenses.prompt,
+        },
       ].slice(0, 4),
     [contextChips],
   )
@@ -863,13 +851,6 @@ function AssistantSession() {
 
   const linkActions = useMemo(() => createAssistantNavigationBindings(navigator), [navigator])
 
-  const openFilter = useCallback(
-    (filter: AnswerFilter) => {
-      navigator.go('timeline.filter', filter)
-    },
-    [navigator],
-  )
-
   const openMovementEdit = useCallback(
     (ruleId: string, occurrenceKey?: string) => {
       inputRef.current?.blur()
@@ -892,21 +873,6 @@ function AssistantSession() {
     [navigation, inputRef],
   )
 
-  const openReceipt = useCallback(
-    (itemId: string) => {
-      navigator.go('receipt.review', itemId)
-    },
-    [navigator],
-  )
-
-  const openInbox = useCallback(() => {
-    navigator.go('inbox.sheet', undefined)
-  }, [navigator])
-
-  const openComprobantes = useCallback(() => {
-    navigator.go('receipts.comprobantes', undefined)
-  }, [navigator])
-
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
       turn: ({ item }) => (
@@ -918,7 +884,6 @@ function AssistantSession() {
           readOnly={item.data.readOnly === true}
           onUndo={undo}
           onSuggestion={applySuggestion}
-          onOpenFilter={openFilter}
           linkActions={linkActions}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
@@ -927,9 +892,6 @@ function AssistantSession() {
           onPayDebt={payDebt}
           onUndoDebtPayment={undoDebtPayment}
           onEditReceipt={openMovementEdit}
-          onOpenReceipt={openReceipt}
-          onOpenInbox={openInbox}
-          onOpenReceipts={openComprobantes}
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
           onRetryNote={retryNote}
@@ -966,16 +928,12 @@ function AssistantSession() {
       collectReceivable,
       undoReceivable,
       handlePick,
-      openInbox,
-      openComprobantes,
       applySuggestion,
       markPaid,
       markReceiptPaid,
-      openFilter,
       linkActions,
       clearReceiptFlight,
       openMovementEdit,
-      openReceipt,
       payDebt,
       undoDebtPayment,
       refreshAnswer,
@@ -1090,6 +1048,20 @@ function AssistantSession() {
     [navigator, setInput],
   )
 
+  const handoffActions = useMemo<AssistantActionBindings>(() => {
+    if (handoff === undefined) return {}
+    if (handoff.intent === 'transfer_pockets' && handoffTo !== undefined) {
+      return {
+        open_handoff_form: () =>
+          openHandoff({ ...handoff, prefill: { ...handoff.prefill, to: handoffTo } }),
+        confirm_transfer: () => transferFromHandoff({ ...handoff.prefill, to: handoffTo }),
+      }
+    }
+    return {
+      open_handoff_form: () => openHandoff(handoff),
+    }
+  }, [handoff, handoffTo, openHandoff, transferFromHandoff])
+
   // Returning from the movement form with a matching new rule means the
   // preview movement is already saved: clear it instead of offering it again.
   // The revision-driven check only consumes the watch on a match; regaining
@@ -1126,28 +1098,15 @@ function AssistantSession() {
   // transfer itself — instead of committing a movement that does not exist.
   const handleSend = useCallback(() => {
     if (handoff && !topCandidate && !bankActive) {
-      if (handoff.intent === 'transfer_pockets') {
-        const to = handoffDestination ?? handoff.prefill.to
-        if (to === undefined) {
-          openHandoff(handoff)
-        } else {
-          transferFromHandoff({ ...handoff.prefill, to })
-        }
+      if (handoffActions.confirm_transfer) {
+        handoffActions.confirm_transfer(undefined)
       } else {
-        openHandoff(handoff)
+        handoffActions.open_handoff_form?.(undefined)
       }
       return
     }
     commitWithFlight()
-  }, [
-    bankActive,
-    commitWithFlight,
-    handoff,
-    handoffDestination,
-    openHandoff,
-    topCandidate,
-    transferFromHandoff,
-  ])
+  }, [bankActive, commitWithFlight, handoff, handoffActions, topCandidate])
 
   const { enabled: localEnabled, status: localStatus, warmup } = useLocalModel()
   const localFallbackReady = localEnabled && localStatus.installed
@@ -1306,19 +1265,12 @@ function AssistantSession() {
         <EnteringView>
           <HandoffCard
             handoff={handoff}
-            onOpen={() =>
-              openHandoff(
-                handoff.intent === 'transfer_pockets' && handoffTo
-                  ? { ...handoff, prefill: { ...handoff.prefill, to: handoffTo } }
-                  : handoff,
-              )
-            }
+            onOpen={() => handoffActions.open_handoff_form?.(undefined)}
             onConfirm={
               handoff.intent === 'transfer_pockets' && handoffTo !== undefined
-                ? () => transferFromHandoff({ ...handoff.prefill, to: handoffTo })
+                ? () => handoffActions.confirm_transfer?.(undefined)
                 : undefined
             }
-            confirmLabel={handoff.intent === 'transfer_pockets' ? 'Transferir ahora' : undefined}
             pockets={pockets}
             destinationPocketId={handoffDestination}
             onSelectDestination={(pocketId) => setHandoffDestination(pocketId)}
@@ -1338,9 +1290,13 @@ function AssistantSession() {
               answer={liveAnswer}
               {...answerCardHandlers(
                 {
-                  onOpenFilter: openFilter,
-                  onSuggestion: (patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch)),
+                  ...(linkActions.open_filter !== undefined
+                    ? { open_filter: linkActions.open_filter }
+                    : {}),
+                  apply_suggestion: (patch) =>
+                    liveQuery ? respond(patch, liveQuery) : respond(patch),
                 },
+                {},
                 { query: liveQuery },
               )}
             />

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AssistantNavigation, AssistantNavigationAdapter } from '../navigationAdapter'
 import { createAssistantNavigationAdapter } from '../navigationAdapter'
+import { TOOL_TOPICS } from '../toolTopics'
 
 function setup() {
   const calls: Array<{ name: string; params: unknown }> = []
@@ -50,10 +51,9 @@ describe('assistant navigation adapter', () => {
     expect(blurs()).toBe(6)
   })
 
-  test('maps timeline filter and assistant prompt links without losing ids', () => {
+  test('maps timeline filter without losing ids', () => {
     const { adapter, calls, blurs } = setup()
     adapter.go('timeline.filter', { kind: 'expense', category: 'Comida' })
-    adapter.go('assistant.prompt', { prompt: '¿Cuánto gasté este mes?' })
     const filterCall = calls[0]?.params as {
       screen: string
       params: { screen: string; params: Record<string, unknown> }
@@ -66,15 +66,53 @@ describe('assistant navigation adapter', () => {
     })
     expect(typeof filterCall.params.params.linkId).toBe('string')
     expect(blurs()).toBe(1)
+  })
 
-    const promptCall = calls[1]?.params as {
-      screen: string
-      params: { screen: string; params: { prompt: string; linkId: unknown } }
-    }
-    expect(promptCall.screen).toBe('AsistenteTab')
-    expect(promptCall.params.screen).toBe('Asistente')
-    expect(promptCall.params.params.prompt).toBe('¿Cuánto gasté este mes?')
-    expect(typeof promptCall.params.params.linkId).toBe('string')
+  test('maps credit, floor, vehicle, goals and control destinations', () => {
+    const { adapter, calls, blurs } = setup()
+    adapter.go('plan.credit_simulator', undefined)
+    adapter.go('plan.floor', undefined)
+    adapter.go('plan.moto', undefined)
+    adapter.go('plan.goals', undefined)
+    adapter.go('plata.control', undefined)
+    expect(calls).toEqual([
+      {
+        name: 'MainTabs',
+        params: {
+          screen: 'PlanTab',
+          params: { screen: 'CreditSimulatorSheet', initial: false, pop: true },
+        },
+      },
+      {
+        name: 'MainTabs',
+        params: {
+          screen: 'PlanTab',
+          params: { screen: 'EditarPisoSheet', initial: false, pop: true },
+        },
+      },
+      {
+        name: 'MainTabs',
+        params: {
+          screen: 'PlanTab',
+          params: { screen: 'MiMotoHome', initial: false, pop: true },
+        },
+      },
+      {
+        name: 'MainTabs',
+        params: {
+          screen: 'PlanTab',
+          params: { screen: 'MetasHome', initial: false, pop: true },
+        },
+      },
+      {
+        name: 'MainTabs',
+        params: {
+          screen: 'PlataTab',
+          params: { screen: 'ControlSheet', initial: false, pop: true },
+        },
+      },
+    ])
+    expect(blurs()).toBe(5)
   })
 
   test('openTool prioritizes review payloads and maps all topics', () => {
@@ -146,6 +184,19 @@ describe('assistant navigation adapter', () => {
     adapter.openTool('allocation')
     expect(calls).toEqual([{ name: 'PlanPrimaSheet', params: undefined }])
     expect(argCounts).toEqual([1])
+  })
+
+  test('every tool topic dispatches through its catalogued destination', () => {
+    for (const [topic, spec] of Object.entries(TOOL_TOPICS)) {
+      const direct = setup()
+      const viaTopic = setup()
+      const go = direct.adapter.go as (destination: string, params: unknown) => void
+      go(spec.destination, undefined)
+      viaTopic.adapter.openTool(topic as keyof typeof TOOL_TOPICS)
+      expect(viaTopic.calls).toEqual(direct.calls)
+      expect(viaTopic.argCounts).toEqual(direct.argCounts)
+      expect(viaTopic.blurs()).toBe(direct.blurs())
+    }
   })
 
   test('unknown runtime tool topics are ignored without navigating or blurring', () => {

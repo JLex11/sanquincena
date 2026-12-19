@@ -2,7 +2,11 @@ import type { ActionParamsMap } from '../../../domain/assistantActions'
 import { hasPayableDebtBalance } from '../../../domain/assistantViews'
 import type { ChatAnswer, QueryKind, QuerySpec, ToolReview } from '../../../domain/chat/query/types'
 import type { AnswerHandlers } from '../components/answer/types'
-import { type AssistantActionBindings, bindAssistantAction } from './actionBindings'
+import {
+  type AssistantActionBindings,
+  assistantActionHandler,
+  bindAssistantAction,
+} from './actionBindings'
 import { findToolTopic } from './toolTopics'
 
 /** Session-owned invalidation keys for answers backed by derived snapshots. */
@@ -53,33 +57,60 @@ export function canOpenAnswerFilter(query?: Pick<QuerySpec, 'kind'>): boolean {
   return query.kind !== 'goals' && query.kind !== 'vehicle' && query.kind !== 'tool'
 }
 
+export interface AnswerCardState {
+  inlinePaidKeys?: AnswerHandlers['inlinePaidKeys']
+  inlineCollections?: AnswerHandlers['inlineCollections']
+  inlineDebtPayment?: AnswerHandlers['inlineDebtPayment']
+}
+
 /**
- * Central lifecycle gate for answer-card handlers. Read-only archived turns
- * keep only the timeline shortcut; every other handler stays with the session.
+ * Central lifecycle gate for answer-card handlers. Actions come from the
+ * catalog bindings; read-only archived turns keep only the timeline shortcut
+ * and inline state stays with the session.
  */
 export function answerCardHandlers(
-  handlers: AnswerHandlers,
+  actions: AssistantActionBindings,
+  state: AnswerCardState,
   options: { query?: Pick<QuerySpec, 'kind'>; readOnly?: boolean },
 ): AnswerHandlers {
   const { query, readOnly = false } = options
-  const openFilter = canOpenAnswerFilter(query) ? handlers.onOpenFilter : undefined
+  const onOpenFilter = canOpenAnswerFilter(query)
+    ? assistantActionHandler(actions, 'open_filter')
+    : undefined
   if (readOnly) {
-    return openFilter !== undefined ? { onOpenFilter: openFilter } : {}
+    return onOpenFilter !== undefined ? { onOpenFilter } : {}
   }
+  const onSuggestion = assistantActionHandler(actions, 'apply_suggestion')
+  const onMarkPaid = assistantActionHandler(actions, 'mark_paid')
+  const onCollectReceivable = assistantActionHandler(actions, 'collect_receivable')
+  const onUndoReceivable = assistantActionHandler(actions, 'undo_receivable')
+  const onPayDebt = assistantActionHandler(actions, 'pay_debt')
+  const onUndoDebtPayment = assistantActionHandler(actions, 'undo_debt_payment')
+  const onOpenInbox = assistantActionHandler(actions, 'open_inbox')
+  const onOpenReceipts = assistantActionHandler(actions, 'open_receipts')
+  const onOpenReceipt = assistantActionHandler(actions, 'open_receipt')
   return {
-    onSuggestion: handlers.onSuggestion,
-    ...(openFilter !== undefined ? { onOpenFilter: openFilter } : {}),
-    onMarkPaid: handlers.onMarkPaid,
-    inlinePaidKeys: handlers.inlinePaidKeys,
-    onCollectReceivable: handlers.onCollectReceivable,
-    inlineCollections: handlers.inlineCollections,
-    onUndoReceivable: handlers.onUndoReceivable,
-    onPayDebt: handlers.onPayDebt,
-    inlineDebtPayment: handlers.inlineDebtPayment,
-    onUndoDebtPayment: handlers.onUndoDebtPayment,
-    onOpenInbox: handlers.onOpenInbox,
-    onOpenReceipts: handlers.onOpenReceipts,
-    onOpenReceipt: handlers.onOpenReceipt,
+    ...(onSuggestion !== undefined ? { onSuggestion } : {}),
+    ...(onOpenFilter !== undefined ? { onOpenFilter } : {}),
+    ...(onMarkPaid !== undefined ? { onMarkPaid } : {}),
+    ...(state.inlinePaidKeys !== undefined ? { inlinePaidKeys: state.inlinePaidKeys } : {}),
+    ...(onCollectReceivable !== undefined ? { onCollectReceivable } : {}),
+    ...(state.inlineCollections !== undefined
+      ? { inlineCollections: state.inlineCollections }
+      : {}),
+    ...(onUndoReceivable !== undefined ? { onUndoReceivable } : {}),
+    ...(onPayDebt !== undefined
+      ? { onPayDebt: (debtId: string, dateISO: string) => onPayDebt({ debtId, dateISO }) }
+      : {}),
+    ...(state.inlineDebtPayment !== undefined
+      ? { inlineDebtPayment: state.inlineDebtPayment }
+      : {}),
+    ...(onUndoDebtPayment !== undefined
+      ? { onUndoDebtPayment: () => onUndoDebtPayment(undefined) }
+      : {}),
+    ...(onOpenInbox !== undefined ? { onOpenInbox: () => onOpenInbox(undefined) } : {}),
+    ...(onOpenReceipts !== undefined ? { onOpenReceipts: () => onOpenReceipts(undefined) } : {}),
+    ...(onOpenReceipt !== undefined ? { onOpenReceipt } : {}),
   }
 }
 

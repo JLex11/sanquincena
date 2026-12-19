@@ -32,7 +32,6 @@ export interface ActionParamsMap {
   open_goals: undefined
   open_handoff_form: undefined
   confirm_transfer: undefined
-  open_starter: string
 }
 
 export type ActionId = keyof ActionParamsMap
@@ -134,10 +133,6 @@ export const ACTIONS: { readonly [K in ActionId]: ActionSpec } = {
   confirm_transfer: {
     description: 'Confirmar una transferencia entre bolsillos desde el handoff.',
     sideEffect: 'money',
-  },
-  open_starter: {
-    description: 'Abrir el asistente con una consulta de inicio.',
-    sideEffect: 'navigation',
   },
 }
 

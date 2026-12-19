@@ -31,14 +31,13 @@ export interface DestinationParamsMap {
   'sheet.debt_form': { prefill?: DebtHandoffPrefill }
   'sheet.receivable_form': { prefill?: ReceivableHandoffPrefill }
   'sheet.transfer_pockets': { prefill: TransferHandoffPrefill }
-  'assistant.prompt': { prompt: string }
 }
 
 export type DestinationId = keyof DestinationParamsMap
 
 export interface DestinationSpec {
   description: string
-  kind: 'filter' | 'sheet' | 'tabRoute' | 'rootScreen' | 'prompt'
+  kind: 'filter' | 'sheet' | 'tabRoute' | 'rootScreen'
 }
 
 /** Logical navigation destinations. The UI adapter maps them to NitroUI routes. */
@@ -97,10 +96,6 @@ export const DESTINATIONS: { readonly [K in DestinationId]: DestinationSpec } = 
   'sheet.transfer_pockets': {
     description: 'Formulario de transferencia entre bolsillos.',
     kind: 'sheet',
-  },
-  'assistant.prompt': {
-    description: 'Asistente con una consulta de inicio.',
-    kind: 'prompt',
   },
 }
 

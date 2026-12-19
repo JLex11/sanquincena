@@ -21,7 +21,6 @@ export interface ReceivablesAnswerProps {
   onCollectReceivable?: AnswerCollectReceivableHandler
   inlineCollections?: Readonly<Record<string, { readonly partial: boolean }>>
   onUndoReceivable?: AnswerUndoReceivableHandler
-  onOpenReceivables?: () => void
 }
 
 const TRAILING_BADGE_LAYOUT: LayoutProps = { alignSelf: 'flex-end' }
@@ -163,7 +162,6 @@ export function ReceivablesAnswer({
   onCollectReceivable,
   inlineCollections,
   onUndoReceivable,
-  onOpenReceivables,
 }: ReceivablesAnswerProps) {
   const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
@@ -224,9 +222,8 @@ export function ReceivablesAnswer({
         )}
       />
 
-      {canCollapse || onOpenReceivables ? (
+      {canCollapse ? (
         <View layout={{ gap: spacing.sm }}>
-          {!canCollapse ? <AnswerDivider /> : null}
           <View
             layout={{
               flexDirection: 'row',
@@ -235,28 +232,17 @@ export function ReceivablesAnswer({
               gap: spacing.sm,
             }}
           >
-            {canCollapse ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title={expanded ? 'Ver menos' : `Ver todas (${answer.rows.length})`}
-                accessibilityLabel={
-                  expanded
-                    ? 'Ver menos cobros pendientes'
-                    : `Ver todos los cobros pendientes: ${answer.rows.length}`
-                }
-                onPress={() => setExpanded((value) => !value)}
-              />
-            ) : null}
-            {onOpenReceivables ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Ver por cobrar"
-                accessibilityLabel="Ver cuentas por cobrar"
-                onPress={onOpenReceivables}
-              />
-            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              title={expanded ? 'Ver menos' : `Ver todas (${answer.rows.length})`}
+              accessibilityLabel={
+                expanded
+                  ? 'Ver menos cobros pendientes'
+                  : `Ver todos los cobros pendientes: ${answer.rows.length}`
+              }
+              onPress={() => setExpanded((value) => !value)}
+            />
           </View>
         </View>
       ) : null}

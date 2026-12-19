@@ -1,6 +1,5 @@
 import type { DestinationId, DestinationParamsMap } from '../../../domain/assistantActions'
 import type { AnswerFilter, ToolReview, ToolTopic } from '../../../domain/chat/query/types'
-import { navigateToAssistantPrompt } from '../../../navigation/assistantPromptLink'
 import { markExplicitSubPageNavigation } from '../../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../../navigation/types'
 import { answerFilterToTimelineParams } from '../assistantFilterLink'
@@ -132,9 +131,6 @@ export function createAssistantNavigationAdapter(
     },
     'sheet.transfer_pockets': ({ prefill }) => {
       navigation.navigate('TransferirBolsillosSheet', { prefill })
-    },
-    'assistant.prompt': ({ prompt }) => {
-      navigateToAssistantPrompt(navigation, prompt)
     },
   }
 

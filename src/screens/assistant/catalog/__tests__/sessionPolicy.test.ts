@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { ACTION_IDS, DESTINATION_IDS } from '../../../../domain/assistantActions'
 import type { ChatAnswer, QueryKind, QuerySpec } from '../../../../domain/chat/query/types'
 import type { AssistantActionBindings } from '../actionBindings'
 import { createAssistantNavigationBindings } from '../actionBindings'
@@ -214,41 +215,97 @@ describe('assistant session policy', () => {
     expect(canOpenAnswerFilter()).toBe(true)
   })
 
-  test('answer card gate keeps only the filter shortcut for read-only turns', () => {
-    const onSuggestion = () => {}
-    const onOpenFilter = () => {}
-    const onMarkPaid = () => {}
-    const handlers = {
-      onSuggestion,
-      onOpenFilter,
-      onMarkPaid,
-      onOpenInbox: () => {},
-      onOpenReceipts: () => {},
-      onOpenReceipt: () => {},
+  test('answer card handlers resolve catalog actions and preserve the read-only gate', () => {
+    const calls: Array<{ action: string; params: unknown }> = []
+    const record =
+      (action: string) =>
+      (params: unknown): void => {
+        calls.push({ action, params })
+      }
+    const actions: AssistantActionBindings = {
+      apply_suggestion: record('apply_suggestion'),
+      open_filter: record('open_filter'),
+      mark_paid: record('mark_paid'),
+      collect_receivable: record('collect_receivable'),
+      undo_receivable: record('undo_receivable'),
+      pay_debt: record('pay_debt'),
+      undo_debt_payment: record('undo_debt_payment'),
+      open_inbox: record('open_inbox'),
+      open_receipts: record('open_receipts'),
+      open_receipt: record('open_receipt'),
     }
-    const archived = answerCardHandlers(handlers, {
+    const event = {
+      key: 'event-1',
+      dateISO: '2026-12-13',
+      title: 'Café',
+      category: 'Comida',
+      amount: 10_000,
+      kind: 'expense' as const,
+      source: 'rule' as const,
+      recordStatus: 'pending' as const,
+      unknownAmount: false,
+    }
+    const receivable = {
+      receivableId: 'receivable-1',
+      debtor: 'Laura',
+      title: 'Préstamo',
+      amount: 50_000,
+      expectedDateISO: '2026-12-20',
+    }
+    const state = {
+      inlinePaidKeys: { 'event-1': true },
+      inlineCollections: { 'receivable-1': { partial: true } },
+      inlineDebtPayment: { summary: 'Cuota de diciembre' },
+    }
+
+    const archived = answerCardHandlers(actions, state, {
       query: { kind: 'events' },
       readOnly: true,
     })
-    expect(archived).toEqual({ onOpenFilter })
+    expect(Object.keys(archived)).toEqual(['onOpenFilter'])
+    archived.onOpenFilter?.({ kind: 'expense' })
 
-    const blockedFilter = answerCardHandlers(handlers, {
+    const blockedFilter = answerCardHandlers(actions, state, {
       query: { kind: 'goals' },
       readOnly: true,
     })
     expect(blockedFilter).toEqual({})
 
-    const active = answerCardHandlers(handlers, {
-      query: { kind: 'events' },
-    })
-    expect(active.onSuggestion).toBe(onSuggestion)
-    expect(active.onOpenFilter).toBe(onOpenFilter)
-    expect(active.onMarkPaid).toBe(onMarkPaid)
-    expect(active.onOpenInbox).toBe(handlers.onOpenInbox)
+    const active = answerCardHandlers(actions, state, { query: { kind: 'events' } })
+    expect(active.inlinePaidKeys).toBe(state.inlinePaidKeys)
+    expect(active.inlineCollections).toBe(state.inlineCollections)
+    expect(active.inlineDebtPayment).toBe(state.inlineDebtPayment)
+    active.onSuggestion?.({ kind: 'movements' })
+    active.onOpenFilter?.({ category: 'Comida' })
+    active.onMarkPaid?.(event)
+    active.onCollectReceivable?.(receivable)
+    active.onUndoReceivable?.('receivable-1')
+    active.onPayDebt?.('debt-1', '2026-12-15')
+    active.onUndoDebtPayment?.()
+    active.onOpenInbox?.()
+    active.onOpenReceipts?.()
+    active.onOpenReceipt?.('receipt-1')
+    expect(calls).toEqual([
+      { action: 'open_filter', params: { kind: 'expense' } },
+      { action: 'apply_suggestion', params: { kind: 'movements' } },
+      { action: 'open_filter', params: { category: 'Comida' } },
+      { action: 'mark_paid', params: event },
+      { action: 'collect_receivable', params: receivable },
+      { action: 'undo_receivable', params: 'receivable-1' },
+      { action: 'pay_debt', params: { debtId: 'debt-1', dateISO: '2026-12-15' } },
+      { action: 'undo_debt_payment', params: undefined },
+      { action: 'open_inbox', params: undefined },
+      { action: 'open_receipts', params: undefined },
+      { action: 'open_receipt', params: 'receipt-1' },
+    ])
 
-    const noFilter = answerCardHandlers(handlers, { query: { kind: 'tool' } })
+    const noFilter = answerCardHandlers(
+      { apply_suggestion: actions.apply_suggestion },
+      {},
+      { query: { kind: 'tool' } },
+    )
     expect(noFilter.onOpenFilter).toBeUndefined()
-    expect(noFilter.onSuggestion).toBe(onSuggestion)
+    expect(noFilter.onSuggestion).toBeDefined()
   })
 
   test('debts links keep order, labels, accessibility and conditional plan link', () => {
@@ -547,6 +604,22 @@ describe('assistant session policy', () => {
       },
     }
     const bindings = createAssistantNavigationBindings(navigator)
+    expect(Object.keys(bindings).sort()).toEqual([
+      'open_debt_plan',
+      'open_debts',
+      'open_filter',
+      'open_goals',
+      'open_inbox',
+      'open_plan',
+      'open_pockets',
+      'open_receipt',
+      'open_receipts',
+      'open_receivables',
+      'open_today',
+      'open_tool',
+      'open_vehicle',
+      'open_what_if',
+    ])
     bindings.open_tool?.({ topic: 'net_salary' })
     bindings.open_vehicle?.(undefined)
     bindings.open_goals?.(undefined)
@@ -557,7 +630,10 @@ describe('assistant session policy', () => {
     bindings.open_plan?.(undefined)
     bindings.open_pockets?.(undefined)
     bindings.open_today?.(undefined)
-    bindings.open_starter?.('prompt')
+    bindings.open_filter?.({ kind: 'expense' })
+    bindings.open_inbox?.(undefined)
+    bindings.open_receipts?.(undefined)
+    bindings.open_receipt?.('receipt-1')
     expect(calls).toEqual([
       ['open_tool', { topic: 'net_salary', review: undefined }],
       ['plan.moto', undefined],
@@ -569,8 +645,31 @@ describe('assistant session policy', () => {
       ['plan.home', undefined],
       ['plata.movements', undefined],
       ['hoy.home', undefined],
-      ['assistant.prompt', { prompt: 'prompt' }],
+      ['timeline.filter', { kind: 'expense' }],
+      ['inbox.sheet', undefined],
+      ['receipts.comprobantes', undefined],
+      ['receipt.review', 'receipt-1'],
     ])
+  })
+
+  test('every catalog action has a concrete consumer path', () => {
+    const navigation = Object.keys(
+      createAssistantNavigationBindings({
+        go: () => {},
+        openTool: () => {},
+      }),
+    )
+    const card = [
+      'apply_suggestion',
+      'mark_paid',
+      'collect_receivable',
+      'undo_receivable',
+      'pay_debt',
+      'undo_debt_payment',
+    ]
+    const handoff = ['open_handoff_form', 'confirm_transfer']
+    const consumed = [...navigation, ...card, ...handoff]
+    expect([...ACTION_IDS].sort()).toEqual([...consumed].sort())
   })
 
   test('tool topic catalog covers all 18 labels and destinations', () => {
@@ -580,5 +679,9 @@ describe('assistant session policy', () => {
     expect(TOOL_TOPICS.card.destination).toBe('plan.debts')
     expect(TOOL_TOPICS.scenario.destination).toBe('plan.what_if')
     expect(TOOL_TOPICS.goal_create.destination).toBe('plan.goals')
+    for (const topic of Object.values(TOOL_TOPICS)) {
+      expect(topic.title.length).toBeGreaterThan(0)
+      expect(DESTINATION_IDS).toContain(topic.destination)
+    }
   })
 })
