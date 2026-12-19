@@ -137,6 +137,34 @@ describe('fromStoredTurns', () => {
 })
 
 describe('restoreQueryContext', () => {
+  test('retains a compound as one history entry with ordered children and their triage dependency', () => {
+    const query: QuerySpec = { kind: 'compound', queries: [QUERY, { kind: 'inbox' }] }
+    const reversed: QuerySpec = { kind: 'compound', queries: [{ kind: 'inbox' }, QUERY] }
+    const changed: QuerySpec = {
+      kind: 'compound',
+      queries: [{ ...QUERY, measure: 'savings' }, { kind: 'inbox' }],
+    }
+    const stored = toStoredTurns(
+      [query, reversed, changed, query].map((item, index) => answerTurn(String(index), item)),
+    )
+    const rebuilt: QuerySpec[] = []
+    const restored = fromStoredTurns(
+      stored,
+      (item) => {
+        rebuilt.push(item)
+        return ANSWER
+      },
+      5,
+      { triageRevision: 'v2' },
+    )
+    expect(rebuilt).toEqual([query, reversed, changed, query])
+    for (const turn of restored) expect(turn).toMatchObject({ triageRevision: 'v2' })
+    expect(restoreQueryContext(restored)).toEqual({
+      lastQuery: query,
+      history: [query, changed, reversed],
+    })
+  })
+
   test('returns the newest query first and dedupes equivalent specs', () => {
     const month: QuerySpec = {
       kind: 'movements',
@@ -177,6 +205,36 @@ describe('restoreQueryContext', () => {
 })
 
 describe('queryHistoryKey', () => {
+  test('identifies overflow clarifications separately from executable compound questions', () => {
+    const key = queryHistoryKey({ kind: 'compound', overflow: true })
+    expect(key).not.toBe(
+      queryHistoryKey({ kind: 'compound', queries: [QUERY, { kind: 'balance' }] }),
+    )
+    expect(key).not.toBe(queryHistoryKey({ kind: 'compound' }))
+  })
+
+  test('distinguishes measures, net amounts and comparison dates, ignoring display labels', () => {
+    const comparePeriod = {
+      id: 'custom',
+      startISO: '2026-10-01',
+      endISO: '2026-10-31',
+      direction: 'past',
+      label: 'Octubre',
+    } as const
+    const keys = [
+      queryHistoryKey(QUERY),
+      queryHistoryKey({ ...QUERY, measure: 'average_daily' }),
+      queryHistoryKey({ ...QUERY, measure: 'savings' }),
+      queryHistoryKey({ ...QUERY, explicitNet: true }),
+      queryHistoryKey({ ...QUERY, comparePeriod }),
+      queryHistoryKey({ ...QUERY, comparePeriod: { ...comparePeriod, endISO: '2026-10-15' } }),
+    ]
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(queryHistoryKey({ ...QUERY, comparePeriod })).toBe(
+      queryHistoryKey({ ...QUERY, comparePeriod: { ...comparePeriod, label: 'Oct.' } }),
+    )
+  })
+
   test('keeps daily and cycle questions separate', () => {
     expect(queryHistoryKey({ kind: 'safe_to_spend', dailySpending: true })).not.toBe(
       queryHistoryKey({ kind: 'safe_to_spend' }),

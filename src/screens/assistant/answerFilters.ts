@@ -7,6 +7,7 @@ import type { AssistantTurn } from './chatSessionTypes'
  * shortcuts. Closed over QueryKind so a new query kind must decide explicitly.
  */
 const ANSWER_FILTERABLE_QUERY_KINDS: { readonly [K in QueryKind]: boolean } = {
+  compound: false,
   tool: false,
   movements: true,
   breakdown: true,

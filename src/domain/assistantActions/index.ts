@@ -5,6 +5,7 @@ export {
   type ActionParamsMap,
   type ActionSideEffect,
   type ActionSpec,
+  PRESENTATION_ACTION_IDS,
 } from './actions'
 export {
   DESTINATION_IDS,

@@ -17,6 +17,12 @@ export function withPayPeriods(
   todayISO: string,
   days?: readonly number[],
 ): QuerySpec {
+  if (spec.kind === 'compound' && spec.queries?.every((query) => query.kind !== 'compound')) {
+    return {
+      ...spec,
+      queries: spec.queries.map((query) => withPayPeriods(query, state, todayISO, days)),
+    }
+  }
   const relative = (p?: QueryPeriod) => p?.id === 'this_semimonth' || p?.id === 'last_semimonth'
   if (!relative(spec.period) && !relative(spec.comparePeriod)) return spec
   const cycle = resolvePayCycle(state, days, todayISO)

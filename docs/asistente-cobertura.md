@@ -44,6 +44,58 @@ Revisión del 13 de diciembre de 2026. Se contrastaron las [rutas de la aplicaci
 
 La consulta prepara un borrador. El usuario puede corregirlo o descartarlo en el formulario. Restaurar el historial recupera la pregunta y su selección sin ejecutar operaciones. Los pagos desde bolsillos, el cambio de vencimientos y la gestión de documentos permanecen en sus pantallas.
 
+## Composición de respuestas
+
+### Preguntas compuestas
+
+Una pregunta con dos a cuatro consultas independientes genera un único turno y una tarjeta. El intérprete produce una consulta `compound` con una lista `queries`. El motor evalúa cada consulta con el mismo estado, fecha y proyección. `queryFacts.ts` extrae cifras, filas y avisos. `compound.ts` elige los bloques según los datos disponibles y registra las fuentes de cada uno (`query.1` a `query.4`).
+
+- «¿Cuánto tengo y cuánto puedo gastar?» destaca el disponible, agrupa saldo y límite diario en una cuadrícula y muestra las deducciones una vez. El bloque `metricGrid` usa `inputs: ["query.1", "query.2"]`.
+- «¿Cuánto gasté en comida y cuánto en transporte el mes pasado?» compara los importes con barras. Si cada parte especifica fechas diferentes, conserva ambas.
+- «¿Cuánto gasté y recibí este mes?» permite calcular ingresos menos gastos cuando ambos totales corresponden al mismo período pagado, sin filtros, medidas derivadas ni omisiones.
+- «¿Cuánto debo y cuánto me deben?» compara ambos saldos y muestra la próxima cuota y el primer cobro disponible.
+
+La receta solo admite los bloques y referencias del turno. Las cifras provienen de los resultados. Los avisos y aclaraciones se muestran en la tarjeta y se puede abrir un detalle de solo lectura a la vez. Un seguimiento como «¿y el mes pasado?» se refiere a la última consulta en el orden original. Recuperar el turno completo reconstruye la composición. Más de cuatro consultas generan una aclaración. Las comparaciones explícitas, las operaciones de registro y las herramientas conservan sus flujos específicos.
+
+La prueba `argent e2e run assistant-compound --device <serial>` parte de Hoy con datos de ejemplo.
+
+### Contrato de presentación
+
+El motor calcula `ChatAnswer`. Cada vez que se monta una tarjeta, `AnswerCard` resuelve su vista y compone una receta con los datos disponibles y las capacidades de la sesión. El historial conserva la consulta y vuelve a calcular la respuesta al abrirla. Las simulaciones locales se reinician al reconstruir la tarjeta.
+
+Por ejemplo, la consulta «¿Cómo se reparte mi salario?» produce esta presentación.
+
+```json
+{
+  "version": 1,
+  "view": "answer.metric.income_split",
+  "blocks": [
+    { "type": "financialHero", "source": "income.monthly" },
+    { "type": "shareBar", "source": "income.distribution" },
+    { "type": "breakdownList", "source": "income.rows" },
+    { "type": "surplus", "source": "income.surplus" }
+  ]
+}
+```
+
+Cada fuente se resuelve dentro de la tarjeta con los datos del turno. La barra y las filas comparten el estado de la simulación. La receta admite reordenar bloques, omitir la barra o los atajos y presentar en lista una cuadrícula de filas de métricas. La selección de saldo va primero y las acciones van al final. Los controles especializados, como el simulador de compra, usan `answer.native`.
+
+Para generar el catálogo completo, ejecuta `bun run assistant:schema > assistant.schema.json`. Para un turno concreto usa el esquema reducido.
+
+```ts
+import { resolveAnswerView, resolvePresentation } from '../src/domain/assistantViews'
+import { presentationSchema } from '../src/domain/assistantViews/schema'
+
+const view = resolveAnswerView(answer)
+const recipe = resolvePresentation(view, capabilities)
+const schema = presentationSchema(recipe)
+const presentation = resolvePresentation(view, capabilities, proposal)
+```
+
+El esquema general describe las combinaciones posibles. Valida siempre la propuesta contra la receta del turno. Si falla una fuente, una versión, el orden obligatorio o la forma del objeto, se usa la receta completa del turno. Los importes, rutas, funciones y parámetros de operaciones quedan fuera del contrato. Los metadatos `x-session-actions` del esquema general documentan acciones que la sesión puede habilitar. Una propuesta no puede invocarlas.
+
+Para añadir una vista, define su variante de respuesta, registra la receta y completa los registros de renderizado y previsualización. Si requiere una fuente nueva, declara el par bloque y fuente en `presentationSpec.ts`, añade la regla en `presentation.ts` y conecta el contenido en el componente dueño de los datos. Para una consulta nueva revisa también la normalización del historial, su clave de deduplicación y las pruebas de ida y vuelta.
+
 ## Verificación reproducible
 
 Las [pruebas de herramientas](../src/domain/chat/__tests__/toolConversation.test.ts) cubren la clasificación con contexto previo, las propuestas de cambio y la ausencia de registros accidentales.

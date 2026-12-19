@@ -310,6 +310,10 @@ function isPositiveNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+function isEnumValue(allowed: ReadonlySet<string>, value: unknown): boolean {
+  return typeof value === 'string' && allowed.has(value)
+}
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
@@ -347,8 +351,8 @@ function rejectUnknownKeys(
 function validateChatOutput(obj: Record<string, unknown>): string[] {
   const errors: string[] = []
   rejectUnknownKeys(obj, CHAT_KEYS, 'CHAT', errors)
-  if (!CHAT_INTENT_SET.has(String(obj.intent))) {
-    errors.push(`invalid CHAT intent: ${String(obj.intent)}`)
+  if (!isEnumValue(CHAT_INTENT_SET, obj.intent)) {
+    errors.push('invalid CHAT intent')
   }
   if (obj.kind !== undefined && obj.kind !== 'income' && obj.kind !== 'expense') {
     errors.push(`invalid kind: ${String(obj.kind)}`)
@@ -364,20 +368,20 @@ function validateChatOutput(obj: Record<string, unknown>): string[] {
   if (obj.monthlyPayment !== undefined && !isPositiveNumber(obj.monthlyPayment)) {
     errors.push(`invalid monthlyPayment: ${String(obj.monthlyPayment)}`)
   }
-  if (obj.category !== undefined && !CATEGORY_SET.has(String(obj.category))) {
-    errors.push(`invalid category: ${String(obj.category)}`)
+  if (obj.category !== undefined && !isEnumValue(CATEGORY_SET, obj.category)) {
+    errors.push('invalid category')
   }
   if (obj.date !== undefined && !isISODate(obj.date)) {
     errors.push(`invalid date: ${String(obj.date)}`)
   }
-  if (obj.frequency !== undefined && !FREQ_SET.has(String(obj.frequency))) {
-    errors.push(`invalid frequency: ${String(obj.frequency)}`)
+  if (obj.frequency !== undefined && !isEnumValue(FREQ_SET, obj.frequency)) {
+    errors.push('invalid frequency')
   }
   if (obj.paid !== undefined && typeof obj.paid !== 'boolean') {
     errors.push(`invalid paid: ${String(obj.paid)}`)
   }
-  if (obj.queryKind !== undefined && !QUERY_KIND_SET.has(String(obj.queryKind))) {
-    errors.push(`invalid queryKind: ${String(obj.queryKind)}`)
+  if (obj.queryKind !== undefined && !isEnumValue(QUERY_KIND_SET, obj.queryKind)) {
+    errors.push('invalid queryKind')
   }
   if (
     obj.movementKind !== undefined &&
@@ -386,8 +390,8 @@ function validateChatOutput(obj: Record<string, unknown>): string[] {
   ) {
     errors.push(`invalid movementKind: ${String(obj.movementKind)}`)
   }
-  if (obj.period !== undefined && !QUERY_PERIOD_SET.has(String(obj.period))) {
-    errors.push(`invalid period: ${String(obj.period)}`)
+  if (obj.period !== undefined && !isEnumValue(QUERY_PERIOD_SET, obj.period)) {
+    errors.push('invalid period')
   }
   if (
     obj.horizonDays !== undefined &&
@@ -422,8 +426,8 @@ function validateInboxOutput(obj: Record<string, unknown>): string[] {
   const errors: string[] = []
   if (obj.status === 'reject') {
     rejectUnknownKeys(obj, INBOX_REJECT_KEYS, 'INBOX', errors)
-    if (!INBOX_REJECT_SET.has(String(obj.reason))) {
-      errors.push(`invalid INBOX reject reason: ${String(obj.reason)}`)
+    if (!isEnumValue(INBOX_REJECT_SET, obj.reason)) {
+      errors.push('invalid INBOX reject reason')
     }
     return errors
   }
@@ -432,8 +436,8 @@ function validateInboxOutput(obj: Record<string, unknown>): string[] {
     return errors
   }
   rejectUnknownKeys(obj, INBOX_TX_KEYS, 'INBOX', errors)
-  if (!INBOX_TYPE_SET.has(String(obj.type))) {
-    errors.push(`invalid INBOX type: ${String(obj.type)}`)
+  if (!isEnumValue(INBOX_TYPE_SET, obj.type)) {
+    errors.push('invalid INBOX type')
   }
   if (obj.direction !== 'expense' && obj.direction !== 'income') {
     errors.push(`invalid INBOX direction: ${String(obj.direction)}`)
@@ -441,14 +445,14 @@ function validateInboxOutput(obj: Record<string, unknown>): string[] {
   if (!isPositiveNumber(obj.amount)) {
     errors.push(`invalid INBOX amount: ${String(obj.amount)}`)
   }
-  if (!CURRENCY_SET.has(String(obj.currency))) {
-    errors.push(`invalid INBOX currency: ${String(obj.currency)}`)
+  if (!isEnumValue(CURRENCY_SET, obj.currency)) {
+    errors.push('invalid INBOX currency')
   }
   if (obj.merchant !== undefined && !isNonEmptyString(obj.merchant)) {
     errors.push('INBOX merchant must be non-empty string')
   }
-  if (obj.category !== undefined && !CATEGORY_SET.has(String(obj.category))) {
-    errors.push(`invalid INBOX category: ${String(obj.category)}`)
+  if (obj.category !== undefined && !isEnumValue(CATEGORY_SET, obj.category)) {
+    errors.push('invalid INBOX category')
   }
   if (obj.date !== undefined && !isISODate(obj.date)) {
     errors.push(`invalid INBOX date: ${String(obj.date)}`)
@@ -469,8 +473,8 @@ function validateReceiptOutput(obj: Record<string, unknown>): string[] {
   const errors: string[] = []
   if (obj.status === 'reject') {
     rejectUnknownKeys(obj, RECEIPT_REJECT_KEYS, 'RECEIPT', errors)
-    if (!RECEIPT_REJECT_SET.has(String(obj.reason))) {
-      errors.push(`invalid RECEIPT reject reason: ${String(obj.reason)}`)
+    if (!isEnumValue(RECEIPT_REJECT_SET, obj.reason)) {
+      errors.push('invalid RECEIPT reject reason')
     }
     return errors
   }
@@ -479,8 +483,8 @@ function validateReceiptOutput(obj: Record<string, unknown>): string[] {
     return errors
   }
   rejectUnknownKeys(obj, RECEIPT_TX_KEYS, 'RECEIPT', errors)
-  if (!RECEIPT_KIND_SET.has(String(obj.kind))) {
-    errors.push(`invalid RECEIPT kind: ${String(obj.kind)}`)
+  if (!isEnumValue(RECEIPT_KIND_SET, obj.kind)) {
+    errors.push('invalid RECEIPT kind')
   }
   if (obj.direction !== 'expense' && obj.direction !== 'income') {
     errors.push(`invalid RECEIPT direction: ${String(obj.direction)}`)
@@ -488,14 +492,14 @@ function validateReceiptOutput(obj: Record<string, unknown>): string[] {
   if (!isPositiveNumber(obj.amount)) {
     errors.push(`invalid RECEIPT amount: ${String(obj.amount)}`)
   }
-  if (!CURRENCY_SET.has(String(obj.currency))) {
-    errors.push(`invalid RECEIPT currency: ${String(obj.currency)}`)
+  if (!isEnumValue(CURRENCY_SET, obj.currency)) {
+    errors.push('invalid RECEIPT currency')
   }
   if (obj.merchant !== undefined && !isNonEmptyString(obj.merchant)) {
     errors.push('RECEIPT merchant must be non-empty string')
   }
-  if (obj.category !== undefined && !CATEGORY_SET.has(String(obj.category))) {
-    errors.push(`invalid RECEIPT category: ${String(obj.category)}`)
+  if (obj.category !== undefined && !isEnumValue(CATEGORY_SET, obj.category)) {
+    errors.push('invalid RECEIPT category')
   }
   if (obj.date !== undefined && !isISODate(obj.date)) {
     errors.push(`invalid RECEIPT date: ${String(obj.date)}`)

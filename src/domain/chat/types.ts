@@ -95,6 +95,7 @@ export type ChatIntent =
   | 'create_debt'
   | 'create_receivable'
   | 'mark_paid'
+  | 'query_compound'
   | 'query_movements'
   | 'query_balance'
   | 'query_projection'

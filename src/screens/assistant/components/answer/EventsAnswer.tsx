@@ -218,6 +218,7 @@ export function EventsAnswer({
   onSuggestion,
   onOpenFilter,
   onMarkPaid,
+  onUndoEventPaid,
   inlinePaidKeys,
 }: EventsAnswerProps) {
   const { colors, typography } = useTheme()
@@ -231,9 +232,13 @@ export function EventsAnswer({
   const totalLabel = answer.total === undefined ? undefined : formatCOP(answer.total)
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
-  const reserveMarkPaidSlot =
-    onMarkPaid !== undefined &&
-    answer.events.some((event) => canMarkEventPaid(event) || Boolean(inlinePaidKeys?.[event.key]))
+  const paymentHandler = (event: AnswerEvent) =>
+    event.recordStatus === 'paid' && inlinePaidKeys?.[event.key]
+      ? (onUndoEventPaid ?? onMarkPaid)
+      : canMarkEventPaid(event)
+        ? onMarkPaid
+        : undefined
+  const reserveMarkPaidSlot = answer.events.some(paymentHandler)
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -282,7 +287,7 @@ export function EventsAnswer({
               event={event}
               baseFilter={answer.filter}
               onOpenFilter={onOpenFilter}
-              onMarkPaid={onMarkPaid}
+              onMarkPaid={paymentHandler(event)}
               inlinePaid={Boolean(inlinePaidKeys?.[event.key])}
               reserveMarkPaidSlot={reserveMarkPaidSlot}
             />

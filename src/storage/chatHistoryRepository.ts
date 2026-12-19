@@ -1,6 +1,11 @@
 import { normalizeText } from '../domain/chat/normalize'
 import { asksForDailySpending } from '../domain/chat/query/spendingPeriod'
-import { type QueryPeriodId, type QuerySpec, toolTopics } from '../domain/chat/query/types'
+import {
+  isCompoundSize,
+  type QueryPeriodId,
+  type QuerySpec,
+  toolTopics,
+} from '../domain/chat/query/types'
 import type { ChatReceipt, ChatUndo } from '../domain/chat/receipt'
 import {
   CHAT_HISTORY_SCHEMA_VERSION,
@@ -21,28 +26,32 @@ const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T/
 const MAX_ITEM_IDS = 20
 const POCKET_IDS: ReadonlySet<string> = new Set(['operating', 'remunerated'])
 
-const QUERY_KINDS: ReadonlySet<string> = new Set([
-  'tool',
-  'what_if',
-  'briefing',
-  'safe_to_spend',
-  'budgets',
-  'payroll',
-  'receipts',
-  'inbox',
-  'movements',
-  'breakdown',
-  'trend',
-  'events',
-  'yields',
-  'balance',
-  'projection',
-  'upcoming',
-  'debts',
-  'receivables',
-  'goals',
-  'vehicle',
-])
+const SINGLE_QUERY_KINDS: Record<Exclude<QuerySpec['kind'], 'compound'>, true> = {
+  tool: true,
+  what_if: true,
+  briefing: true,
+  safe_to_spend: true,
+  budgets: true,
+  payroll: true,
+  receipts: true,
+  inbox: true,
+  movements: true,
+  breakdown: true,
+  trend: true,
+  events: true,
+  yields: true,
+  balance: true,
+  projection: true,
+  upcoming: true,
+  debts: true,
+  receivables: true,
+  goals: true,
+  vehicle: true,
+  affordability: true,
+  net_worth: true,
+  rate_comparison: true,
+  income_split: true,
+}
 const QUERY_PERIOD_IDS: ReadonlySet<string> = new Set([
   'today',
   'yesterday',
@@ -120,13 +129,38 @@ function normalizePeriod(value: unknown): QuerySpec['period'] | undefined {
 }
 
 function normalizeQuery(value: unknown, text: string): QuerySpec | undefined {
+  if (!isRecord(value) || value.kind !== 'compound') return normalizeSingleQuery(value, text)
+  const children = value.queries
+  if (value.overflow !== undefined) {
+    return value.overflow === true && children === undefined
+      ? { kind: 'compound', overflow: true }
+      : undefined
+  }
+  if (!Array.isArray(children) || !isCompoundSize(children.length)) {
+    return undefined
+  }
+  const queries: QuerySpec[] = []
+  for (const child of children) {
+    // The full message may mention a daily limit only in a different question.
+    const normalized = normalizeSingleQuery(child)
+    if (!normalized) return undefined
+    queries.push(normalized)
+  }
+  return { kind: 'compound', queries }
+}
+
+function normalizeSingleQuery(value: unknown, text?: string): QuerySpec | undefined {
   if (!isRecord(value)) return undefined
-  if (typeof value.kind !== 'string' || !QUERY_KINDS.has(value.kind)) return undefined
+  if (typeof value.kind !== 'string' || !Object.hasOwn(SINGLE_QUERY_KINDS, value.kind))
+    return undefined
+  if (value.queries !== undefined || value.overflow !== undefined) return undefined
   const query: QuerySpec = { kind: value.kind as QuerySpec['kind'] }
   if (
     query.kind === 'safe_to_spend' &&
     (value.dailySpending === true ||
-      (value.dailySpending == null && asksForDailySpending(normalizeText(text).text)))
+      (text !== undefined &&
+        value.dailySpending == null &&
+        asksForDailySpending(normalizeText(text).text)))
   )
     query.dailySpending = true
   if (query.kind === 'what_if') {
@@ -137,6 +171,12 @@ function normalizeQuery(value: unknown, text: string): QuerySpec | undefined {
     query.whatIfAmount = amount
     query.whatIfMode = mode
     if (isNonEmptyString(value.debtName)) query.debtName = value.debtName
+  }
+  if (query.kind === 'affordability') {
+    const amount = value.whatIfAmount ?? value.hypotheticalAmount
+    if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
+      query.whatIfAmount = amount
+    }
   }
   if (query.kind === 'tool') {
     const topic = toolTopics.find((item) => item === value.topic)
@@ -159,6 +199,16 @@ function normalizeQuery(value: unknown, text: string): QuerySpec | undefined {
   }
   const period = normalizePeriod(value.period)
   if (period !== undefined) query.period = period
+  const comparePeriod = normalizePeriod(value.comparePeriod)
+  if (comparePeriod !== undefined) query.comparePeriod = comparePeriod
+  if (typeof value.explicitNet === 'boolean') query.explicitNet = value.explicitNet
+  if (
+    value.measure === 'average_daily' ||
+    value.measure === 'largest_expense' ||
+    value.measure === 'savings'
+  ) {
+    query.measure = value.measure
+  }
   if (value.movementKind === 'income' || value.movementKind === 'expense') {
     query.movementKind = value.movementKind
   }

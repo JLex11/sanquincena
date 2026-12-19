@@ -1,4 +1,9 @@
-import type { ActionParamsMap } from '../../../domain/assistantActions'
+import {
+  ACTION_IDS,
+  ACTIONS,
+  type ActionId,
+  type ActionParamsMap,
+} from '../../../domain/assistantActions'
 import { hasPayableDebtBalance } from '../../../domain/assistantViews'
 import type { ChatAnswer, QueryKind, QuerySpec, ToolReview } from '../../../domain/chat/query/types'
 import type { AnswerHandlers } from '../components/answer/types'
@@ -19,6 +24,7 @@ const TRIAGE_INVALIDATIONS: readonly SessionInvalidationKey[] = ['triage']
 const QUERY_INVALIDATION_KEYS: {
   readonly [K in QueryKind]: readonly SessionInvalidationKey[]
 } = {
+  compound: NO_INVALIDATIONS,
   tool: NO_INVALIDATIONS,
   movements: NO_INVALIDATIONS,
   breakdown: NO_INVALIDATIONS,
@@ -45,20 +51,26 @@ const QUERY_INVALIDATION_KEYS: {
   income_split: NO_INVALIDATIONS,
 }
 
-export function queryInvalidationKeys(
-  query: Pick<QuerySpec, 'kind'>,
-): readonly SessionInvalidationKey[] {
+export function queryInvalidationKeys(query: QuerySpec): readonly SessionInvalidationKey[] {
+  if (query.kind === 'compound' && query.queries?.some(queryDependsOnTriage)) {
+    return TRIAGE_INVALIDATIONS
+  }
   return QUERY_INVALIDATION_KEYS[query.kind] ?? NO_INVALIDATIONS
 }
 
-export function queryDependsOnTriage(query: Pick<QuerySpec, 'kind'>): boolean {
+export function queryDependsOnTriage(query: QuerySpec): boolean {
   return queryInvalidationKeys(query).includes('triage')
 }
 
 /** Query kinds whose cards do not offer the timeline detail shortcut. */
 export function canOpenAnswerFilter(query?: Pick<QuerySpec, 'kind'>): boolean {
   if (!query) return true
-  return query.kind !== 'goals' && query.kind !== 'vehicle' && query.kind !== 'tool'
+  return (
+    query.kind !== 'compound' &&
+    query.kind !== 'goals' &&
+    query.kind !== 'vehicle' &&
+    query.kind !== 'tool'
+  )
 }
 
 export interface AnswerCardState {
@@ -67,25 +79,73 @@ export interface AnswerCardState {
   inlineDebtPayment?: AnswerHandlers['inlineDebtPayment']
 }
 
+interface AnswerLifecycle {
+  query?: Pick<QuerySpec, 'kind'>
+  readOnly?: boolean
+  historical?: boolean
+  stale?: boolean
+  preview?: boolean
+}
+
+function allowsAction(id: ActionId, context: AnswerLifecycle): boolean {
+  if (context.historical) return false
+  if (id === 'open_filter') return canOpenAnswerFilter(context.query)
+  if (context.readOnly) return false
+  if (context.preview) return id === 'apply_suggestion'
+  if (context.stale) {
+    if (id === 'open_tool') return false
+    const effect = ACTIONS[id].sideEffect
+    if (effect === 'money' || effect === 'state') {
+      return id === 'undo_debt_payment' || id === 'undo_receivable'
+    }
+  }
+  return true
+}
+
+function sessionBindings(
+  bindings: AssistantActionBindings,
+  context: AnswerLifecycle,
+): AssistantActionBindings {
+  if (
+    !context.historical &&
+    !context.readOnly &&
+    !context.preview &&
+    !context.stale &&
+    canOpenAnswerFilter(context.query)
+  )
+    return bindings
+  return Object.fromEntries(
+    ACTION_IDS.filter((id) => bindings[id] !== undefined && allowsAction(id, context)).map((id) => [
+      id,
+      bindings[id],
+    ]),
+  )
+}
+
 /**
  * Central lifecycle gate for answer-card handlers. Actions come from the
  * catalog bindings; read-only archived turns keep only the timeline shortcut
  * and inline state stays with the session.
  */
 export function answerCardHandlers(
-  actions: AssistantActionBindings,
+  bindings: AssistantActionBindings,
   state: AnswerCardState,
-  options: { query?: Pick<QuerySpec, 'kind'>; readOnly?: boolean },
+  options: AnswerLifecycle,
 ): AnswerHandlers {
-  const { query, readOnly = false } = options
-  const onOpenFilter = canOpenAnswerFilter(query)
-    ? assistantActionHandler(actions, 'open_filter')
-    : undefined
-  if (readOnly) {
+  if (options.query?.kind === 'compound') return {}
+  const actions = sessionBindings(bindings, options)
+  const onOpenFilter = assistantActionHandler(actions, 'open_filter')
+  if (options.readOnly || options.historical) {
     return onOpenFilter !== undefined ? { onOpenFilter } : {}
   }
   const onSuggestion = assistantActionHandler(actions, 'apply_suggestion')
   const onMarkPaid = assistantActionHandler(actions, 'mark_paid')
+  // The session toggles payment and undo through one binding. A stale card may
+  // only reverse a receipt attached to this turn, never start another payment.
+  const undoEvent =
+    options.stale && !options.preview && state.inlinePaidKeys
+      ? assistantActionHandler(bindings, 'mark_paid')
+      : undefined
   const onCollectReceivable = assistantActionHandler(actions, 'collect_receivable')
   const onUndoReceivable = assistantActionHandler(actions, 'undo_receivable')
   const onPayDebt = assistantActionHandler(actions, 'pay_debt')
@@ -97,6 +157,13 @@ export function answerCardHandlers(
     ...(onSuggestion !== undefined ? { onSuggestion } : {}),
     ...(onOpenFilter !== undefined ? { onOpenFilter } : {}),
     ...(onMarkPaid !== undefined ? { onMarkPaid } : {}),
+    ...(undoEvent
+      ? {
+          onUndoEventPaid: (event) => {
+            if (event.recordStatus === 'paid' && state.inlinePaidKeys?.[event.key]) undoEvent(event)
+          },
+        }
+      : {}),
     ...(state.inlinePaidKeys !== undefined ? { inlinePaidKeys: state.inlinePaidKeys } : {}),
     ...(onCollectReceivable !== undefined ? { onCollectReceivable } : {}),
     ...(state.inlineCollections !== undefined
@@ -142,13 +209,9 @@ export type AnswerLinkNode =
   | { kind: 'button'; key: string; link: AnswerLinkSpec }
   | { kind: 'row'; key: string; links: readonly AnswerLinkSpec[] }
 
-export interface AnswerLinkContext {
+export interface AnswerLinkContext extends AnswerLifecycle {
   answer: ChatAnswer
   query: QuerySpec
-  readOnly?: boolean
-  /** Archived/historical block: hides every answer action. */
-  historical?: boolean
-  stale: boolean
   actions: AssistantActionBindings
 }
 
@@ -177,9 +240,9 @@ function defined<T>(values: readonly (T | undefined)[]): T[] {
 }
 
 function toolLink(context: AnswerLinkContext): AnswerLinkSpec | undefined {
-  const { answer, query, stale, actions } = context
+  const { answer, query, actions } = context
   const topic = query.topic
-  if (topic === undefined || stale) return undefined
+  if (topic === undefined) return undefined
   const review: ToolReview | undefined =
     answer.kind === 'metric' || answer.kind === 'clarify' ? answer.review : undefined
   const title =
@@ -204,13 +267,14 @@ function singleNode(key: string, link: AnswerLinkSpec | undefined): AnswerLinkNo
  * historical, stale tool action, topic, and present handlers).
  */
 export function answerLinkNodes(context: AnswerLinkContext): AnswerLinkNode[] {
-  const { answer, query, readOnly = false, historical = false, actions } = context
-  if (readOnly || historical) return []
+  const { answer, query } = context
+  if (query.kind === 'compound') return []
+  const actions = sessionBindings(context.actions, context)
 
   const nodes: AnswerLinkNode[] = []
   const topic = query.topic
 
-  nodes.push(...singleNode('tool', toolLink(context)))
+  nodes.push(...singleNode('tool', toolLink({ ...context, actions })))
 
   if (query.kind === 'vehicle') {
     nodes.push(...singleNode('savings', linkFor(actions, 'open_vehicle', undefined, 'Ver Mi moto')))

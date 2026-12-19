@@ -38,6 +38,12 @@ const turns: AssistantTurn[] = [
 ]
 
 describe('answer filters', () => {
+  test('period and scope shortcuts cannot overwrite a compound turn', () => {
+    const query: QuerySpec = { kind: 'compound', queries: [source, filtered] }
+    expect(isAnswerFilter(query, periodPatch)).toBe(false)
+    expect(isAnswerFilter(query, { scope: 'paid' })).toBe(false)
+  })
+
   test('period and scope shortcuts edit the existing query, including empty results', () => {
     for (const kind of ['movements', 'breakdown', 'events', 'trend'] as const) {
       expect(isAnswerFilter({ kind }, periodPatch)).toBe(true)

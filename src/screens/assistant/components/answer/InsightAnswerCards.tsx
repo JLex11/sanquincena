@@ -4,7 +4,7 @@ import { Icon } from '../../../../assets/icons'
 import { AmountSlider, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
-import type { MetricAnswerOf } from '../../../../domain/assistantViews'
+import type { MetricAnswerOf, PresentationBlock } from '../../../../domain/assistantViews'
 import { firstAffordableMonthIndex } from '../../../../domain/chat/query/financialInsights'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
@@ -14,10 +14,10 @@ import {
   AnswerDivider,
   AnswerFrame,
   HorizontalBar,
-  MetricGridCell,
   ShareDot,
   StackedShareBar,
 } from './answerParts'
+import { InsightBlock, MetricGridBlock, PresentationBlocks } from './PresentationBlocks'
 import { projectionFloorPresets } from './projectionSparklineGeometry'
 
 const MONTH_NAMES = [
@@ -243,11 +243,13 @@ export function AffordabilityAnswerCard({
 }
 
 export function NetWorthAnswerCard({
+  blocks,
   answer,
   pulseEnabled,
   readOnly = false,
 }: {
   answer: MetricAnswerOf<'net_worth'>
+  blocks: readonly PresentationBlock[]
   pulseEnabled: boolean
   readOnly?: boolean
 }) {
@@ -276,61 +278,67 @@ export function NetWorthAnswerCard({
         />
       }
     >
-      <View layout={{ gap: spacing.md }}>
-        <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
-          <MetricGridCell
-            label="Disponible total"
-            value={formatCOP(detail.availableTotal)}
-            tone={detail.availableTotal < 0 ? 'negative' : 'positive'}
-          />
-          <MetricGridCell
-            label="Deudas pendientes"
-            value={formatCOP(detail.debtsTotal)}
-            tone={detail.debtsTotal > 0 ? 'negative' : 'default'}
-          />
-        </View>
-        <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
-          <MetricGridCell label="Por cobrar" value={formatCOP(detail.receivablesTotal)} />
-          <MetricGridCell label="Ingreso mensual" value={formatCOP(detail.monthlyIncome)} />
-        </View>
-      </View>
-
-      <AnswerDivider />
-
-      <View layout={{ gap: spacing.xs }}>
-        <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
-          Patrimonio neto registrado
-        </Text>
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={netLabel} tone={netWorth < 0 ? 'negative' : 'positive'} />
-        </View>
-        {detail.receivablesTotal > 0 && !readOnly ? (
-          <Button
-            variant={includeReceivables ? 'tonal' : 'subtle'}
-            size="sm"
-            title={includeReceivables ? 'Incluyendo por cobrar' : 'Sin por cobrar'}
-            accessibilityLabel={
-              includeReceivables
-                ? 'Excluir cuentas por cobrar del patrimonio'
-                : 'Incluir cuentas por cobrar en el patrimonio'
-            }
-            onPress={() => setIncludeReceivables((prev) => !prev)}
-            layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
-          />
-        ) : null}
-      </View>
-
-      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-        {answer.caption}
-      </Text>
+      <PresentationBlocks
+        blocks={blocks}
+        slots={{
+          'netWorth.metrics': () => (
+            <MetricGridBlock
+              rows={[
+                {
+                  label: 'Disponible total',
+                  amount: detail.availableTotal,
+                  tone: detail.availableTotal < 0 ? 'negative' : 'positive',
+                },
+                {
+                  label: 'Deudas pendientes',
+                  amount: detail.debtsTotal,
+                  tone: detail.debtsTotal > 0 ? 'negative' : 'default',
+                },
+                { label: 'Por cobrar', amount: detail.receivablesTotal, tone: 'default' },
+                { label: 'Ingreso mensual', amount: detail.monthlyIncome, tone: 'default' },
+              ]}
+            />
+          ),
+          'netWorth.total': () => (
+            <>
+              <AnswerDivider />
+              <View layout={{ gap: spacing.xs }}>
+                <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  Patrimonio neto registrado
+                </Text>
+                <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+                  <AnswerAmount label={netLabel} tone={netWorth < 0 ? 'negative' : 'positive'} />
+                </View>
+                {detail.receivablesTotal > 0 && !readOnly ? (
+                  <Button
+                    variant={includeReceivables ? 'tonal' : 'subtle'}
+                    size="sm"
+                    title={includeReceivables ? 'Incluyendo por cobrar' : 'Sin por cobrar'}
+                    accessibilityLabel={
+                      includeReceivables
+                        ? 'Excluir cuentas por cobrar del patrimonio'
+                        : 'Incluir cuentas por cobrar en el patrimonio'
+                    }
+                    onPress={() => setIncludeReceivables((prev) => !prev)}
+                    layout={{ alignSelf: 'flex-start', marginTop: spacing.xs }}
+                  />
+                ) : null}
+              </View>
+            </>
+          ),
+          'metric.caption': () => <InsightBlock text={answer.caption} />,
+        }}
+      />
     </AnswerFrame>
   )
 }
 
 export function RateComparisonAnswerCard({
   answer,
+  blocks,
 }: {
   answer: MetricAnswerOf<'rate_comparison'>
+  blocks: readonly PresentationBlock[]
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
   const maxRate = Math.max(
@@ -350,51 +358,57 @@ export function RateComparisonAnswerCard({
         />
       }
     >
-      <View layout={{ gap: spacing.md }}>
-        {answer.detail.rows.map((row) => (
-          <View key={row.id} layout={{ gap: spacing.xs }}>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Text
-                {...typography.bodyMd}
-                color={colors.onSurface}
-                numberOfLines={1}
-                layout={{ flex: 1, flexShrink: 1 }}
-              >
-                {row.label}
-              </Text>
-              <Text
-                font={fonts.tabularBold}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                color={row.tone === 'debt' ? colors.error : colors.primary}
-                numberOfLines={1}
-                layout={{ flexShrink: 0 }}
-              >
-                {formatEARate(row.rateEA)}
-              </Text>
+      <PresentationBlocks
+        blocks={blocks}
+        slots={{
+          'rates.rows': () => (
+            <View layout={{ gap: spacing.md }}>
+              {answer.detail.rows.map((row) => (
+                <View key={row.id} layout={{ gap: spacing.xs }}>
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                    <Text
+                      {...typography.bodyMd}
+                      color={colors.onSurface}
+                      numberOfLines={1}
+                      layout={{ flex: 1, flexShrink: 1 }}
+                    >
+                      {row.label}
+                    </Text>
+                    <Text
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      color={row.tone === 'debt' ? colors.error : colors.primary}
+                      numberOfLines={1}
+                      layout={{ flexShrink: 0 }}
+                    >
+                      {formatEARate(row.rateEA)}
+                    </Text>
+                  </View>
+                  <HorizontalBar
+                    ratio={row.rateEA / maxRate}
+                    height={12}
+                    color={row.tone === 'debt' ? colors.error : colors.primary}
+                  />
+                </View>
+              ))}
             </View>
-            <HorizontalBar
-              ratio={row.rateEA / maxRate}
-              height={12}
-              color={row.tone === 'debt' ? colors.error : colors.primary}
-            />
-          </View>
-        ))}
-      </View>
-
-      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-        {answer.caption}
-      </Text>
+          ),
+          'metric.caption': () => <InsightBlock text={answer.caption} />,
+        }}
+      />
     </AnswerFrame>
   )
 }
 
 export function IncomeSplitAnswerCard({
+  blocks,
   answer,
   pulseEnabled,
   readOnly = false,
 }: {
   answer: MetricAnswerOf<'income_split'>
+  blocks: readonly PresentationBlock[]
   pulseEnabled: boolean
   readOnly?: boolean
 }) {
@@ -470,111 +484,122 @@ export function IncomeSplitAnswerCard({
         />
       }
     >
-      <View layout={{ gap: spacing.xxs }}>
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-          }}
-        >
-          <AnswerAmount label={formatCOP(detail.monthlyIncome)} />
-          <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
-            100%
-          </Text>
-        </View>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {detail.debtPayments > 0 && !readOnly
-            ? 'Toca «Cuotas de deudas» para simular sin ellas.'
-            : answer.caption}
-        </Text>
-      </View>
-
-      <StackedShareBar segments={segments} height={12} />
-
-      <View layout={{ gap: spacing.xs }}>
-        {rows.map((row) => {
-          const isDebtRow = row.key === 'debts' && !readOnly && detail.debtPayments > 0
-          const share = row.excluded ? undefined : sharePercent(Math.max(0, row.amount) / totalBase)
-          return (
-            <View
-              key={row.key}
-              ref={isDebtRow ? debtRowRef : undefined}
-              isUserInteractionEnabled={isDebtRow}
-              gestureRecognizers={isDebtRow ? debtGestures : undefined}
-              layout={{
-                minHeight: 40,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: spacing.sm,
-              }}
-              style={{ opacity: row.excluded ? 0.48 : 1 }}
-            >
-              {row.excluded ? (
-                <View
-                  layout={{ width: 8, height: 8, borderWidth: 1.5, flexShrink: 0 }}
-                  style={{ borderColor: colors.outline, cornerRadius: radii.full }}
-                />
-              ) : (
-                <ShareDot color={row.color} />
-              )}
-              <Text
-                {...typography.bodyMd}
-                color={row.excluded ? colors.onSurfaceVariant : colors.onSurface}
-                numberOfLines={1}
-                layout={{ flex: 1, flexShrink: 1 }}
+      <PresentationBlocks
+        blocks={blocks}
+        slots={{
+          'income.monthly': () => (
+            <View layout={{ gap: spacing.xxs }}>
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
+                }}
               >
-                {row.label}
-              </Text>
-              <Text
-                font={fonts.tabularBold}
-                fontSize={typography.titleMd.fontSize}
-                lineHeight={typography.titleMd.lineHeight}
-                color={
-                  row.excluded
-                    ? colors.onSurfaceVariant
-                    : row.amount < 0
-                      ? colors.error
-                      : colors.onSurface
-                }
-                numberOfLines={1}
-                layout={{ flexShrink: 0 }}
-              >
-                {formatCOP(row.amount)}
-              </Text>
-              <Text
-                {...typography.labelSm}
-                color={colors.onSurfaceVariant}
-                numberOfLines={1}
-                textAlign="end"
-                layout={{ minWidth: 34, flexShrink: 0 }}
-              >
-                {share === undefined ? '—' : `${share}%`}
+                <AnswerAmount label={formatCOP(detail.monthlyIncome)} />
+                <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  100%
+                </Text>
+              </View>
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {detail.debtPayments > 0 && !readOnly
+                  ? 'Toca «Cuotas de deudas» para simular sin ellas.'
+                  : answer.caption}
               </Text>
             </View>
-          )
-        })}
-      </View>
-
-      <AnswerDivider />
-
-      <View ref={surplusRef} layout={{ gap: spacing.xxs }}>
-        <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
-          {excludeDebts
-            ? 'Excedente mensual simulado sin deudas'
-            : 'Excedente mensual potencial sin deudas'}
-        </Text>
-        <Text
-          font={fonts.tabularBold}
-          fontSize={typography.headlineLg.fontSize}
-          lineHeight={typography.headlineLg.lineHeight}
-          color={detail.surplusWithoutDebts < 0 ? colors.error : colors.primary}
-          numberOfLines={1}
-        >
-          {formatCOP(detail.surplusWithoutDebts)}
-        </Text>
-      </View>
+          ),
+          'income.distribution': () => <StackedShareBar segments={segments} height={12} />,
+          'income.rows': () => (
+            <View layout={{ gap: spacing.xs }}>
+              {rows.map((row) => {
+                const isDebtRow = row.key === 'debts' && !readOnly && detail.debtPayments > 0
+                const share = row.excluded
+                  ? undefined
+                  : sharePercent(Math.max(0, row.amount) / totalBase)
+                return (
+                  <View
+                    key={row.key}
+                    ref={isDebtRow ? debtRowRef : undefined}
+                    isUserInteractionEnabled={isDebtRow}
+                    gestureRecognizers={isDebtRow ? debtGestures : undefined}
+                    layout={{
+                      minHeight: 40,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: spacing.sm,
+                    }}
+                    style={{ opacity: row.excluded ? 0.48 : 1 }}
+                  >
+                    {row.excluded ? (
+                      <View
+                        layout={{ width: 8, height: 8, borderWidth: 1.5, flexShrink: 0 }}
+                        style={{ borderColor: colors.outline, cornerRadius: radii.full }}
+                      />
+                    ) : (
+                      <ShareDot color={row.color} />
+                    )}
+                    <Text
+                      {...typography.bodyMd}
+                      color={row.excluded ? colors.onSurfaceVariant : colors.onSurface}
+                      numberOfLines={1}
+                      layout={{ flex: 1, flexShrink: 1 }}
+                    >
+                      {row.label}
+                    </Text>
+                    <Text
+                      font={fonts.tabularBold}
+                      fontSize={typography.titleMd.fontSize}
+                      lineHeight={typography.titleMd.lineHeight}
+                      color={
+                        row.excluded
+                          ? colors.onSurfaceVariant
+                          : row.amount < 0
+                            ? colors.error
+                            : colors.onSurface
+                      }
+                      numberOfLines={1}
+                      layout={{ flexShrink: 0 }}
+                    >
+                      {formatCOP(row.amount)}
+                    </Text>
+                    <Text
+                      {...typography.labelSm}
+                      color={colors.onSurfaceVariant}
+                      numberOfLines={1}
+                      textAlign="end"
+                      layout={{ minWidth: 34, flexShrink: 0 }}
+                    >
+                      {share === undefined ? '—' : `${share}%`}
+                    </Text>
+                  </View>
+                )
+              })}
+            </View>
+          ),
+          'income.surplus': () => (
+            <>
+              <AnswerDivider />
+              <View ref={surplusRef} layout={{ gap: spacing.xxs }}>
+                <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  {excludeDebts
+                    ? 'Excedente mensual simulado sin deudas'
+                    : 'Excedente mensual potencial sin deudas'}
+                </Text>
+                <Text
+                  font={fonts.tabularBold}
+                  fontSize={typography.headlineLg.fontSize}
+                  lineHeight={typography.headlineLg.lineHeight}
+                  color={detail.surplusWithoutDebts < 0 ? colors.error : colors.primary}
+                  numberOfLines={1}
+                >
+                  {formatCOP(detail.surplusWithoutDebts)}
+                </Text>
+              </View>
+            </>
+          ),
+        }}
+      />
     </AnswerFrame>
   )
 }

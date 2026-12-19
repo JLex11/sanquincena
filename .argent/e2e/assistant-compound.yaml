@@ -1,0 +1,19 @@
+version: 3
+requires:
+  platform: android
+executionPrerequisite: Hoy con datos de ejemplo y pestañas visibles.
+steps:
+  - run: fragments/open-assistant.yaml
+  - run: fragments/prepare-composer.yaml
+  - tool: paste
+    args: { text: "¿Cuánto tengo y cuánto puedo gastar?" }
+  - await: { visible: { text: '2 consultas' } }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
+  - await: { visible: { text: 'Saldo y disponible' } }
+  - assert: { visible: { text: 'Saldo actual' } }
+  - assert: { visible: { text: 'Disponible para gastar' } }
+  - assert: { hidden: { text: 'Distribución de tu dinero' } }
+  - tap: { text: 'Ver detalle de bolsillos' }
+  - await: { visible: { text: 'Distribución de tu dinero' } }
+  - tap: { text: 'Ocultar detalle de bolsillos' }
+  - await: { hidden: { text: 'Distribución de tu dinero' } }

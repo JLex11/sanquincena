@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import type { ReactNode, RefObject } from 'react'
+import { createContext, type ReactNode, type RefObject, useContext } from 'react'
 import { Badge, Card } from '../../../../components/ui'
 import type { QueryScope } from '../../../../domain/chat/query/types'
 import { type ThemePalette, useTheme } from '../../../../theme/tokens'
@@ -21,7 +21,9 @@ export function AnswerDivider() {
   return <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 }
 
-/** Title (and optional badge/chip) sitting outside and above the bordered answer card. */
+export const AnswerSectionContext = createContext(false)
+
+/** Sections share the outer surface, keeping each answer's own heading and accessibility ref. */
 export function AnswerFrame({
   title,
   trailing,
@@ -36,20 +38,21 @@ export function AnswerFrame({
   children: ReactNode
 }) {
   const { colors, spacing, typography } = useTheme()
+  const section = useContext(AnswerSectionContext)
   return (
-    <View layout={{ gap: spacing.sm }}>
+    <View layout={{ gap: section ? spacing.md : spacing.sm }}>
       <View
         ref={headerRef}
         layout={{
           flexDirection: 'row',
           alignItems: 'center',
           gap: spacing.sm,
-          paddingHorizontal: spacing.xxs,
+          paddingHorizontal: section ? 0 : spacing.xxs,
         }}
       >
-        {leading}
+        {section ? null : leading}
         <Text
-          {...typography.titleLg}
+          {...(section ? typography.titleMd : typography.titleLg)}
           color={colors.onSurface}
           numberOfLines={2}
           layout={{ flex: 1, flexShrink: 1 }}
@@ -58,9 +61,13 @@ export function AnswerFrame({
         </Text>
         {trailing}
       </View>
-      <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
-        {children}
-      </Card>
+      {section ? (
+        children
+      ) : (
+        <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+          {children}
+        </Card>
+      )}
     </View>
   )
 }

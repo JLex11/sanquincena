@@ -3,9 +3,9 @@ import { createContext, Fragment, useContext, useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
+import type { PresentationBlock } from '../../../../domain/assistantViews'
 import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
-import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
 import { metricQuickChips } from './answerChips'
 import { scopeLabel, sharePercent } from './answerLabels'
@@ -21,14 +21,7 @@ import {
   ShareDot,
   StackedShareBar,
 } from './answerParts'
-import { InteractiveBalanceAnswer } from './BalanceMetricBody'
-import {
-  AffordabilityAnswerCard,
-  IncomeSplitAnswerCard,
-  NetWorthAnswerCard,
-  RateComparisonAnswerCard,
-} from './InsightAnswerCards'
-import { InteractiveSimulationAnswer } from './SimulationMetricBody'
+import { InsightBlock, MetricGridBlock, PresentationBlocks } from './PresentationBlocks'
 import type { AnswerHandlers } from './types'
 
 type MetricAnswerData = Extract<ChatAnswer, { kind: 'metric' }>
@@ -43,8 +36,6 @@ export function useAnswerPulseEnabled(): boolean {
 export interface MetricAnswerProps extends AnswerHandlers {
   answer: MetricAnswerData
   todayISO?: string
-  debts?: readonly Debt[]
-  readOnly?: boolean
 }
 
 interface SuggestionChip {
@@ -67,7 +58,7 @@ const icons = {
   income_split: 'resumen',
 } as const
 
-function MetricRows({ answer }: MetricAnswerProps) {
+function MetricRows({ answer, grid }: MetricAnswerProps & { grid: boolean }) {
   const { colors, fonts, spacing, typography } = useTheme()
   const detail = answer.detail
   if (!detail || !('rows' in detail) || detail.kind === 'rate_comparison' || !detail.rows.length) {
@@ -81,43 +72,7 @@ function MetricRows({ answer }: MetricAnswerProps) {
     detail.rows.every((row) => row.amount >= 0)
   const palette = answerSharePalette(colors)
 
-  const canUseKpiGrid =
-    !showShares &&
-    (detail.kind === 'tool' || detail.kind === 'vehicle' || detail.kind === 'goals') &&
-    (detail.rows.length === 2 || detail.rows.length === 4) &&
-    detail.rows.every((row) => !row.caption && row.label.length <= 24)
-
-  if (canUseKpiGrid) {
-    const firstPair = detail.rows.slice(0, 2)
-    const secondPair = detail.rows.slice(2, 4)
-    return (
-      <View layout={{ gap: spacing.md }}>
-        <AnswerDivider />
-        <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
-          {firstPair.map((row) => (
-            <MetricGridCell
-              key={row.id ?? row.label}
-              label={row.label}
-              value={formatCOP(row.amount)}
-              tone={row.amount < 0 ? 'negative' : 'default'}
-            />
-          ))}
-        </View>
-        {secondPair.length > 0 ? (
-          <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
-            {secondPair.map((row) => (
-              <MetricGridCell
-                key={row.id ?? row.label}
-                label={row.label}
-                value={formatCOP(row.amount)}
-                tone={row.amount < 0 ? 'negative' : 'default'}
-              />
-            ))}
-          </View>
-        ) : null}
-      </View>
-    )
-  }
+  if (grid) return <MetricGridBlock rows={detail.rows} divider />
 
   return (
     <View layout={{ gap: spacing.sm }}>
@@ -308,74 +263,14 @@ function metricSummary(answer: MetricAnswerData) {
   }
 }
 
-export function MetricAnswer(props: MetricAnswerProps) {
-  const pulseEnabled = useAnswerPulseEnabled()
-  const detail = props.answer.detail
-  if (detail?.kind === 'simulation' && detail.params && !props.readOnly) {
-    return (
-      <InteractiveSimulationAnswer
-        params={detail.params}
-        debts={props.debts}
-        todayISO={props.todayISO}
-        pulseEnabled={pulseEnabled}
-      />
-    )
-  }
-  if (
-    detail?.kind === 'balance' &&
-    detail.rows.length > 1 &&
-    props.answer.amount > 0 &&
-    detail.rows.every((row) => row.amount >= 0) &&
-    !props.readOnly
-  ) {
-    return (
-      <InteractiveBalanceAnswer
-        answer={props.answer}
-        rows={detail.rows}
-        pulseEnabled={pulseEnabled}
-      />
-    )
-  }
-  if (detail?.kind === 'affordability') {
-    return (
-      <AffordabilityAnswerCard
-        answer={{ ...props.answer, detail }}
-        pulseEnabled={pulseEnabled}
-        readOnly={props.readOnly}
-      />
-    )
-  }
-  if (detail?.kind === 'net_worth') {
-    return (
-      <NetWorthAnswerCard
-        answer={{ ...props.answer, detail }}
-        pulseEnabled={pulseEnabled}
-        readOnly={props.readOnly}
-      />
-    )
-  }
-  if (detail?.kind === 'rate_comparison') {
-    return <RateComparisonAnswerCard answer={{ ...props.answer, detail }} />
-  }
-  if (detail?.kind === 'income_split') {
-    return (
-      <IncomeSplitAnswerCard
-        answer={{ ...props.answer, detail }}
-        pulseEnabled={pulseEnabled}
-        readOnly={props.readOnly}
-      />
-    )
-  }
-  return <StaticMetricAnswer {...props} pulseEnabled={pulseEnabled} />
-}
-
-function StaticMetricAnswer({
+export function MetricAnswer({
   answer,
   todayISO,
   onSuggestion,
   onOpenFilter,
-  pulseEnabled,
-}: MetricAnswerProps & { pulseEnabled: boolean }) {
+  blocks,
+}: MetricAnswerProps & { blocks: readonly PresentationBlock[] }) {
+  const pulseEnabled = useAnswerPulseEnabled()
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
@@ -440,116 +335,119 @@ function StaticMetricAnswer({
       }
       trailing={<ScopeBadge scope={answer.scope} />}
     >
-      <View ref={summaryRef} layout={{ gap: spacing.xxs }}>
-        {!detail ? (
-          <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
-            {heading}
-          </Text>
-        ) : null}
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={amountLabel} tone={tone} />
-        </View>
-        {caption ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {caption}
-          </Text>
-        ) : null}
-      </View>
-
-      <MetricRows answer={answer} />
-      <BriefingPace answer={answer} />
-
-      {answer.secondary ? (
-        <View layout={{ gap: 0 }}>
-          <AnswerDivider />
-          <View
-            ref={secondaryRef}
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.md,
-              paddingTop: spacing.md,
-            }}
-          >
-            <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                numberOfLines={2}
-              >
-                {answer.secondary.label}
-              </Text>
-              {answer.secondary.caption ? (
-                <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>
-                  {answer.secondary.caption}
+      <PresentationBlocks
+        blocks={blocks}
+        slots={{
+          'metric.summary': () => (
+            <View ref={summaryRef} layout={{ gap: spacing.xxs }}>
+              {!detail ? (
+                <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  {heading}
                 </Text>
               ) : null}
+              <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+                <AnswerAmount label={amountLabel} tone={tone} />
+              </View>
+              <InsightBlock text={caption} />
             </View>
-            <Text
-              color={answer.secondary.amount < 0 ? colors.error : colors.onSurface}
-              font={fonts.tabularBold}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              numberOfLines={1}
-              layout={{ flexShrink: 0 }}
-            >
-              {secondaryAmountLabel}
-            </Text>
-          </View>
-        </View>
-      ) : null}
-
-      {answer.footnote ? (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>
-          {answer.footnote}
-        </Text>
-      ) : null}
-
-      {(onSuggestion && (compareChip || chip || quickChips.length > 0)) || detailAction ? (
-        <AnswerFooter>
-          {onSuggestion
-            ? quickChips.map((item) => (
-                <Button
-                  key={item.label}
-                  variant="subtle"
-                  size="sm"
-                  title={item.label}
-                  accessibilityLabel={item.label}
-                  onPress={() => onSuggestion(item.patch)}
-                />
-              ))
-            : null}
-          {compareChip && onSuggestion ? (
-            <Button
-              variant="subtle"
-              size="sm"
-              title={compareChip.label}
-              accessibilityLabel={compareChip.label}
-              onPress={() => onSuggestion(compareChip.patch)}
-            />
-          ) : null}
-          {chip && onSuggestion ? (
-            <Button
-              variant="subtle"
-              size="sm"
-              title={chip.label}
-              accessibilityLabel={chip.label}
-              onPress={() => onSuggestion(chip.patch)}
-            />
-          ) : null}
-          {detailAction ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              title={detailAction.title}
-              accessibilityLabel={detailAction.accessibilityLabel}
-              onPress={detailAction.onPress}
-            />
-          ) : null}
-        </AnswerFooter>
-      ) : null}
+          ),
+          'metric.rows': (block) => (
+            <MetricRows answer={answer} grid={block.type === 'metricGrid'} />
+          ),
+          'briefing.pace': () => <BriefingPace answer={answer} />,
+          'metric.secondary': () =>
+            answer.secondary ? (
+              <View layout={{ gap: 0 }}>
+                <AnswerDivider />
+                <View
+                  ref={secondaryRef}
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.md,
+                    paddingTop: spacing.md,
+                  }}
+                >
+                  <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
+                    <Text
+                      color={colors.onSurfaceVariant}
+                      fontSize={typography.labelMd.fontSize}
+                      lineHeight={typography.labelMd.lineHeight}
+                      fontWeight={typography.labelMd.fontWeight}
+                      numberOfLines={2}
+                    >
+                      {answer.secondary.label}
+                    </Text>
+                    {answer.secondary.caption ? (
+                      <Text
+                        {...typography.bodySm}
+                        color={colors.onSurfaceVariant}
+                        numberOfLines={2}
+                      >
+                        {answer.secondary.caption}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text
+                    color={answer.secondary.amount < 0 ? colors.error : colors.onSurface}
+                    font={fonts.tabularBold}
+                    fontSize={typography.titleLg.fontSize}
+                    lineHeight={typography.titleLg.lineHeight}
+                    numberOfLines={1}
+                    layout={{ flexShrink: 0 }}
+                  >
+                    {secondaryAmountLabel}
+                  </Text>
+                </View>
+              </View>
+            ) : null,
+          'metric.footnote': () => <InsightBlock text={answer.footnote} lines={2} />,
+          'metric.actions': () =>
+            (onSuggestion && (compareChip || chip || quickChips.length > 0)) || detailAction ? (
+              <AnswerFooter>
+                {onSuggestion
+                  ? quickChips.map((item) => (
+                      <Button
+                        key={item.label}
+                        variant="subtle"
+                        size="sm"
+                        title={item.label}
+                        accessibilityLabel={item.label}
+                        onPress={() => onSuggestion(item.patch)}
+                      />
+                    ))
+                  : null}
+                {compareChip && onSuggestion ? (
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    title={compareChip.label}
+                    accessibilityLabel={compareChip.label}
+                    onPress={() => onSuggestion(compareChip.patch)}
+                  />
+                ) : null}
+                {chip && onSuggestion ? (
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    title={chip.label}
+                    accessibilityLabel={chip.label}
+                    onPress={() => onSuggestion(chip.patch)}
+                  />
+                ) : null}
+                {detailAction ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={detailAction.title}
+                    accessibilityLabel={detailAction.accessibilityLabel}
+                    onPress={detailAction.onPress}
+                  />
+                ) : null}
+              </AnswerFooter>
+            ) : null,
+        }}
+      />
     </AnswerFrame>
   )
 }

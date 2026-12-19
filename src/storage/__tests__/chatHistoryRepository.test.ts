@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { QuerySpec } from '../../domain/chat/query/types'
 import type {
   ChatStoredConversation,
   ChatStoredTurn,
@@ -72,6 +73,141 @@ const MOVEMENT: MovementCardModel = {
 }
 
 describe('chatHistoryRepository', () => {
+  test('restores ordered compound questions without inferring a daily limit from sibling text', () => {
+    const store = createMemoryStore()
+    const queries: QuerySpec[] = [
+      { kind: 'safe_to_spend', dailySpending: true },
+      { kind: 'safe_to_spend' },
+      { kind: 'movements', measure: 'average_daily' },
+      { kind: 'affordability', whatIfAmount: 2_500_000 },
+    ]
+    const active = conversation('compound', STARTED, [
+      {
+        id: 'a',
+        kind: 'answer',
+        queryText:
+          '¿Cuánto puedo gastar ahora? ¿Y en el ciclo? ¿Mi promedio? ¿Y una compra de 2.500.000?',
+        query: { kind: 'compound', queries },
+      },
+      {
+        id: 'b',
+        kind: 'answer',
+        queryText: '¿Saldo y deudas?',
+        query: { kind: 'compound', queries: [{ kind: 'balance' }, { kind: 'debts' }] },
+      },
+      {
+        id: 'c',
+        kind: 'answer',
+        queryText: 'Varias preguntas',
+        query: { kind: 'compound', overflow: true },
+      },
+    ])
+    saveChatHistoryDocument(store, { ...emptyChatHistoryDocument(), active })
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual(active.turns)
+  })
+
+  test('drops the entire compound if the list or any child is invalid, retaining surrounding turns', () => {
+    const store = createMemoryStore()
+    const valid = { kind: 'balance' }
+    const malformed = [
+      undefined,
+      null,
+      {},
+      [],
+      [valid],
+      Array(5).fill(valid),
+      [valid, null, valid],
+      [valid, { kind: 'unknown' }, valid],
+      [valid, { kind: 'what_if', whatIfAmount: 500 }],
+      [valid, { kind: 'tool', topic: 'unknown', toolText: 'abc' }],
+      [valid, { kind: 'compound', queries: [valid, valid] }],
+      [valid, { kind: 'balance', queries: [valid, valid] }],
+    ].map((queries, index) => ({
+      id: String(index),
+      kind: 'answer',
+      queryText: 'Consulta',
+      query: { kind: 'compound', queries },
+    }))
+    const active = conversation('compound', STARTED, [
+      userTurn('before', 'Hola'),
+      userTurn('after', 'Fin'),
+    ])
+    const turns = [
+      active.turns[0],
+      ...malformed,
+      {
+        id: 'bad',
+        kind: 'answer',
+        queryText: 'Consulta',
+        query: { kind: 'compound', overflow: true, queries: [valid, valid] },
+      },
+      active.turns[1],
+    ]
+    store.set(
+      CHAT_HISTORY_KEY,
+      JSON.stringify({ ...emptyChatHistoryDocument(), active: { ...active, turns } }),
+    )
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual(active.turns)
+  })
+
+  test('round-trips financial insights, derived measures and explicit comparison targets', () => {
+    const store = createMemoryStore()
+    const queries: QuerySpec[] = [
+      { kind: 'affordability', whatIfAmount: 2_500_000 },
+      { kind: 'affordability' },
+      { kind: 'net_worth' },
+      { kind: 'rate_comparison' },
+      { kind: 'income_split' },
+      { kind: 'movements', measure: 'average_daily' },
+      { kind: 'movements', measure: 'largest_expense' },
+      { kind: 'movements', measure: 'savings' },
+      {
+        kind: 'movements',
+        explicitNet: true,
+        comparePeriod: {
+          id: 'custom',
+          startISO: '2026-10-01',
+          endISO: '2026-10-31',
+          label: 'Octubre',
+          direction: 'past',
+        },
+      },
+    ]
+    const turns = queries.map<ChatStoredTurn>((query, index) => ({
+      id: String(index),
+      kind: 'answer',
+      queryText: 'Consulta',
+      query,
+    }))
+    const active = conversation('insights', STARTED, turns)
+    saveChatHistoryDocument(store, { ...emptyChatHistoryDocument(), active })
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual(turns)
+  })
+
+  test('ignores malformed optional fields and rejects inherited query names', () => {
+    const store = createMemoryStore()
+    const active = conversation('invalid', STARTED)
+    const queries = [
+      { kind: 'affordability', whatIfAmount: -1 },
+      { kind: 'movements', measure: ['savings'], explicitNet: 'true', comparePeriod: {} },
+      { kind: 'constructor' },
+    ]
+    const turns = queries.map((query, id) => ({
+      id: String(id),
+      kind: 'answer',
+      queryText: 'Consulta',
+      query,
+    }))
+    store.set(
+      CHAT_HISTORY_KEY,
+      JSON.stringify({ ...emptyChatHistoryDocument(), active: { ...active, turns } }),
+    )
+    expect(loadChatHistoryDocument(store).active?.turns).toEqual([
+      { ...turns[0], query: { kind: 'affordability' } },
+      { ...turns[1], query: { kind: 'movements' } },
+    ])
+  })
+
   test('restores tool input and selection, dropping unknown tools and missing input', () => {
     const store = createMemoryStore()
     const text = 'Cambia la meta Viaje a 3 millones'

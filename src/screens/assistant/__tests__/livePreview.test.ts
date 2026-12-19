@@ -20,6 +20,20 @@ function makeEvent(overrides: Partial<AnswerEvent> = {}): AnswerEvent {
 }
 
 describe('livePreviewModel', () => {
+  test('summarizes each query in order without adding unrelated amounts', () => {
+    const metric = { kind: 'metric', amount: 5000, filter, overline: 'Hoy', caption: '' } as const
+    expect(
+      livePreviewModel({
+        kind: 'compound',
+        title: 'Tu resumen',
+        answers: [
+          { ...metric, title: 'Saldo' },
+          { ...metric, title: 'Gastos' },
+        ],
+      }),
+    ).toEqual({ title: 'Tu resumen', overline: '2 consultas', caption: 'Saldo · Gastos' })
+  })
+
   test('previews cycle spending separately from available funds', () => {
     expect(
       livePreviewModel({

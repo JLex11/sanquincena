@@ -37,6 +37,7 @@
     "android": "nitro-ui android",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
+    "assistant:schema": "bun scripts/assistant-schema.ts",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "lint": "biome lint .",

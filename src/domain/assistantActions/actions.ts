@@ -137,3 +137,9 @@ export const ACTIONS: { readonly [K in ActionId]: ActionSpec } = {
 }
 
 export const ACTION_IDS = Object.keys(ACTIONS) as ActionId[]
+
+/** Presentation can request navigation or a query. Handoffs own their form and confirmation. */
+export const PRESENTATION_ACTION_IDS: readonly ActionId[] = ACTION_IDS.filter((id) => {
+  const { sideEffect } = ACTIONS[id]
+  return id !== 'open_handoff_form' && (sideEffect === 'query' || sideEffect === 'navigation')
+})

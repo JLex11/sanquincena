@@ -60,6 +60,39 @@ describe('prompt builders', () => {
   })
 })
 
+test('rejects non-string enum values even when their string representation is allowed', () => {
+  const cases: [LocalModelTask, object][] = [
+    ['CHAT', { intent: ['query_balance'] }],
+    ['CHAT', { intent: 'query_movements', queryKind: ['trend'] }],
+    ['CHAT', { intent: 'query_movements', queryKind: { toString: 'trend' } }],
+    ['CHAT', { intent: 'query_movements', period: ['last_month'] }],
+    ['CHAT', { intent: 'create_movement', category: ['Comida'] }],
+    ['CHAT', { intent: 'create_movement', frequency: ['once'] }],
+    ['INBOX', { status: 'reject', reason: ['otp'] }],
+    ['RECEIPT', { status: 'reject', reason: ['no_amount'] }],
+  ]
+  for (const [task, value] of cases) {
+    expectError(parseAndValidateLocalOutput(task, JSON.stringify(value)))
+  }
+  const transaction = {
+    status: 'tx',
+    amount: 100,
+    direction: 'expense',
+    currency: 'COP',
+    category: 'Comida',
+  }
+  for (const task of ['INBOX', 'RECEIPT'] as const) {
+    const field = task === 'INBOX' ? 'type' : 'kind'
+    const valid: Record<string, unknown> = { ...transaction, [field]: 'purchase' }
+    expectOk(parseAndValidateLocalOutput(task, JSON.stringify(valid)))
+    for (const key of [field, 'currency', 'category']) {
+      expectError(
+        parseAndValidateLocalOutput(task, JSON.stringify({ ...valid, [key]: [valid[key]] })),
+      )
+    }
+  }
+})
+
 describe('parseAndValidateLocalOutput — CHAT', () => {
   test('accepts a compact create_movement output', () => {
     const result = expectOk(

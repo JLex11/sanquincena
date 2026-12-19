@@ -8,6 +8,10 @@ Para registrar cuotas, pagos y cobros en el Asistente: `domain/chat/interpret.ts
 
 ## 3. Rutas por tarea
 
+Para preguntas compuestas, `domain/chat/interpret.ts` separa consultas de lectura y `query/engine.ts` reconstruye sus resultados con la misma proyección. `chatHistoryRepository.ts` valida la lista completa antes de restaurar. `assistantViews/queryFacts.ts` extrae datos y `compound.ts` vincula las consultas a bloques compartidos. `components/answer/CompoundAnswer.tsx` monta un detalle de solo lectura a demanda. Ver [preguntas compuestas](../../../../docs/asistente-cobertura.md#preguntas-compuestas).
+
+Para componer respuestas, seguir `domain/assistantViews/recipes.ts` → `presentation.ts` → `screens/assistant/components/answer/AnswerCard.tsx` → `catalog/views.tsx` → `components/answer/PresentationBlocks.tsx`. La sesión concede acciones mediante `catalog/sessionPolicy.ts`. Ver [composición y esquema](../../../../docs/asistente-cobertura.md#composición-de-respuestas).
+
 En v3.1, `state/localModelRuntime.ts` aplica `domain/localModel/compactPrompt.ts` solo a la copia enviada al motor. Conservar íntegro el texto para revisión y validación. Al modificar las posiciones de `v3.ts`, revisar `Modules/LocalAssistantModel/cpp/V31Grammar.hpp` y comprobar las referencias con `ml/assistant-model/check-v31-grammar.cpp`.
 
 El colector distingue fallos léxicos, respuestas desconocidas o inválidas y correcciones o descartes de propuestas locales. Para proyecciones coloquiales consultar `domain/chat/query/projectionText.ts`. El contrato posicional v3.1 usa `domain/localModel/v3.ts` y `ml/assistant-model/prepare-v3.ts --v31`. Android identifica los pesos por SHA-256 al instalarlos. `state/localModelRuntime.ts` selecciona el prefijo y decodificador mediante el nombre instalado, independientemente de la URL configurada. Los archivos anteriores conservan el contrato v2. La extracción de destinatarios usa `domain/inbox/merchant.ts` y el contraste de nombres con el texto original usa `domain/localModel/literalName.ts`.

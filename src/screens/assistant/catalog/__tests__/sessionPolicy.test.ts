@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ACTION_IDS, DESTINATION_IDS } from '../../../../domain/assistantActions'
+import { ACTIONS, PRESENTATION_ACTION_IDS } from '../../../../domain/assistantActions/actions'
 import type { ChatAnswer, QueryKind, QuerySpec } from '../../../../domain/chat/query/types'
 import type { AssistantActionBindings } from '../actionBindings'
 import { createAssistantNavigationBindings } from '../actionBindings'
@@ -184,6 +185,44 @@ function onlyBindings(action: AnswerLinkActionId): AssistantActionBindings {
 }
 
 describe('assistant session policy', () => {
+  test('compound queries inherit triage once and expose no parent actions', () => {
+    const query = baseQuery('compound', { queries: [baseQuery('balance'), baseQuery('debts')] })
+    expect(queryInvalidationKeys(query)).toEqual([])
+    expect(
+      queryInvalidationKeys({ ...query, queries: [baseQuery('inbox'), baseQuery('receipts')] }),
+    ).toEqual(['triage'])
+    expect(
+      queryDependsOnTriage({ ...query, queries: [baseQuery('balance'), baseQuery('receipts')] }),
+    ).toBe(true)
+    expect(canOpenAnswerFilter(query)).toBe(false)
+    const { actions } = recordingBindings()
+    const bindings: AssistantActionBindings = {
+      ...actions,
+      mark_paid: () => {},
+      pay_debt: () => {},
+      apply_suggestion: () => {},
+      open_filter: () => {},
+    }
+    expect(answerCardHandlers(bindings, {}, { query })).toEqual({})
+    expect(answerCardHandlers(bindings, { inlinePaidKeys: {} }, { query, stale: true })).toEqual({})
+    expect(
+      answerLinkNodes({
+        query,
+        actions,
+        answer: { kind: 'compound', title: 'Resumen', answers: [metric(), debts([50])] },
+      }),
+    ).toEqual([])
+  })
+
+  test('presentation can only suggest queries and navigation outside handoffs', () => {
+    expect(PRESENTATION_ACTION_IDS).toContain('apply_suggestion')
+    expect(PRESENTATION_ACTION_IDS).toContain('open_pockets')
+    expect(PRESENTATION_ACTION_IDS).not.toContain('open_handoff_form')
+    for (const id of PRESENTATION_ACTION_IDS) {
+      expect(['query', 'navigation']).toContain(ACTIONS[id].sideEffect)
+    }
+  })
+
   test('triage invalidation keys mark only inbox and receipts queries', () => {
     expect(queryInvalidationKeys({ kind: 'inbox' })).toEqual(['triage'])
     expect(queryInvalidationKeys({ kind: 'receipts' })).toEqual(['triage'])
@@ -306,6 +345,31 @@ describe('assistant session policy', () => {
     )
     expect(noFilter.onOpenFilter).toBeUndefined()
     expect(noFilter.onSuggestion).toBeDefined()
+
+    const preview = answerCardHandlers(actions, {}, { preview: true })
+    expect(Object.keys(preview).sort()).toEqual(['onOpenFilter', 'onSuggestion'])
+    expect(answerCardHandlers(actions, state, { historical: true, stale: true })).toEqual({})
+    expect(
+      answerCardHandlers(actions, state, { readOnly: true, stale: true }).onUndoEventPaid,
+    ).toBeUndefined()
+    const stale = answerCardHandlers(actions, state, { stale: true })
+    expect(stale.onPayDebt).toBeUndefined()
+    expect(stale.onMarkPaid).toBeUndefined()
+    expect(stale.onCollectReceivable).toBeUndefined()
+    expect(stale.onOpenFilter).toBeDefined()
+    const paid = { ...event, recordStatus: 'paid' as const }
+    calls.length = 0
+    stale.onUndoEventPaid?.(event)
+    stale.onUndoEventPaid?.({ ...paid, key: 'other' })
+    expect(calls).toEqual([])
+    stale.onUndoEventPaid?.(paid)
+    stale.onUndoReceivable?.('receivable-1')
+    stale.onUndoDebtPayment?.()
+    expect(calls).toEqual([
+      { action: 'mark_paid', params: paid },
+      { action: 'undo_receivable', params: 'receivable-1' },
+      { action: 'undo_debt_payment', params: undefined },
+    ])
   })
 
   test('debts links keep order, labels, accessibility and conditional plan link', () => {

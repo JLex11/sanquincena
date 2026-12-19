@@ -25,7 +25,7 @@ export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAns
         {answer.body}
       </Text>
 
-      {answer.suggestions.length > 0 ? (
+      {onSuggestion && answer.suggestions.length > 0 ? (
         <AnswerFooter>
           {answer.suggestions.map((suggestion) => (
             <Button
@@ -34,12 +34,11 @@ export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAns
               size="sm"
               title={suggestion.label}
               accessibilityLabel={`Probar: ${suggestion.label}`}
-              disabled={!onSuggestion}
-              onPress={() => onSuggestion?.(suggestion.patch)}
+              onPress={() => onSuggestion(suggestion.patch)}
             />
           ))}
         </AnswerFooter>
-      ) : onOpenFilter ? (
+      ) : onOpenFilter && answer.suggestions.length === 0 ? (
         <Button
           fullWidth
           variant="tonal"

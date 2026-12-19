@@ -49,6 +49,7 @@ import type {
   QuerySpec,
   TriageSnapshot,
 } from './types'
+import { isCompoundSize, MAX_COMPOUND_QUERIES } from './types'
 import { buildVehicleAnswer } from './vehicleAnswer'
 
 const MONTH_NAMES_ES = [
@@ -2041,6 +2042,32 @@ export function buildAnswer(
   )
 }
 
+function compoundClarification(): ChatAnswer {
+  return {
+    kind: 'clarify',
+    title: 'Divide la pregunta',
+    body: `Puedo responder hasta ${MAX_COMPOUND_QUERIES} consultas independientes por mensaje. Envía las demás por separado.`,
+    suggestions: [],
+  }
+}
+
+// The question above the card is shared. Name the filter on each section,
+// including when two categories or two periods have no matching entries.
+function sectionAnswer(query: QuerySpec, answer: ChatAnswer): ChatAnswer {
+  if (query.kind !== 'movements') return answer
+  if (answer.kind === 'clarify' && query.movementKind) {
+    const subject = query.movementKind === 'income' ? 'Ingresos' : 'Gastos'
+    return {
+      ...answer,
+      title: [subject, query.category, query.period?.label].filter(Boolean).join(' · '),
+    }
+  }
+  if (answer.kind === 'metric' && query.category) {
+    return { ...answer, title: [answer.title, query.category].join(' · ') }
+  }
+  return answer
+}
+
 /** Rebuilding stored turns must preserve the range selected at the time. */
 export function buildBoundAnswer(
   spec: QuerySpec,
@@ -2049,6 +2076,21 @@ export function buildBoundAnswer(
   projection: ProjectionResult,
   budgetsOrOptions?: readonly Budget[] | BuildAnswerOptions,
 ): ChatAnswer {
+  if (spec.kind === 'compound') {
+    const { queries } = spec
+    if (
+      spec.overflow ||
+      !queries ||
+      !isCompoundSize(queries.length) ||
+      queries.some((query) => query.kind === 'compound')
+    )
+      return compoundClarification()
+    const answers = queries.map((query) =>
+      sectionAnswer(query, buildBoundAnswer(query, state, todayISO, projection, budgetsOrOptions)),
+    )
+    if (!answers.every((answer) => answer.kind !== 'compound')) return compoundClarification()
+    return { kind: 'compound', title: 'Resumen de tus consultas', answers, queries }
+  }
   const { budgets, triage, payCycleDays } = resolveAnswerOptions(budgetsOrOptions)
   const baseSpec = withoutCompare(spec)
   // Explicit target period ("X vs Y", named-month follow-up) wins over the

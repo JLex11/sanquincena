@@ -4,7 +4,7 @@ import type {
   ViewAnswerMap,
   ViewId,
 } from '../../domain/assistantViews'
-import { resolveAnswerView } from '../../domain/assistantViews'
+import { composeCompound, resolveAnswerView } from '../../domain/assistantViews'
 import type { ChatAnswer, QueryScope } from '../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { comparisonDeltaLabel, comparisonPercentLabel } from './components/answer/answerLabels'
@@ -66,6 +66,16 @@ const briefingPreview = (answer: MetricAnswerOf<'briefing'>): LivePreviewModel =
 })
 
 const LIVE_PREVIEW_REGISTRY: LivePreviewRegistry = {
+  'answer.compound': (answer) => {
+    const { model } = composeCompound(answer)
+    return {
+      title: model.title,
+      overline: plural(answer.answers.length, 'consulta', 'consultas'),
+      ...(model.hero
+        ? { amount: model.hero.amount, caption: model.hero.label }
+        : { caption: answer.answers.map((section) => section.title).join(' · ') }),
+    }
+  },
   'answer.metric.generic': metricPreview,
   'answer.metric.tool': metricPreview,
   'answer.metric.vehicle': metricPreview,

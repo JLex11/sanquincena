@@ -5,12 +5,22 @@ import type { AssistantTurn } from './chatSessionTypes'
 
 export const MAX_QUERY_HISTORY = 5
 
+function periodKey(period: QuerySpec['period']) {
+  return period ? [period.id, period.startISO, period.endISO, period.direction] : null
+}
+
 /**
  * Identity of a query for history dedupe. Built from the resolved fields in a
  * fixed order so equivalent specs that differ only in key order or period
  * label still collapse into one entry.
  */
 export function queryHistoryKey(query: QuerySpec): string {
+  if (query.kind === 'compound')
+    return JSON.stringify([
+      query.kind,
+      query.overflow ?? false,
+      query.queries?.map(queryHistoryKey),
+    ])
   return JSON.stringify([
     query.kind,
     query.dailySpending ?? false,
@@ -23,10 +33,7 @@ export function queryHistoryKey(query: QuerySpec): string {
     query.goalView ?? null,
     query.vehicleView ?? null,
     query.vehicleExpense ?? null,
-    query.period?.id ?? null,
-    query.period?.startISO ?? null,
-    query.period?.endISO ?? null,
-    query.period?.direction ?? null,
+    periodKey(query.period),
     query.movementKind ?? null,
     query.category ?? null,
     query.pocketId ?? null,
@@ -34,6 +41,9 @@ export function queryHistoryKey(query: QuerySpec): string {
     query.grouping ?? null,
     query.scope ?? null,
     query.compare ?? null,
+    periodKey(query.comparePeriod),
+    query.explicitNet ?? false,
+    query.measure ?? null,
   ])
 }
 

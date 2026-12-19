@@ -1,165 +1,98 @@
-import type { ChatAnswer, MetricDetail } from '../chat/query/types'
-import type { ViewId } from './viewAnswerMap'
+import type { MetricDetail } from '../chat/query/types'
+import type { ViewAnswerMap, ViewId } from './viewAnswerMap'
 
-export interface ViewRecipe<Id extends ViewId = ViewId> {
+export type ViewRecipe<Id extends ViewId = ViewId> = {
   id: Id
-  answerKind: ChatAnswer['kind']
+  answerKind: ViewAnswerMap[Id]['kind']
   metricDetail?: MetricDetail['kind']
   description: string
+  layout:
+    | 'metric'
+    | 'balance'
+    | 'simulation'
+    | 'netWorth'
+    | 'rates'
+    | 'income'
+    | 'native'
+    | 'compound'
 }
 
-export const VIEW_IDS: readonly ViewId[] = [
-  'answer.metric.generic',
-  'answer.metric.tool',
-  'answer.metric.vehicle',
-  'answer.metric.goals',
-  'answer.metric.balance',
-  'answer.metric.movements',
-  'answer.metric.available',
-  'answer.metric.briefing',
-  'answer.metric.simulation',
-  'answer.metric.affordability',
-  'answer.metric.net_worth',
-  'answer.metric.rate_comparison',
-  'answer.metric.income_split',
-  'answer.breakdown',
-  'answer.trend',
-  'answer.comparison',
-  'answer.events',
-  'answer.projection',
-  'answer.debts',
-  'answer.receivables',
-  'answer.inbox',
-  'answer.receipts',
-  'answer.clarify',
-]
+function metric<K extends MetricDetail['kind']>(
+  kind: K,
+  description: string,
+  layout: ViewRecipe['layout'] = 'metric',
+) {
+  return {
+    id: `answer.metric.${kind}`,
+    answerKind: 'metric',
+    metricDetail: kind,
+    description,
+    layout,
+  } as const
+}
+
+function native<K extends Exclude<ViewRecipe['answerKind'], 'metric'>>(
+  kind: K,
+  description: string,
+) {
+  return { id: `answer.${kind}`, answerKind: kind, description, layout: 'native' } as const
+}
 
 export const VIEW_RECIPES: { readonly [K in ViewId]: ViewRecipe<K> } = {
+  'answer.compound': {
+    id: 'answer.compound',
+    answerKind: 'compound',
+    layout: 'compound',
+    description: 'Composición de cifras y detalles de varias consultas independientes.',
+  },
   'answer.metric.generic': {
     id: 'answer.metric.generic',
     answerKind: 'metric',
-    description: 'Métrica simple sin detalle: rendimientos, nómina, presupuesto o ahorro.',
+    layout: 'metric',
+    description: 'Métrica simple sin detalle de rendimientos, nómina, presupuesto o ahorro.',
   },
-  'answer.metric.tool': {
-    id: 'answer.metric.tool',
-    answerKind: 'metric',
-    metricDetail: 'tool',
-    description: 'Respuesta de herramienta con filas de detalle.',
-  },
-  'answer.metric.vehicle': {
-    id: 'answer.metric.vehicle',
-    answerKind: 'metric',
-    metricDetail: 'vehicle',
-    description: 'Resumen de gastos y provisión de Mi moto.',
-  },
-  'answer.metric.goals': {
-    id: 'answer.metric.goals',
-    answerKind: 'metric',
-    metricDetail: 'goals',
-    description: 'Avance de metas de ahorro.',
-  },
-  'answer.metric.balance': {
-    id: 'answer.metric.balance',
-    answerKind: 'metric',
-    metricDetail: 'balance',
-    description: 'Saldo total actual y por bolsillo.',
-  },
-  'answer.metric.movements': {
-    id: 'answer.metric.movements',
-    answerKind: 'metric',
-    metricDetail: 'movements',
-    description: 'Métrica agrupada de movimientos con período.',
-  },
-  'answer.metric.available': {
-    id: 'answer.metric.available',
-    answerKind: 'metric',
-    metricDetail: 'available',
-    description: 'Disponible seguro para gastar.',
-  },
-  'answer.metric.briefing': {
-    id: 'answer.metric.briefing',
-    answerKind: 'metric',
-    metricDetail: 'briefing',
-    description: 'Resumen de gasto del ciclo hasta hoy.',
-  },
-  'answer.metric.simulation': {
-    id: 'answer.metric.simulation',
-    answerKind: 'metric',
-    metricDetail: 'simulation',
-    description: 'Resultado de una simulación hipotética.',
-  },
-  'answer.metric.affordability': {
-    id: 'answer.metric.affordability',
-    answerKind: 'metric',
-    metricDetail: 'affordability',
-    description: 'Cuándo alcanza la liquidez para una compra manteniendo el piso.',
-  },
-  'answer.metric.net_worth': {
-    id: 'answer.metric.net_worth',
-    answerKind: 'metric',
-    metricDetail: 'net_worth',
-    description: 'Patrimonio neto y radiografía financiera actual.',
-  },
-  'answer.metric.rate_comparison': {
-    id: 'answer.metric.rate_comparison',
-    answerKind: 'metric',
-    metricDetail: 'rate_comparison',
-    description: 'Comparación de tasas E.A. entre deudas y bolsillos remunerados.',
-  },
-  'answer.metric.income_split': {
-    id: 'answer.metric.income_split',
-    answerKind: 'metric',
-    metricDetail: 'income_split',
-    description: 'Distribución mensual del ingreso entre gastos, deudas y excedente.',
-  },
-  'answer.breakdown': {
-    id: 'answer.breakdown',
-    answerKind: 'breakdown',
-    description: 'Desglose de gastos o ingresos por categoría.',
-  },
-  'answer.trend': {
-    id: 'answer.trend',
-    answerKind: 'trend',
-    description: 'Tendencia mensual de gastos o ingresos en gráfica.',
-  },
-  'answer.comparison': {
-    id: 'answer.comparison',
-    answerKind: 'comparison',
-    description: 'Comparación entre período actual y anterior.',
-  },
-  'answer.events': {
-    id: 'answer.events',
-    answerKind: 'events',
-    description: 'Lista de movimientos pagados o próximos pagos.',
-  },
-  'answer.projection': {
-    id: 'answer.projection',
-    answerKind: 'projection',
-    description: 'Proyección de saldo hasta una fecha.',
-  },
-  'answer.debts': {
-    id: 'answer.debts',
-    answerKind: 'debts',
-    description: 'Deudas activas, saldos y próximas cuotas.',
-  },
-  'answer.receivables': {
-    id: 'answer.receivables',
-    answerKind: 'receivables',
-    description: 'Cuentas por cobrar pendientes.',
-  },
-  'answer.inbox': {
-    id: 'answer.inbox',
-    answerKind: 'inbox',
-    description: 'Mensajes o notificaciones pendientes de revisión.',
-  },
-  'answer.receipts': {
-    id: 'answer.receipts',
-    answerKind: 'receipts',
-    description: 'Comprobantes escaneados pendientes de revisión.',
-  },
-  'answer.clarify': {
-    id: 'answer.clarify',
-    answerKind: 'clarify',
-    description: 'Aclaración cuando faltan datos o no hay resultados.',
-  },
+  'answer.metric.tool': metric('tool', 'Resultado de herramienta con filas de detalle.'),
+  'answer.metric.vehicle': metric('vehicle', 'Gastos y provisión de Mi moto.'),
+  'answer.metric.goals': metric('goals', 'Avance de metas de ahorro.'),
+  'answer.metric.balance': metric('balance', 'Saldo total actual y por bolsillo.', 'balance'),
+  'answer.metric.movements': metric('movements', 'Movimientos agrupados por período.'),
+  'answer.metric.available': metric('available', 'Disponible seguro para gastar.'),
+  'answer.metric.briefing': metric('briefing', 'Resumen de gasto del ciclo hasta hoy.'),
+  'answer.metric.simulation': metric(
+    'simulation',
+    'Resultado de una simulación hipotética.',
+    'simulation',
+  ),
+  'answer.metric.affordability': metric(
+    'affordability',
+    'Cuándo alcanza la liquidez para una compra manteniendo el piso.',
+    'native',
+  ),
+  'answer.metric.net_worth': metric(
+    'net_worth',
+    'Patrimonio neto y radiografía financiera actual.',
+    'netWorth',
+  ),
+  'answer.metric.rate_comparison': metric(
+    'rate_comparison',
+    'Comparación de tasas E.A. de deudas y bolsillos.',
+    'rates',
+  ),
+  'answer.metric.income_split': metric(
+    'income_split',
+    'Distribución mensual del ingreso entre gastos, deudas y excedente.',
+    'income',
+  ),
+  'answer.breakdown': native('breakdown', 'Desglose de gastos o ingresos por categoría.'),
+  'answer.trend': native('trend', 'Tendencia mensual de gastos o ingresos.'),
+  'answer.comparison': native('comparison', 'Comparación entre dos períodos.'),
+  'answer.events': native('events', 'Movimientos pagados o próximos pagos.'),
+  'answer.projection': native('projection', 'Proyección de saldo hasta una fecha.'),
+  'answer.debts': native('debts', 'Deudas activas, saldos y próximas cuotas.'),
+  'answer.receivables': native('receivables', 'Cuentas por cobrar pendientes.'),
+  'answer.inbox': native('inbox', 'Mensajes o notificaciones pendientes de revisión.'),
+  'answer.receipts': native('receipts', 'Comprobantes escaneados pendientes de revisión.'),
+  'answer.clarify': native('clarify', 'Aclaración cuando faltan datos o no hay resultados.'),
 }
+
+export const VIEW_IDS = Object.keys(VIEW_RECIPES) as readonly ViewId[]

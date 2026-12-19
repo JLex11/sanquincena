@@ -4,6 +4,7 @@ import { Icon } from '../../../../assets/icons'
 import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
+import type { PresentationBlock } from '../../../../domain/assistantViews'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
@@ -17,6 +18,7 @@ import {
   ShareDot,
   StackedShareBar,
 } from './answerParts'
+import { PresentationBlocks } from './PresentationBlocks'
 
 type BalanceRow = { id?: string; caption?: string; label: string; amount: number }
 type MetricAnswerData = Extract<ChatAnswer, { kind: 'metric' }>
@@ -142,12 +144,14 @@ const BalanceToggleRow = memo(function BalanceToggleRow({
 })
 
 export function InteractiveBalanceAnswer({
+  blocks,
   answer,
   rows,
   pulseEnabled,
 }: {
   answer: MetricAnswerData
   rows: readonly BalanceRow[]
+  blocks: readonly PresentationBlock[]
   pulseEnabled: boolean
 }) {
   const { colors, radii, spacing, typography } = useTheme()
@@ -215,74 +219,84 @@ export function InteractiveBalanceAnswer({
       }
       trailing={<ScopeBadge scope={answer.scope} />}
     >
-      <View ref={summaryRef} layout={{ gap: spacing.xs }}>
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={totalLabel} negative={includedTotal < 0} />
-        </View>
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {hasExclusion
-            ? `${excludedCount === 1 ? '1 bolsillo excluido' : `${excludedCount} bolsillos excluidos`}`
-            : 'Toca un bolsillo para ver tu liquidez sin él.'}
-        </Text>
-      </View>
+      <PresentationBlocks
+        blocks={blocks}
+        slots={{
+          'balance.selection': () => (
+            <View ref={summaryRef} layout={{ gap: spacing.xs }}>
+              <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+                <AnswerAmount label={totalLabel} negative={includedTotal < 0} />
+              </View>
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                {hasExclusion
+                  ? `${excludedCount === 1 ? '1 bolsillo excluido' : `${excludedCount} bolsillos excluidos`}`
+                  : 'Toca un bolsillo para ver tu liquidez sin él.'}
+              </Text>
+            </View>
+          ),
+          'balance.distribution': () =>
+            segments.length > 0 ? (
+              <StackedShareBar segments={segments} height={12} />
+            ) : (
+              <View
+                layout={{ width: '100%', height: 12 }}
+                style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
+              />
+            ),
+          'balance.pockets': () => (
+            <>
+              <View layout={{ gap: spacing.xs }}>
+                {rows.map((row, index) => {
+                  const key = balanceRowKey(row, index)
+                  return (
+                    <BalanceToggleRow
+                      key={key}
+                      row={row}
+                      rowKey={key}
+                      dotColor={palette[index % palette.length]}
+                      share={shares[index]}
+                      excluded={excludedKeys.has(key)}
+                      onToggle={toggleKey}
+                    />
+                  )
+                })}
+              </View>
 
-      {segments.length > 0 ? (
-        <StackedShareBar segments={segments} height={12} />
-      ) : (
-        <View
-          layout={{ width: '100%', height: 12 }}
-          style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
-        />
-      )}
-
-      <View layout={{ gap: spacing.xs }}>
-        {rows.map((row, index) => {
-          const key = balanceRowKey(row, index)
-          return (
-            <BalanceToggleRow
-              key={key}
-              row={row}
-              rowKey={key}
-              dotColor={palette[index % palette.length]}
-              share={shares[index]}
-              excluded={excludedKeys.has(key)}
-              onToggle={toggleKey}
-            />
-          )
-        })}
-      </View>
-
-      {hasExclusion ? (
-        <View>
-          <AnswerDivider />
-          <View
-            layout={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-              paddingTop: spacing.sm,
-            }}
-          >
-            <Text
-              {...typography.bodySm}
-              color={colors.onSurfaceVariant}
-              numberOfLines={2}
-              layout={{ flex: 1, flexShrink: 1 }}
-            >
-              No modifica tu saldo real.
-            </Text>
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Incluir todos"
-              accessibilityLabel="Incluir todos los bolsillos en la suma"
-              onPress={resetAll}
-              layout={{ flexShrink: 0 }}
-            />
-          </View>
-        </View>
-      ) : null}
+              {hasExclusion ? (
+                <View>
+                  <AnswerDivider />
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                      paddingTop: spacing.sm,
+                    }}
+                  >
+                    <Text
+                      {...typography.bodySm}
+                      color={colors.onSurfaceVariant}
+                      numberOfLines={2}
+                      layout={{ flex: 1, flexShrink: 1 }}
+                    >
+                      No modifica tu saldo real.
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="Incluir todos"
+                      accessibilityLabel="Incluir todos los bolsillos en la suma"
+                      onPress={resetAll}
+                      layout={{ flexShrink: 0 }}
+                    />
+                  </View>
+                </View>
+              ) : null}
+            </>
+          ),
+        }}
+      />
     </AnswerFrame>
   )
 }

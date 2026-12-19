@@ -41,6 +41,7 @@ export interface QueryPeriod {
 export type WhatIfMode = 'expense' | 'income' | 'debt_payment'
 
 export type QueryKind =
+  | 'compound'
   | 'tool'
   | 'movements'
   | 'breakdown'
@@ -88,8 +89,18 @@ export const toolTopics = [
 ] as const
 export type ToolTopic = (typeof toolTopics)[number]
 
+export const MAX_COMPOUND_QUERIES = 4
+
+export function isCompoundSize(count: number): boolean {
+  return count >= 2 && count <= MAX_COMPOUND_QUERIES
+}
+
 export interface QuerySpec {
   kind: QueryKind
+  /** Ordered, independent read queries. Compound queries cannot nest. */
+  queries?: readonly QuerySpec[]
+  /** Rebuild the limit clarification without saving a truncated set of queries. */
+  overflow?: true
   dailySpending?: boolean
   topic?: ToolTopic
   toolText?: string
@@ -336,6 +347,15 @@ export type ToolReview =
     }
 
 export type ChatAnswer =
+  | SingleChatAnswer
+  | {
+      kind: 'compound'
+      title: string
+      answers: readonly SingleChatAnswer[]
+      queries?: readonly QuerySpec[]
+    }
+
+export type SingleChatAnswer =
   | {
       kind: 'metric'
       review?: ToolReview

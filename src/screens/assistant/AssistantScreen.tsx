@@ -242,7 +242,7 @@ const TurnRow = memo(function TurnRow({
               ? { inlineDebtPayment: turn.inlineDebtPayment }
               : {}),
           },
-          { query: turn.query, readOnly },
+          { query: turn.query, readOnly, stale },
         )
       : undefined
   const flightTurnIdRef = useRef<string | null>(null)
@@ -1292,7 +1292,7 @@ function AssistantSession() {
                     liveQuery ? respond(patch, liveQuery) : respond(patch),
                 },
                 {},
-                { query: liveQuery },
+                { query: liveQuery, preview: true },
               )}
             />
           )}

@@ -21,6 +21,7 @@ export interface AnswerHandlers {
   onSuggestion?: AnswerSuggestionHandler
   onOpenFilter?: AnswerFilterHandler
   onMarkPaid?: AnswerMarkPaidHandler
+  onUndoEventPaid?: AnswerMarkPaidHandler
   /** Keys of events paid inline from this card so they stay checked and can be unchecked to undo. */
   inlinePaidKeys?: Readonly<Record<string, unknown>>
   onCollectReceivable?: AnswerCollectReceivableHandler

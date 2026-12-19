@@ -1,7 +1,7 @@
 import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { Budget, FinancialState, ProjectionResult } from '../types'
-import { splitChainedClausesDetailed } from './clauses'
+import { type ChainedClauseSplit, splitChainedClausesDetailed } from './clauses'
 import { isAffirmativeSi, normalizeText } from './normalize'
 import { type ParseOptions, parseChatMessage } from './parse'
 import { buildBoundAnswer, buildSpecComparison } from './query/engine'
@@ -9,7 +9,13 @@ import { parseFollowUp } from './query/followUp'
 import { parseQueryPeriod, withPayPeriods } from './query/period'
 import { resolveQueryReference } from './query/reference'
 import { parseToolQuery } from './query/toolQuery'
-import type { ChatAnswer, QueryReferenceKind, QuerySpec, TriageSnapshot } from './query/types'
+import {
+  type ChatAnswer,
+  MAX_COMPOUND_QUERIES,
+  type QueryReferenceKind,
+  type QuerySpec,
+  type TriageSnapshot,
+} from './query/types'
 import { resolveCandidates } from './resolve'
 import type { SettlementDraft } from './settlement'
 import { parseSettlement } from './settlementText'
@@ -162,6 +168,125 @@ function stepDedupeKey(step: Interpretation): StepDedupeKey | null {
   }
   return null
 }
+
+// The operation splitter requires distinct intents to protect registrations.
+// Read-only questions can share an intent and differ only by category or date.
+const QUERY_SEPARATOR =
+  /[;\n]+|,(?!\d)|[?.](?=\s|¿)|\s+(?:(?:y\s+)?(?:adem[aá]s|tambi[eé]n|luego|despu[eé]s)|y|e)\s+/i
+
+function readClause(part: string, text: string): string {
+  if (/^cuanto he gastado\b/.test(text)) return text.replace('he gastado', 'gaste')
+  if (/^cuanto he recibido\b/.test(text)) return text.replace('he recibido', 'recibi')
+  if (/^cuanto me queda para gastar\b/.test(text))
+    return text.replace('me queda para gastar', 'puedo gastar')
+  if (/^(?:mis )?cuentas por cobrar$/.test(text)) return 'por cobrar'
+  if (/^(?:mis )?(?:proximos pagos|pagos pendientes)$/.test(text)) return 'qué pagos vienen'
+  if (/^como estoy de plata (este mes|esta quincena)$/.test(text))
+    return text.replace('estoy de plata', 'voy')
+  return part
+}
+
+function compoundQuestion(
+  input: string,
+  normalized: string,
+  options: InterpretOptions,
+  split: ChainedClauseSplit | null,
+): QuerySpec | undefined {
+  if (
+    !QUERY_SEPARATOR.test(input) ||
+    isConditionalStepText(input) ||
+    /\b(?:compara\w*|versus|vs|contra|entre|frente a|diferencia|registra\w*|anota\w*|transfiere)\b/.test(
+      normalized,
+    )
+  )
+    return
+  const parts = input
+    .split(QUERY_SEPARATOR)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  if (parts.length < 2) return
+  const queries: QuerySpec[] = []
+  for (const [index, part] of parts.entries()) {
+    const text = normalizeText(part).text
+    const previous = queries.at(-1)
+    const implicitQuestion =
+      previous?.kind === 'movements' &&
+      /^(?:gaste|recibi)(?: (?:hoy|ayer|este mes|esta semana|esta quincena|el mes pasado))?$/.test(
+        text,
+      )
+    if (!implicitQuestion && /^(?:pague|abone|cobre|gaste|recibi|compre|paga|cobra)\b/.test(text))
+      return
+    const clause = implicitQuestion ? `cuánto ${text}` : readClause(part, text)
+    const cached = split?.rawClauses[index] === clause ? split.parsedClauses[index] : undefined
+    const parsed =
+      cached ??
+      parseChatMessage(clause, { todayISO: options.todayISO, pockets: options.state.pockets })
+    let query = parsed.query
+    // «Cuánto gasté en comida y en transporte» shares a verb and period.
+    if (
+      !query &&
+      previous?.kind === 'movements' &&
+      /^en /.test(text) &&
+      !parsed.entities.amounts.length &&
+      !parsed.handoff
+    ) {
+      const patch = parseFollowUp(part, previous, options.todayISO, options.state.pockets)
+      if (patch?.category || patch?.period) query = { ...previous, ...patch }
+    } else if (parsed.handoff || parsed.candidates.length) return
+    if (
+      !query ||
+      (query.explicitNet && query.kind !== 'net_worth') ||
+      query.kind === 'tool' ||
+      query.kind === 'compound' ||
+      query.kind === 'what_if' ||
+      query.compare ||
+      query.comparePeriod
+    )
+      return
+    if (queries.length === MAX_COMPOUND_QUERIES) return { kind: 'compound', overflow: true }
+    // In «cuánto gasté en comida y cuánto en transporte» the second
+    // question already has a filter, but lacks the direction of the movement.
+    if (
+      previous?.kind === 'movements' &&
+      previous.movementKind &&
+      query.kind === 'movements' &&
+      !query.movementKind &&
+      !query.measure &&
+      /^cuanto\b/.test(text) &&
+      (query.category || parseQueryPeriod(part, options.todayISO))
+    ) {
+      query = { ...query, movementKind: previous.movementKind }
+    }
+    if (
+      query.movementKind === 'income' &&
+      query.category === 'Ingresos' &&
+      /^(?:mis )?ingresos(?: |$)/.test(text)
+    ) {
+      query = { ...query, category: undefined }
+    }
+    queries.push(query)
+  }
+  // A single explicit period applies to adjacent movement questions only.
+  for (let start = 0; start < queries.length; ) {
+    if (queries[start]?.kind !== 'movements') {
+      start++
+      continue
+    }
+    let end = start + 1
+    while (queries[end]?.kind === 'movements') end++
+    if (end - start > 1) {
+      const dated = queries
+        .slice(start, end)
+        .filter((_, i) => parseQueryPeriod(parts[start + i]!, options.todayISO))
+      if (dated.length === 1 && dated[0]?.period) {
+        for (let i = start; i < end; i++) queries[i] = { ...queries[i]!, period: dated[0].period }
+      }
+    }
+    start = end
+  }
+  return { kind: 'compound', queries }
+}
+
 function interpretSingleMessage(
   input: string,
   options: InterpretOptions,
@@ -188,14 +313,23 @@ function interpretSingleMessage(
   // Immediately after a quincena, «la anterior» means the previous pay period.
   // Explicit recall («vuelve a la anterior») still refers to another turn.
   const queryHistory = options.queryHistory ?? (options.lastQuery ? [options.lastQuery] : [])
+  const lastQuery =
+    options.lastQuery?.kind === 'compound' ? options.lastQuery.queries?.at(-1) : options.lastQuery
   const periodFollowUp =
-    options.lastQuery?.period?.id === 'this_semimonth' &&
+    lastQuery?.period?.id === 'this_semimonth' &&
     /^(?:y )?(?:la )?(?:pasada|anterior|previa)$/.test(parsed.normalized)
   const reference =
     !periodFollowUp &&
-    resolveQueryReference(parsed.normalized, queryHistory, options.todayISO, {
-      alreadyNormalized: true,
-    })
+    resolveQueryReference(
+      parsed.normalized,
+      lastQuery && queryHistory[0]?.kind === 'compound'
+        ? [lastQuery, ...queryHistory.slice(1)]
+        : queryHistory,
+      options.todayISO,
+      {
+        alreadyNormalized: true,
+      },
+    )
   if (reference) {
     if (reference.kind === 'recall' || reference.kind === 'events') {
       const query = reference.query
@@ -224,10 +358,10 @@ function interpretSingleMessage(
   }
 
   const followUp =
-    options.lastQuery && parsed.query?.kind !== 'tool'
+    lastQuery && parsed.query?.kind !== 'tool' && parsed.query?.kind !== 'compound'
       ? parseFollowUp(
           periodFollowUp ? 'la quincena pasada' : parsed.normalized,
-          options.lastQuery,
+          lastQuery,
           options.todayISO,
           options.state.pockets,
           {
@@ -235,10 +369,10 @@ function interpretSingleMessage(
           },
         )
       : null
-  if (options.lastQuery && followUp) {
+  if (lastQuery && followUp) {
     const query = withPayPeriods(
       {
-        ...options.lastQuery,
+        ...lastQuery,
         ...(followUp.period ? { compare: undefined, comparePeriod: undefined } : {}),
         ...followUp,
       },
@@ -280,8 +414,8 @@ function interpretSingleMessage(
  */
 export function interpretChatMessage(input: string, options: InterpretOptions): Interpretation {
   // Parts of a comparison or distribution may look like independent transactions.
-  if (parseToolQuery(normalizeText(input).text, input))
-    return interpretSingleMessage(input, options)
+  const normalized = normalizeText(input).text
+  if (parseToolQuery(normalized, input)) return interpretSingleMessage(input, options)
   const split = splitChainedClausesDetailed(input, options.todayISO, options.state.pockets)
   const settlement = parseSettlement(
     input,
@@ -314,6 +448,21 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
         ? { ...draft, issue: 'Escribe el pago o cobro en un mensaje separado.' }
         : draft,
     }
+  }
+  const compound = compoundQuestion(input, normalized, options, split)
+  if (compound) {
+    const parsed = parseChatMessage(input, {
+      todayISO: options.todayISO,
+      pockets: options.state.pockets,
+    })
+    delete parsed.handoff
+    return interpretSingleMessage(input, options, {
+      ...parsed,
+      intent: 'query_compound',
+      query: compound,
+      missing: [],
+      candidates: [],
+    })
   }
   if (split !== null) {
     let sharedProjectionCache: ProjectionResult | undefined

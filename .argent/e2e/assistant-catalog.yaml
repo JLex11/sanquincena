@@ -1,0 +1,19 @@
+version: 3
+requires:
+  platform: android
+executionPrerequisite: Asistente abierto con datos de ejemplo y compositor visible.
+steps:
+  - run: fragments/prepare-composer.yaml
+  - tool: paste
+    args: { text: "cual es mi patrimonio" }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
+  - await: { visible: { text: 'Patrimonio neto registrado' } }
+  - assert: { visible: { text: 'Disponible total' } }
+  - assert: { visible: { text: 'Deudas pendientes' } }
+  - run: fragments/prepare-composer.yaml
+  - tool: paste
+    args: { text: "como se reparte mi salario" }
+  - tap: { id: 'com.sanquincena:id/assistant-send' }
+  - await: { visible: { text: 'Gastos recurrentes' } }
+  - assert: { visible: { text: 'Cuotas de deudas' } }
+  - assert: { visible: { text: 'Excedente potencial' } }
