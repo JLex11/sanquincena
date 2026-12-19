@@ -24,6 +24,10 @@ export type ViewId =
   | 'answer.metric.available'
   | 'answer.metric.briefing'
   | 'answer.metric.simulation'
+  | 'answer.metric.affordability'
+  | 'answer.metric.net_worth'
+  | 'answer.metric.rate_comparison'
+  | 'answer.metric.income_split'
   | 'answer.breakdown'
   | 'answer.trend'
   | 'answer.comparison'
@@ -46,6 +50,10 @@ export interface ViewAnswerMap {
   'answer.metric.available': MetricAnswerOf<'available'>
   'answer.metric.briefing': MetricAnswerOf<'briefing'>
   'answer.metric.simulation': MetricAnswerOf<'simulation'>
+  'answer.metric.affordability': MetricAnswerOf<'affordability'>
+  'answer.metric.net_worth': MetricAnswerOf<'net_worth'>
+  'answer.metric.rate_comparison': MetricAnswerOf<'rate_comparison'>
+  'answer.metric.income_split': MetricAnswerOf<'income_split'>
   'answer.breakdown': Extract<ChatAnswer, { kind: 'breakdown' }>
   'answer.trend': Extract<ChatAnswer, { kind: 'trend' }>
   'answer.comparison': Extract<ChatAnswer, { kind: 'comparison' }>

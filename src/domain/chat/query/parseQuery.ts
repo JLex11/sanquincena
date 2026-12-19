@@ -285,6 +285,38 @@ const PAYROLL_MARKERS = [
 
 const BUDGET_MARKERS = ['presupuesto', 'presupuestos'] as const
 
+const AFFORDABILITY_MARKERS = [
+  'cuando puedo comprar',
+  'cuando podria comprar',
+  'cuando me alcanza para',
+  'cuando me alcanza',
+] as const
+
+const NET_WORTH_MARKERS = [
+  'patrimonio',
+  'patrimonio neto',
+  'situacion financiera',
+  'radiografia financiera',
+] as const
+
+const RATE_COMPARISON_MARKERS = [
+  'deuda tiene mas interes',
+  'deuda mas cara',
+  'compara mis tasas',
+  'comparar tasas',
+  'comparacion de tasas',
+  'tasas de interes',
+] as const
+
+const INCOME_SPLIT_MARKERS = [
+  'se reparte mi salario',
+  'se reparte mi ingreso',
+  'distribucion de mi salario',
+  'distribucion mensual del salario',
+  'distribucion mensual del ingreso',
+  'distribucion de mis ingresos',
+] as const
+
 const PENDING_PAYMENT_MARKERS = [
   'tengo que pagar',
   'que tengo que pagar',
@@ -446,6 +478,24 @@ const QUERY_SIGNALS = [
   'cuanto rentan',
   'cuanto renta',
   'rentabilidad',
+  'patrimonio',
+  'situacion financiera',
+  'radiografia financiera',
+  'deuda tiene mas interes',
+  'deuda mas cara',
+  'compara mis tasas',
+  'comparar tasas',
+  'comparacion de tasas',
+  'tasas de interes',
+  'se reparte mi salario',
+  'se reparte mi ingreso',
+  'distribucion de mi salario',
+  'distribucion mensual del salario',
+  'distribucion mensual del ingreso',
+  'distribucion de mis ingresos',
+  'cuando puedo comprar',
+  'cuando podria comprar',
+  'cuando me alcanza',
   'grafica de gastos',
   'grafica de ingresos',
   'rendimiento',
@@ -629,6 +679,10 @@ function detectKind(text: string): QueryKind {
   if (/^\s*bolsillos?\s*$/.test(text)) return 'balance'
   if (hasAnyPhrase(text, INBOX_MARKERS)) return 'inbox'
   if (hasAnyPhrase(text, RECEIPT_MARKERS)) return 'receipts'
+  if (hasAnyPhrase(text, AFFORDABILITY_MARKERS)) return 'affordability'
+  if (hasAnyPhrase(text, NET_WORTH_MARKERS)) return 'net_worth'
+  if (hasAnyPhrase(text, RATE_COMPARISON_MARKERS)) return 'rate_comparison'
+  if (hasAnyPhrase(text, INCOME_SPLIT_MARKERS)) return 'income_split'
   // A briefing beats projection/trend, payroll beats the generic payday
   // reading, and budgets beat movement fallbacks.
   if (hasAnyPhrase(text, BRIEFING_MARKERS)) return 'briefing'
@@ -935,8 +989,9 @@ export function parseQuerySpec(
       ? new Set(options.tokens.map((token) => token.text))
       : undefined
 
+  const isAffordability = hasAnyPhrase(normalized, AFFORDABILITY_MARKERS)
   const affirmativeSi = isAffirmativeSi(options?.rawText ?? text, normalized)
-  const whatIf = detectWhatIf(normalized, entities, affirmativeSi)
+  const whatIf = isAffordability ? null : detectWhatIf(normalized, entities, affirmativeSi)
   const intentText = normalized.replace(/\bdel? 16 (?:a|al|hasta) (?:el )?fin de mes\b/g, '')
   const futureProjection = isFutureProjection(intentText)
 
@@ -976,7 +1031,7 @@ export function parseQuerySpec(
 
   // A what-if carries its own signal (conditional verb + amount), so it must
   // not be rejected by the registration/query-marker guards below.
-  if (whatIf === null && !futureProjection) {
+  if (whatIf === null && !futureProjection && !isAffordability) {
     // "debo pagar el arriendo" is a movement, not a query. Only an explicit
     // interrogative ("cuánto tengo que pagar") turns it into one.
     if (isBarePaymentCommitment(normalized)) return null
@@ -1016,8 +1071,13 @@ export function parseQuerySpec(
     }
   }
 
-  let kind: QueryKind =
-    whatIf !== null ? 'what_if' : futureProjection ? 'projection' : detectKind(intentText)
+  let kind: QueryKind = isAffordability
+    ? 'affordability'
+    : whatIf !== null
+      ? 'what_if'
+      : futureProjection
+        ? 'projection'
+        : detectKind(intentText)
   // "gastos últimos 3 meses" and "ingresos vs gastos últimos 6 meses" ask for a
   // monthly trend, not a single summed movement or a bogus period comparison.
   const isIncomeVsExpense = /\bingresos?\s+vs\.?\s+gastos?\b|\bgastos?\s+vs\.?\s+ingresos?\b/.test(
@@ -1072,6 +1132,15 @@ export function parseQuerySpec(
   const grouping = detectGrouping(normalized, kind)
   const explicitNet = hasAnyPhrase(normalized, NET_MARKERS) ? true : undefined
 
+  const affordabilityAmount = isAffordability
+    ? (() => {
+        const entity = entities.amounts.find((item) => !item.ambiguous) ?? entities.amounts[0]
+        if (!entity) return undefined
+        const value = Math.round(entity.ambiguous ? entity.value * 1_000 : entity.value)
+        return Number.isFinite(value) && value > 0 ? value : undefined
+      })()
+    : undefined
+
   return {
     kind,
     ...(kind === 'safe_to_spend' && asksForDailySpending(normalized)
@@ -1088,6 +1157,7 @@ export function parseQuerySpec(
     ...(measure !== undefined ? { measure } : {}),
     ...(comparePreviousPhrase ? { compare: 'previous_period' as const } : {}),
     ...(comparison.comparePeriod !== undefined ? { comparePeriod: comparison.comparePeriod } : {}),
+    ...(affordabilityAmount !== undefined ? { whatIfAmount: affordabilityAmount } : {}),
     ...(whatIf !== null
       ? {
           whatIfAmount: whatIf.amount,

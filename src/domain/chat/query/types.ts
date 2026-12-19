@@ -61,6 +61,10 @@ export type QueryKind =
   | 'budgets'
   | 'inbox'
   | 'receipts'
+  | 'affordability'
+  | 'net_worth'
+  | 'rate_comparison'
+  | 'income_split'
 
 export const toolTopics = [
   'overtime',
@@ -213,6 +217,32 @@ export type MetricDetail =
       closingNote?: string
     }
   | { kind: 'simulation'; scenario: string; explanation: string; params?: SimulationParams }
+  | {
+      kind: 'affordability'
+      targetAmount: number
+      baseFloor: number
+      itemLabel?: string
+      months: Array<{ monthISO: string; label: string; closingBalance: number }>
+    }
+  | {
+      kind: 'net_worth'
+      availableTotal: number
+      debtsTotal: number
+      receivablesTotal: number
+      monthlyIncome: number
+    }
+  | {
+      kind: 'rate_comparison'
+      rows: Array<{ id: string; label: string; rateEA: number; tone: 'debt' | 'pocket' }>
+    }
+  | {
+      kind: 'income_split'
+      monthlyIncome: number
+      recurringExpenses: number
+      debtPayments: number
+      surplus: number
+      surplusWithoutDebts: number
+    }
 
 export interface AnswerDebtRow {
   debtId: string

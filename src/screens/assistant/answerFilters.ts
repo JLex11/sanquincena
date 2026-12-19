@@ -27,6 +27,10 @@ const ANSWER_FILTERABLE_QUERY_KINDS: { readonly [K in QueryKind]: boolean } = {
   budgets: false,
   inbox: false,
   receipts: false,
+  affordability: false,
+  net_worth: false,
+  rate_comparison: false,
+  income_split: false,
 }
 
 export function isAnswerFilter(source: QuerySpec, patch: Partial<QuerySpec>): boolean {

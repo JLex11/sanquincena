@@ -75,6 +75,14 @@ const LIVE_PREVIEW_REGISTRY: LivePreviewRegistry = {
   'answer.metric.available': availablePreview,
   'answer.metric.briefing': briefingPreview,
   'answer.metric.simulation': simulationPreview,
+  'answer.metric.affordability': metricPreview,
+  'answer.metric.net_worth': metricPreview,
+  'answer.metric.rate_comparison': (answer) => ({
+    title: answer.title,
+    overline: answer.overline,
+    caption: answer.caption,
+  }),
+  'answer.metric.income_split': metricPreview,
   'answer.breakdown': (answer) => ({
     title: answer.title,
     overline: answer.caption.trim() || 'Desglose',

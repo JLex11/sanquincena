@@ -25,6 +25,12 @@ import {
   dailyAllowance,
 } from './briefing'
 import { comparisonPeriodFor, rangeLabel } from './comparison'
+import {
+  buildAffordabilityAnswer,
+  buildIncomeSplitAnswer,
+  buildNetWorthAnswer,
+  buildRateComparisonAnswer,
+} from './financialInsights'
 import { buildGoalAnswer } from './goalAnswer'
 import { buildQueryLedger, timelineEventsInRange } from './ledger'
 import { parseQueryPeriod, withPayPeriods } from './period'
@@ -1899,6 +1905,11 @@ function buildBaseAnswer(
     )
   if (spec.kind === 'what_if')
     return buildWhatIfAnswer(spec, state, todayISO, projection, payCycleDays)
+  if (spec.kind === 'affordability')
+    return buildAffordabilityAnswer(spec.whatIfAmount, state, todayISO, projection)
+  if (spec.kind === 'net_worth') return buildNetWorthAnswer(state)
+  if (spec.kind === 'rate_comparison') return buildRateComparisonAnswer(state)
+  if (spec.kind === 'income_split') return buildIncomeSplitAnswer(state)
   if (spec.kind === 'tool')
     return buildToolAnswer(
       spec,

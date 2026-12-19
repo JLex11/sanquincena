@@ -23,6 +23,10 @@ const METRIC_DETAIL_VIEWS: Record<MetricDetail['kind'], ViewId> = {
   available: 'answer.metric.available',
   briefing: 'answer.metric.briefing',
   simulation: 'answer.metric.simulation',
+  affordability: 'answer.metric.affordability',
+  net_worth: 'answer.metric.net_worth',
+  rate_comparison: 'answer.metric.rate_comparison',
+  income_split: 'answer.metric.income_split',
 }
 
 export function resolveViewId(answer: ChatAnswer): ViewId {

@@ -106,13 +106,30 @@ const DETAILS: MetricDetail[] = [
   { kind: 'available', rows: [] },
   { kind: 'briefing', spent: 0, expected: 0, pendingCount: 0, pendingTotal: 0, status: 'OK' },
   { kind: 'simulation', scenario: 'Escenario', explanation: 'Explicación' },
+  { kind: 'affordability', targetAmount: 1_000_000, baseFloor: 0, months: [] },
+  {
+    kind: 'net_worth',
+    availableTotal: 0,
+    debtsTotal: 0,
+    receivablesTotal: 0,
+    monthlyIncome: 0,
+  },
+  { kind: 'rate_comparison', rows: [] },
+  {
+    kind: 'income_split',
+    monthlyIncome: 0,
+    recurringExpenses: 0,
+    debtPayments: 0,
+    surplus: 0,
+    surplusWithoutDebts: 0,
+  },
 ]
 
 describe('assistant view catalog', () => {
   test('view ids and recipes are closed and aligned', () => {
     expect(new Set(VIEW_IDS).size).toBe(VIEW_IDS.length)
     expect(Object.keys(VIEW_RECIPES).sort()).toEqual([...VIEW_IDS].sort())
-    expect(VIEW_IDS).toHaveLength(19)
+    expect(VIEW_IDS).toHaveLength(23)
   })
 
   test('every answer variant resolves to its expected view', () => {
@@ -125,6 +142,10 @@ describe('assistant view catalog', () => {
     expect(resolveViewId(metric(DETAILS[5]))).toBe('answer.metric.available')
     expect(resolveViewId(metric(DETAILS[6]))).toBe('answer.metric.briefing')
     expect(resolveViewId(metric(DETAILS[7]))).toBe('answer.metric.simulation')
+    expect(resolveViewId(metric(DETAILS[8]))).toBe('answer.metric.affordability')
+    expect(resolveViewId(metric(DETAILS[9]))).toBe('answer.metric.net_worth')
+    expect(resolveViewId(metric(DETAILS[10]))).toBe('answer.metric.rate_comparison')
+    expect(resolveViewId(metric(DETAILS[11]))).toBe('answer.metric.income_split')
     expect(resolveViewId(breakdown)).toBe('answer.breakdown')
     expect(resolveViewId(trend)).toBe('answer.trend')
     expect(resolveViewId(comparison)).toBe('answer.comparison')

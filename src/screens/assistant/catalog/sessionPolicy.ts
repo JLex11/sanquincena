@@ -39,6 +39,10 @@ const QUERY_INVALIDATION_KEYS: {
   budgets: NO_INVALIDATIONS,
   inbox: TRIAGE_INVALIDATIONS,
   receipts: TRIAGE_INVALIDATIONS,
+  affordability: NO_INVALIDATIONS,
+  net_worth: NO_INVALIDATIONS,
+  rate_comparison: NO_INVALIDATIONS,
+  income_split: NO_INVALIDATIONS,
 }
 
 export function queryInvalidationKeys(

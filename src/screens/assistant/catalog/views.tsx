@@ -70,6 +70,10 @@ const ANSWER_VIEW_REGISTRY: AnswerViewRegistry = {
   'answer.metric.available': renderMetric,
   'answer.metric.briefing': renderMetric,
   'answer.metric.simulation': renderMetric,
+  'answer.metric.affordability': renderMetric,
+  'answer.metric.net_worth': renderMetric,
+  'answer.metric.rate_comparison': renderMetric,
+  'answer.metric.income_split': renderMetric,
   'answer.breakdown': ({ answer, handlers, todayISO }) => (
     <BreakdownAnswer
       answer={answer}

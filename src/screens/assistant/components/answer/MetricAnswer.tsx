@@ -22,6 +22,12 @@ import {
   StackedShareBar,
 } from './answerParts'
 import { InteractiveBalanceAnswer } from './BalanceMetricBody'
+import {
+  AffordabilityAnswerCard,
+  IncomeSplitAnswerCard,
+  NetWorthAnswerCard,
+  RateComparisonAnswerCard,
+} from './InsightAnswerCards'
 import { InteractiveSimulationAnswer } from './SimulationMetricBody'
 import type { AnswerHandlers } from './types'
 
@@ -55,12 +61,18 @@ const icons = {
   briefing: 'resumen',
   simulation: 'target',
   movements: 'calendar',
+  affordability: 'target',
+  net_worth: 'wallet',
+  rate_comparison: 'resumen',
+  income_split: 'resumen',
 } as const
 
 function MetricRows({ answer }: MetricAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const detail = answer.detail
-  if (!detail || !('rows' in detail) || !detail.rows.length) return null
+  if (!detail || !('rows' in detail) || detail.kind === 'rate_comparison' || !detail.rows.length) {
+    return null
+  }
 
   const showShares =
     detail.kind === 'balance' &&
@@ -321,6 +333,36 @@ export function MetricAnswer(props: MetricAnswerProps) {
         answer={props.answer}
         rows={detail.rows}
         pulseEnabled={pulseEnabled}
+      />
+    )
+  }
+  if (detail?.kind === 'affordability') {
+    return (
+      <AffordabilityAnswerCard
+        answer={{ ...props.answer, detail }}
+        pulseEnabled={pulseEnabled}
+        readOnly={props.readOnly}
+      />
+    )
+  }
+  if (detail?.kind === 'net_worth') {
+    return (
+      <NetWorthAnswerCard
+        answer={{ ...props.answer, detail }}
+        pulseEnabled={pulseEnabled}
+        readOnly={props.readOnly}
+      />
+    )
+  }
+  if (detail?.kind === 'rate_comparison') {
+    return <RateComparisonAnswerCard answer={{ ...props.answer, detail }} />
+  }
+  if (detail?.kind === 'income_split') {
+    return (
+      <IncomeSplitAnswerCard
+        answer={{ ...props.answer, detail }}
+        pulseEnabled={pulseEnabled}
+        readOnly={props.readOnly}
       />
     )
   }
