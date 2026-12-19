@@ -68,8 +68,7 @@ import {
 } from '../../theme/tokens'
 import { TimelineCalendar } from './TimelineCalendar'
 import {
-  activityDates,
-  calendarDayTitle,
+  activityMonths,
   calendarItems,
   nearbyActivity,
   type TimelineCalendarProps,
@@ -112,10 +111,11 @@ const FILTER_OPTIONS: readonly FilterOption[] = [
 
 const PRIMARY_FILTERS = FILTER_OPTIONS.slice(0, 3).map(({ id, label }) => ({ value: id, label }))
 type ScreenListTypes = TimelineListTypes & {
+  dayHeader: { dateISO: string; label: string }
   dayRow: EventRowItemData
   filters: {
     calendar: TimelineCalendarProps
-    count: number
+    monthSummary?: MonthHeaderItemData
     filter: TimelineFilterValue
     summary: string
     scheme: ResolvedColorScheme
@@ -156,7 +156,12 @@ const MONTH_HEADER_ROW_LAYOUT: LayoutProps = {
   gap: spacing.md,
 }
 
-const MONTH_HEADER_TITLE_LAYOUT: LayoutProps = { flex: 1 }
+const MONTH_HEADER_TITLE_LAYOUT: LayoutProps = {
+  flex: 1,
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: spacing.sm,
+}
 
 const ROW_CARD_LAYOUT: LayoutProps = {
   flexDirection: 'row',
@@ -267,11 +272,19 @@ const ROW_THEME_STYLES: Record<ResolvedColorScheme, TimelineRowStyleSet> = {
 }
 
 interface MonthHeaderRowProps {
-  data: MonthHeaderItemData
+  data: Pick<MonthHeaderItemData, 'monthLabel' | 'scheme'> &
+    Partial<Pick<MonthHeaderItemData, 'formattedNet' | 'netTone' | 'eventCountLabel'>>
+  onCurrentMonth?: () => void
   showCount?: boolean
+  belowCalendar?: boolean
 }
 
-const MonthHeaderRow = memo(function MonthHeaderRow({ data, showCount }: MonthHeaderRowProps) {
+const MonthHeaderRow = memo(function MonthHeaderRow({
+  data,
+  onCurrentMonth,
+  showCount,
+  belowCalendar,
+}: MonthHeaderRowProps) {
   const { colors, typography, fonts } = getThemeTokens(data.scheme)
 
   const netColor =
@@ -282,33 +295,53 @@ const MonthHeaderRow = memo(function MonthHeaderRow({ data, showCount }: MonthHe
         : colors.onSurfaceVariant
 
   return (
-    <View layout={MONTH_HEADER_ROW_LAYOUT}>
-      <View layout={MONTH_HEADER_TITLE_LAYOUT}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={showCount ? 2 : 1}
-        >
-          {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
-        </Text>
-        {showCount ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {data.eventCountLabel}
+    <View
+      layout={
+        belowCalendar ? { ...MONTH_HEADER_ROW_LAYOUT, paddingTop: 0 } : MONTH_HEADER_ROW_LAYOUT
+      }
+    >
+      <View
+        layout={
+          showCount ? { ...MONTH_HEADER_TITLE_LAYOUT, minHeight: 44 } : MONTH_HEADER_TITLE_LAYOUT
+        }
+      >
+        <View layout={{ flexShrink: 1 }}>
+          <Text
+            color={colors.onSurface}
+            fontSize={typography.titleLg.fontSize}
+            lineHeight={typography.titleLg.lineHeight}
+            fontWeight={typography.titleLg.fontWeight}
+            numberOfLines={showCount ? 2 : 1}
+          >
+            {data.monthLabel.charAt(0).toUpperCase() + data.monthLabel.slice(1)}
           </Text>
+          {showCount && data.eventCountLabel ? (
+            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+              {data.eventCountLabel}
+            </Text>
+          ) : null}
+        </View>
+        {onCurrentMonth ? (
+          <Button
+            variant="ghost"
+            title="Este mes"
+            layout={{ paddingHorizontal: spacing.xs }}
+            onPress={onCurrentMonth}
+          />
         ) : null}
       </View>
 
-      <Text
-        color={netColor}
-        font={fonts.tabularBold}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        numberOfLines={1}
-      >
-        {data.formattedNet}
-      </Text>
+      {data.formattedNet ? (
+        <Text
+          color={netColor}
+          font={fonts.tabularBold}
+          fontSize={typography.titleMd.fontSize}
+          lineHeight={typography.titleMd.lineHeight}
+          numberOfLines={1}
+        >
+          {data.formattedNet}
+        </Text>
+      ) : null}
     </View>
   )
 })
@@ -950,9 +983,9 @@ export function LineaTemporalScreen({
   ])
 
   // Slice the already filtered rows so a later debt installment never becomes payable
-  // just because the first installment falls outside the selected day.
-  const activeDates = useMemo(() => activityDates(filteredItems), [filteredItems])
-  const [view, setView] = useState<{ mode: TimelineCalendarProps['mode']; date: string }>()
+  // just because the first installment falls outside the selected month.
+  const activeMonths = useMemo(() => activityMonths(filteredItems), [filteredItems])
+  const [chosenMonth, setChosenMonth] = useState<string>()
   // Sidebar opens also carry a linkId. Only criteria require the full result set.
   const linked = Boolean(
     (initialFilter && initialFilter !== 'all') ||
@@ -964,36 +997,42 @@ export function LineaTemporalScreen({
   )
   // biome-ignore lint/correctness/useExhaustiveDependencies: a repeated link restores the full result set
   useEffect(() => {
-    setView(undefined)
+    setChosenMonth(undefined)
   }, [initialLinkId])
-  const mode = view?.mode ?? (linked || onSelectEvent ? 'all' : 'day')
+  const mode = !chosenMonth && (linked || onSelectEvent) ? 'all' : 'month'
   const previousYear = addDaysISO(today, -365)
   const minDate =
     allEvents[0] && allEvents[0].dateISO < previousYear ? allEvents[0].dateISO : previousYear
   const maxDate = fullYearProjection.points.at(-1)?.dateISO ?? projected.at(-1)?.dateISO ?? today
-  const focusDate =
-    view?.date ?? (mode === 'all' ? activeDates.values().next().value : undefined) ?? today
-  const selected = focusDate < minDate || focusDate > maxDate ? today : focusDate
-  const selectDay = useCallback((date: string) => setView({ mode: 'day', date }), [])
+  const minMonth = minDate.slice(0, 7)
+  const maxMonth = maxDate.slice(0, 7)
+  const currentMonth = today.slice(0, 7)
+  const focusMonth =
+    chosenMonth ?? (mode === 'all' ? activeMonths.values().next().value : undefined) ?? currentMonth
+  const selected = focusMonth < minMonth || focusMonth > maxMonth ? currentMonth : focusMonth
   const calendar = useMemo<TimelineCalendarProps>(
     () => ({
       mode,
       selected,
-      activeDates,
-      minDate,
-      maxDate,
-      today,
-      onSelect: selectDay,
+      activeMonths,
+      minMonth,
+      maxMonth,
+      currentMonth,
+      onSelect: setChosenMonth,
     }),
-    [mode, selected, activeDates, today, minDate, maxDate, selectDay],
+    [mode, selected, activeMonths, currentMonth, minMonth, maxMonth],
   )
   const listItems = useMemo(
-    () =>
-      calendarItems(filteredItems, mode, selected).map((item) =>
-        mode === 'day' && item.type === 'eventRow' ? { ...item, type: 'dayRow' as const } : item,
-      ),
-    [filteredItems, mode, selected],
+    () => calendarItems(filteredItems, mode, selected, today),
+    [filteredItems, mode, selected, today],
   )
+  const monthSummary = useMemo(() => {
+    if (mode === 'all') return
+    const header = filteredItems.find(
+      (item) => item.type === 'monthHeader' && item.data.monthKey === selected,
+    )
+    return header?.type === 'monthHeader' ? header.data : undefined
+  }, [mode, filteredItems, selected])
 
   const months = useMemo(
     () =>
@@ -1010,7 +1049,7 @@ export function LineaTemporalScreen({
       isContentEqualByType: {
         filters: ({ data: a }, { data: b }) =>
           a.calendar === b.calendar &&
-          a.count === b.count &&
+          a.monthSummary === b.monthSummary &&
           a.top === b.top &&
           a.scheme === b.scheme &&
           a.filter === b.filter &&
@@ -1028,6 +1067,7 @@ export function LineaTemporalScreen({
             a.scheme === b.scheme
           )
         },
+        dayHeader: (a, b) => a.data.label === b.data.label,
         dayRow: (a, b) => a.data === b.data,
         eventRow: (oldItem, newItem) => {
           if (oldItem.data === newItem.data) return true
@@ -1084,14 +1124,23 @@ export function LineaTemporalScreen({
             scheme,
             top: filtersTop,
             calendar,
-            count: listItems.length,
+            monthSummary,
           },
         },
         ...listItems,
       ],
       animate,
     )
-  }, [dataSource, listItems, filter, activeFilterSummary, scheme, filtersTop, calendar])
+  }, [
+    dataSource,
+    listItems,
+    filter,
+    activeFilterSummary,
+    scheme,
+    filtersTop,
+    calendar,
+    monthSummary,
+  ])
 
   useEffect(() => {
     return () => {
@@ -1124,8 +1173,11 @@ export function LineaTemporalScreen({
     () => ({
       filters: ({ item: { data } }) => {
         const expanded = data.filter === 'pending' || data.filter === 'yield'
-        const { mode, selected, today, activeDates, onSelect } = data.calendar
-        const nearby = data.count === 0 ? nearbyActivity(activeDates, selected) : undefined
+        const { mode, selected, currentMonth, activeMonths, onSelect } = data.calendar
+        const nearby =
+          mode === 'month' && !data.monthSummary
+            ? nearbyActivity(activeMonths, selected)
+            : undefined
         return (
           <View style={{ background: colors.canvas }}>
             <View style={{ background: layout.adaptive ? colors.canvas : colors.primaryContainer }}>
@@ -1134,7 +1186,7 @@ export function LineaTemporalScreen({
                   paddingHorizontal: spacing.pageMargin,
                   paddingTop: data.top,
                   paddingBottom: layout.adaptive ? 0 : spacing.lg,
-                  gap: spacing.xs,
+                  gap: expanded || data.summary ? spacing.xs : spacing.md,
                 }}
               >
                 {expanded ? (
@@ -1163,7 +1215,7 @@ export function LineaTemporalScreen({
                 <TimelineCalendar {...data.calendar} />
               </View>
               {!layout.adaptive ? (
-                <View layout={{ height: radii.xl }}>
+                <View layout={{ height: mode === 'month' ? spacing.lg : radii.xl }}>
                   <View
                     layout={{ height: radii.xl * 2 }}
                     style={{ background: colors.canvas, cornerRadius: radii.xl }}
@@ -1171,84 +1223,72 @@ export function LineaTemporalScreen({
                 </View>
               ) : null}
             </View>
-            {mode !== 'all' ? (
-              <View
-                layout={{
-                  paddingHorizontal: spacing.pageMargin,
-                  paddingTop: layout.adaptive ? spacing.md : 0,
-                }}
-              >
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <View layout={{ flex: 1, gap: spacing.xxs }}>
-                    <Text
-                      {...(mode === 'day' && selected === today
-                        ? typography.headlineMd
-                        : typography.headlineLg)}
-                      color={colors.onSurface}
-                    >
-                      {mode === 'day' ? calendarDayTitle(selected, today) : 'Vista mensual'}
-                    </Text>
-                    {mode === 'day' ? (
-                      <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                        {`${data.count} ${data.count === 1 ? 'movimiento' : 'movimientos'}`}
-                      </Text>
-                    ) : null}
+            {mode === 'month' ? (
+              <>
+                <MonthHeaderRow
+                  data={
+                    data.monthSummary ?? {
+                      monthLabel: formatMonthKeyLabel(selected),
+                      scheme: data.scheme,
+                    }
+                  }
+                  onCurrentMonth={
+                    selected !== currentMonth ? () => onSelect(currentMonth) : undefined
+                  }
+                  showCount
+                  belowCalendar={!layout.adaptive}
+                />
+                {!data.monthSummary ? (
+                  <View layout={{ paddingHorizontal: spacing.pageMargin, paddingTop: spacing.md }}>
+                    <EmptyStateCard
+                      title="Sin movimientos"
+                      icon={
+                        <Icon
+                          name="calendar"
+                          resizeMode="contain"
+                          layout={TILE_ICON_LAYOUT}
+                          style={{ tintColor: colors.primary }}
+                        />
+                      }
+                      description={
+                        nearby
+                          ? 'Los meses con un punto tienen movimientos.'
+                          : 'No hay movimientos que coincidan con los filtros seleccionados.'
+                      }
+                      primaryAction={
+                        nearby
+                          ? {
+                              label: `Ver ${formatMonthKeyLabel(nearby).toLowerCase()}`,
+                              onPress: () => onSelect(nearby),
+                            }
+                          : { label: 'Limpiar filtros', onPress: handleResetFilter }
+                      }
+                    />
                   </View>
-                  <Button
-                    variant="ghost"
-                    title={mode === 'day' ? 'Ver mes' : 'Ver todo'}
-                    leftIcon={
-                      <Icon
-                        name="timeline"
-                        resizeMode="contain"
-                        layout={TILE_ICON_LAYOUT}
-                        style={{ tintColor: colors.primary }}
-                      />
-                    }
-                    onPress={() =>
-                      setView({ mode: mode === 'day' ? 'month' : 'all', date: selected })
-                    }
-                  />
-                </View>
-                {data.count === 0 ? (
-                  <EmptyStateCard
-                    layout={{ marginTop: spacing.xl }}
-                    icon={
-                      <Icon
-                        name="calendar"
-                        resizeMode="contain"
-                        layout={TILE_ICON_LAYOUT}
-                        style={{ tintColor: colors.primary }}
-                      />
-                    }
-                    title={mode === 'day' ? 'Sin movimientos este día' : 'Sin movimientos este mes'}
-                    description={
-                      nearby
-                        ? 'Los días con un punto tienen movimientos.'
-                        : 'No hay movimientos que coincidan con los filtros seleccionados.'
-                    }
-                    primaryAction={
-                      nearby
-                        ? {
-                            label: `Ver ${formatSpanishDate(nearby, 'short')}`,
-                            onPress: () => onSelect(nearby),
-                          }
-                        : { label: 'Limpiar filtros', onPress: handleResetFilter }
-                    }
-                  />
                 ) : null}
-              </View>
+              </>
             ) : null}
           </View>
         )
       },
       monthHeader: ({ item }) => <MonthHeaderRow data={item.data} />,
+      dayHeader: ({ item }) => (
+        <View
+          layout={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.lg,
+            paddingBottom: spacing.xs,
+          }}
+          style={{ background: colors.canvas }}
+        >
+          <Text
+            {...typography.titleMd}
+            color={item.data.dateISO === today ? colors.primary : colors.onSurfaceVariant}
+          >
+            {item.data.label}
+          </Text>
+        </View>
+      ),
       dayRow: ({ item }) => (
         <TimelineEventRow
           daily
@@ -1283,6 +1323,7 @@ export function LineaTemporalScreen({
       handleClearCriteria,
       handleResetFilter,
       typography,
+      today,
       selectedFilterLabel,
     ],
   )
@@ -1371,8 +1412,12 @@ export function LineaTemporalScreen({
                 dataSource={dataSource}
                 onScroll={header.onScroll}
                 anchorItem={
-                  selectedKey && mode !== 'day'
-                    ? { type: 'eventRow', key: `event:${selectedKey}`, alignment: 0.5 }
+                  selectedKey
+                    ? {
+                        type: mode === 'month' ? 'dayRow' : 'eventRow',
+                        key: `event:${selectedKey}`,
+                        alignment: 0.5,
+                      }
                     : undefined
                 }
                 renderers={renderers}
