@@ -6,8 +6,9 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerTrendMonth } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
@@ -30,6 +31,8 @@ export interface ChatBarChartProps {
   months: ReadonlyArray<AnswerTrendMonth>
   mode?: TrendChartMode
   height?: number
+  selectedMonthISO?: string
+  onSelectMonth?: (monthISO: string | undefined) => void
 }
 
 interface ChartBarProps {
@@ -48,13 +51,42 @@ interface MonthColumnProps {
   mode: TrendChartMode
   maxValue: number
   plotHeight: number
+  selectedMonthISO?: string
+  onSelectMonth?: (monthISO: string | undefined) => void
 }
 
-function MonthColumn({ month, mode, maxValue, plotHeight }: MonthColumnProps) {
+function MonthColumn({
+  month,
+  mode,
+  maxValue,
+  plotHeight,
+  selectedMonthISO,
+  onSelectMonth,
+}: MonthColumnProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const columnRef = useRef<ViewRef | null>(null)
+  const isSelected = selectedMonthISO !== undefined && month.monthISO === selectedMonthISO
+  const isDimmed = selectedMonthISO !== undefined && !isSelected
 
-  useAccessibility(columnRef, trendMonthAccessibleLabel(month, mode), 'text', true, false, () => {})
+  const handlePress = useCallback(() => {
+    onSelectMonth?.(isSelected ? undefined : month.monthISO)
+  }, [isSelected, month.monthISO, onSelectMonth])
+
+  const { gestureRecognizers } = usePressFeedback({
+    enabled: Boolean(onSelectMonth),
+    onPress: handlePress,
+    pressedScale: 0.96,
+    viewRef: columnRef,
+  })
+
+  useAccessibility(
+    columnRef,
+    trendMonthAccessibleLabel(month, mode),
+    onSelectMonth ? 'button' : 'text',
+    Boolean(onSelectMonth),
+    false,
+    handlePress,
+  )
 
   const expenseRatio = trendBarRatio(month.expense, maxValue)
   const incomeRatio = trendBarRatio(month.income, maxValue)
@@ -63,13 +95,17 @@ function MonthColumn({ month, mode, maxValue, plotHeight }: MonthColumnProps) {
   const incomeHeight =
     incomeRatio > 0 ? Math.max(BAR_MIN_HEIGHT, incomeRatio * plotHeight) : ZERO_BAR_HEIGHT
   const amount = mode === 'both' ? undefined : Math.max(0, month[mode])
-  const highlight = amount === maxValue || mode === 'both'
-  const color = highlight ? colors.primary : colors.secondaryContainer
+  const highlight =
+    isSelected || (selectedMonthISO === undefined && (amount === maxValue || mode === 'both'))
+  const color = highlight ? colors.primary : colors.surfaceContainerHigh
 
   return (
     <View
       ref={columnRef}
+      isUserInteractionEnabled={Boolean(onSelectMonth)}
+      gestureRecognizers={gestureRecognizers}
       layout={{ flex: 1, justifyContent: 'flex-end', alignItems: 'center', gap: spacing.xs }}
+      style={{ opacity: isDimmed ? 0.42 : 1 }}
     >
       {amount !== undefined ? (
         <Text
@@ -121,10 +157,10 @@ function MonthColumn({ month, mode, maxValue, plotHeight }: MonthColumnProps) {
         />
       )}
       <Text
-        color={colors.onSurfaceVariant}
+        color={isSelected ? colors.onSurface : colors.onSurfaceVariant}
         fontSize={typography.labelSm.fontSize}
         lineHeight={typography.labelSm.lineHeight}
-        fontWeight={typography.labelSm.fontWeight}
+        fontWeight={isSelected ? 'semibold' : typography.labelSm.fontWeight}
         numberOfLines={1}
         textAlign="center"
         layout={{ width: '100%' }}
@@ -149,6 +185,8 @@ function LongChart({
   mode,
   maxValue,
   plotHeight,
+  selectedMonthISO,
+  onSelectMonth,
 }: Omit<MonthColumnProps, 'month'> & Pick<ChatBarChartProps, 'months'>) {
   const { typography, spacing } = useTheme()
   const [dataSource] = useState(() => createListDataSource<ChartRows>())
@@ -159,11 +197,11 @@ function LongChart({
         key: month.monthISO,
         type: 'month' as const,
         height,
-        data: { month, mode, maxValue, plotHeight },
+        data: { month, mode, maxValue, plotHeight, selectedMonthISO, onSelectMonth },
       })),
       false,
     )
-  }, [dataSource, months, mode, plotHeight, maxValue, height])
+  }, [dataSource, months, mode, plotHeight, maxValue, height, selectedMonthISO, onSelectMonth])
   return (
     <List
       horizontal
@@ -180,6 +218,8 @@ export function ChatBarChart({
   months,
   mode = 'both',
   height = CHAT_BAR_CHART_HEIGHT,
+  selectedMonthISO,
+  onSelectMonth,
 }: ChatBarChartProps) {
   const { spacing, fontScale } = useTheme()
 
@@ -188,8 +228,18 @@ export function ChatBarChart({
   const plotHeight =
     Number.isFinite(height) && height > 0 ? Math.max(32, Math.round(height)) : CHAT_BAR_CHART_HEIGHT
   const maxValue = trendBarScale(months, mode)
-  if (months.length > (fontScale > 1.1 ? 4 : 6))
-    return <LongChart months={months} mode={mode} maxValue={maxValue} plotHeight={plotHeight} />
+  if (months.length > (fontScale > 1.1 ? 4 : 6)) {
+    return (
+      <LongChart
+        months={months}
+        mode={mode}
+        maxValue={maxValue}
+        plotHeight={plotHeight}
+        selectedMonthISO={selectedMonthISO}
+        onSelectMonth={onSelectMonth}
+      />
+    )
+  }
 
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs }}>
@@ -200,6 +250,8 @@ export function ChatBarChart({
           mode={mode}
           maxValue={maxValue}
           plotHeight={plotHeight}
+          selectedMonthISO={selectedMonthISO}
+          onSelectMonth={onSelectMonth}
         />
       ))}
     </View>

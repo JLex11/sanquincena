@@ -1,4 +1,5 @@
 export { AdvancedOptions, type AdvancedOptionsProps } from './AdvancedOptions'
+export { AmountSlider, type AmountSliderProps } from './AmountSlider'
 export {
   AnimatedBadge,
   type AnimatedBadgeProps,

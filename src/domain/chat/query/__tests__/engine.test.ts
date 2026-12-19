@@ -640,6 +640,11 @@ describe('buildAnswer · balance, debts and receivables', () => {
     expect(answer.detail.scenario).toBe('Si gastas $150.000')
     expect(answer.caption).toBe('Si gastas $150.000, te faltarían $50.000.')
     expect(answer.detail.explanation).toContain('$50.000')
+    expect(answer.detail.params).toMatchObject({
+      mode: 'expense',
+      initialAmount: 150_000,
+      availableBefore: 100_000,
+    })
     expect(state.pockets.find((pocket) => pocket.id === 'operating')?.balance).toBe(100_000)
   })
 
@@ -870,6 +875,7 @@ describe('buildAnswer · projection', () => {
     expect(answer.points[0]?.dateISO).toBe(TODAY)
     expect(answer.points[answer.points.length - 1]?.dateISO).toBe('2026-12-31')
     expect(answer.breaches).toBe(0)
+    expect(answer.floor).toBe(state.liquidityFloor)
     expect(answer.caption).toBe('Proyección hasta el 31 Dic')
   })
 

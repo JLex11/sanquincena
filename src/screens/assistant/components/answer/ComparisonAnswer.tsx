@@ -5,8 +5,8 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { comparisonDeltaLabel, comparisonPercentLabel, shareBarWidth } from './answerLabels'
-import { AnswerDivider, ScopeBadge } from './answerParts'
+import { comparisonDeltaLabel, comparisonPercentLabel } from './answerLabels'
+import { AnswerDivider, AnswerFooter, AnswerFrame, HorizontalBar, ScopeBadge } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type ComparisonAnswerData = Extract<ChatAnswer, { kind: 'comparison' }>
@@ -15,9 +15,9 @@ export interface ComparisonAnswerProps extends AnswerHandlers {
   answer: ComparisonAnswerData
 }
 
-/** Current vs. previous period comparison with a descriptive delta. */
+/** Current vs. previous period comparison with rounded horizontal bars. */
 export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: ComparisonAnswerProps) {
-  const { colors, fonts, spacing, typography, radii } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
 
   const currentAmountLabel = formatCOP(answer.current.amount)
@@ -48,141 +48,137 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
   )
 
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Text
-          color={colors.onSurface}
-          {...typography.titleLg}
-          numberOfLines={2}
-          layout={{ flexShrink: 1 }}
-        >
-          {`${answer.overline} · ${answer.title}`}
-        </Text>
-        <ScopeBadge scope={answer.scope} />
-      </View>
-
-      <View ref={summaryRef} layout={{ gap: spacing.sm }}>
-        <View
-          layout={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}
-        >
-          <Text
-            color={
-              neutral ? colors.onSurface : warning ? colors.onWarningContainer : colors.primary
-            }
-            font={fonts.tabularBold}
-            fontSize={typography.headlineMd.fontSize}
-            lineHeight={typography.headlineMd.lineHeight}
-          >
-            {arrow + deltaLabel}
+    <AnswerFrame title={answer.title} trailing={<ScopeBadge scope={answer.scope} />}>
+      <View ref={summaryRef} layout={{ gap: spacing.md }}>
+        <View layout={{ gap: spacing.xxs }}>
+          <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+            {answer.overline}
           </Text>
-          {direction !== 'equal' ? (
-            <Badge
-              label={percentLabel}
-              tone={warning ? 'warning' : neutral ? 'neutral' : 'primary'}
-            />
-          ) : null}
-        </View>
-        {[answer.current, answer.previous].map((side, index) => (
-          <View key={index === 0 ? 'current' : 'previous'} layout={{ gap: spacing.xs }}>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-              <Text
-                {...typography.bodyMd}
-                color={colors.onSurface}
-                numberOfLines={1}
-                layout={{ flex: 1, flexShrink: 1 }}
-              >
-                {side.label}
-              </Text>
-              <Text
-                font={fonts.tabularBold}
-                fontSize={typography.titleMd.fontSize}
-                color={colors.onSurface}
-                numberOfLines={1}
-                layout={{ flexShrink: 0 }}
-              >
-                {formatCOP(side.amount)}
-              </Text>
-            </View>
-            <View
-              layout={{ height: spacing.sm }}
-              style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: spacing.sm,
+            }}
+          >
+            <Text
+              color={
+                neutral ? colors.onSurface : warning ? colors.onWarningContainer : colors.primary
+              }
+              font={fonts.tabularBold}
+              fontSize={typography.headlineLg.fontSize}
+              lineHeight={typography.headlineLg.lineHeight}
+              numberOfLines={1}
+              layout={{ flexShrink: 0 }}
             >
-              <View
-                layout={{ height: spacing.sm, width: shareBarWidth(Math.abs(side.amount) / max) }}
-                style={{
-                  background:
-                    index === 1 || neutral
-                      ? colors.outline
-                      : warning
-                        ? colors.warning
-                        : colors.primary,
-                  cornerRadius: radii.full,
-                }}
-              />
-            </View>
-            <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
-              {side.caption}
+              {arrow + deltaLabel}
             </Text>
+            {direction !== 'equal' ? (
+              <Badge
+                label={percentLabel}
+                tone={warning ? 'warning' : neutral ? 'neutral' : 'primary'}
+              />
+            ) : null}
           </View>
-        ))}
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {answer.caption}
-        </Text>
+        </View>
+
+        <AnswerDivider />
+
+        <View layout={{ gap: spacing.md }}>
+          {[answer.current, answer.previous].map((side, index) => (
+            <View key={index === 0 ? 'current' : 'previous'} layout={{ gap: spacing.xs }}>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+                <Text
+                  {...typography.bodyMd}
+                  color={index === 0 ? colors.onSurface : colors.onSurfaceVariant}
+                  numberOfLines={1}
+                  layout={{ flex: 1, flexShrink: 1 }}
+                >
+                  {side.label}
+                </Text>
+                <Text
+                  font={fonts.tabularBold}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  color={colors.onSurface}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 0 }}
+                >
+                  {formatCOP(side.amount)}
+                </Text>
+              </View>
+              <HorizontalBar
+                ratio={Math.abs(side.amount) / max}
+                height={12}
+                color={
+                  index === 1 || neutral
+                    ? colors.outline
+                    : warning
+                      ? colors.warning
+                      : colors.primary
+                }
+              />
+              {side.caption ? (
+                <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+                  {side.caption}
+                </Text>
+              ) : null}
+            </View>
+          ))}
+        </View>
+
+        {answer.caption ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {answer.caption}
+          </Text>
+        ) : null}
       </View>
 
       {answer.footnote ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={2}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>
           {answer.footnote}
         </Text>
       ) : null}
 
       {onSuggestion || onOpenFilter ? (
-        <View layout={{ gap: spacing.sm }}>
-          <AnswerDivider />
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {onSuggestion ? (
-              <Button
-                variant="subtle"
-                size="sm"
-                title="Por categoría"
-                accessibilityLabel="Ver desglose por categoría"
-                onPress={() =>
-                  onSuggestion({
-                    kind: 'breakdown',
-                    grouping: 'category',
-                    compare: undefined,
-                    comparePeriod: undefined,
-                  })
-                }
-              />
-            ) : null}
-            {onSuggestion ? (
-              <Button
-                variant="subtle"
-                size="sm"
-                title="Ver período actual"
-                accessibilityLabel="Ver el período actual"
-                onPress={() => onSuggestion({ compare: undefined, comparePeriod: undefined })}
-              />
-            ) : null}
-            {onOpenFilter ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Ver detalle"
-                accessibilityLabel={`Ver detalle de ${answer.title}`}
-                onPress={() => onOpenFilter(answer.filter)}
-              />
-            ) : null}
-          </View>
-        </View>
+        <AnswerFooter>
+          {onSuggestion ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              title="Por categoría"
+              accessibilityLabel="Ver desglose por categoría"
+              onPress={() =>
+                onSuggestion({
+                  kind: 'breakdown',
+                  grouping: 'category',
+                  compare: undefined,
+                  comparePeriod: undefined,
+                })
+              }
+            />
+          ) : null}
+          {onSuggestion ? (
+            <Button
+              variant="subtle"
+              size="sm"
+              title="Ver período actual"
+              accessibilityLabel="Ver el período actual"
+              onPress={() => onSuggestion({ compare: undefined, comparePeriod: undefined })}
+            />
+          ) : null}
+          {onOpenFilter ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Ver detalle"
+              accessibilityLabel={`Ver detalle de ${answer.title}`}
+              onPress={() => onOpenFilter(answer.filter)}
+            />
+          ) : null}
+        </AnswerFooter>
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

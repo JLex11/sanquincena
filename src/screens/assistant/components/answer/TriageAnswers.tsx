@@ -1,5 +1,5 @@
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { memo, useRef } from 'react'
+import { Fragment, memo, useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Badge, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
@@ -9,7 +9,7 @@ import { useTheme } from '../../../../theme/tokens'
 import { useReceiptImage } from '../../../receipts/useReceiptImage'
 import { visibleInboxTotal } from '../../triageSnapshot'
 import { previewAmount } from '../bankPreview'
-import { AnswerDivider } from './answerParts'
+import { AnswerDivider, AnswerFrame, ShareDot } from './answerParts'
 
 type InboxAnswerData = Extract<ChatAnswer, { kind: 'inbox' }>
 type ReceiptsAnswerData = Extract<ChatAnswer, { kind: 'receipts' }>
@@ -25,34 +25,27 @@ export interface ReceiptsAnswerProps {
   onOpenReceipt?: (itemId: string) => void
 }
 
-function TriageHeader({ answer }: { answer: InboxAnswerData | ReceiptsAnswerData }) {
-  const { colors, spacing, typography } = useTheme()
+function useTriageHeaderProps(answer: InboxAnswerData | ReceiptsAnswerData) {
+  const { colors } = useTheme()
   const ref = useRef<ViewRef | null>(null)
   useAccessibility(ref, `${answer.title}. ${answer.caption}`, 'text', true, false, () => {})
   const inbox = answer.kind === 'inbox'
-  return (
-    <View ref={ref} layout={{ gap: spacing.sm }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Icon
-          name={inbox ? 'mail' : 'receipt'}
-          resizeMode="contain"
-          layout={{ width: 18, height: 18 }}
-          style={{ tintColor: colors.primary }}
-        />
-        <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
-          {inbox ? 'Bandeja' : `Comprobantes · ${answer.total}`}
-        </Text>
-        {inbox && answer.total > 0 ? (
-          <Badge size="sm" tone="warning" label={`${answer.total} por revisar`} />
-        ) : null}
-      </View>
-      {answer.total === 0 ? (
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-          {answer.caption}
-        </Text>
-      ) : null}
-    </View>
-  )
+  return {
+    title: inbox ? 'Bandeja' : `Comprobantes · ${answer.total}`,
+    headerRef: ref,
+    leading: (
+      <Icon
+        name={inbox ? 'mail' : 'receipt'}
+        resizeMode="contain"
+        layout={{ width: 18, height: 18, flexShrink: 0 }}
+        style={{ tintColor: colors.onSurfaceVariant }}
+      />
+    ),
+    trailing:
+      inbox && answer.total > 0 ? (
+        <Badge size="sm" tone="warning" label={`${answer.total} por revisar`} />
+      ) : undefined,
+  }
 }
 
 function RowFacts({
@@ -66,7 +59,7 @@ function RowFacts({
   tone: 'primary' | 'warning' | 'neutral'
   inbox?: boolean
 }) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   const ref = useRef<ViewRef | null>(null)
   const date = row.dateISO ? formatSpanishDate(row.dateISO, 'short') : 'Sin fecha'
   const amount = previewAmount(row.amount, row.currency)
@@ -79,15 +72,12 @@ function RowFacts({
     () => {},
   )
   return (
-    <View ref={ref} layout={{ gap: spacing.xs }}>
+    <View ref={ref} layout={{ gap: spacing.xxs, paddingVertical: spacing.xs }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         {inbox ? (
-          <View
-            layout={{ width: spacing.sm, height: spacing.sm }}
-            style={{
-              cornerRadius: radii.full,
-              background: tone === 'warning' ? colors.warning : colors.onSurfaceVariant,
-            }}
+          <ShareDot
+            color={tone === 'warning' ? colors.warning : colors.onSurfaceVariant}
+            size={spacing.sm}
           />
         ) : null}
         <Text
@@ -113,7 +103,7 @@ function RowFacts({
         layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
       >
         <Badge label={status} tone={tone} size="sm" />
-        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+        <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
           {date}
         </Text>
       </View>
@@ -136,8 +126,8 @@ const ReceiptRow = memo(function ReceiptRow({
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View
         layout={{
-          width: 48,
-          height: 62,
+          width: 44,
+          height: 58,
           overflow: 'hidden',
           alignItems: 'center',
           justifyContent: 'center',
@@ -146,12 +136,12 @@ const ReceiptRow = memo(function ReceiptRow({
         style={{ background: colors.surfaceContainerLow, cornerRadius: radii.sm }}
       >
         {image ? (
-          <Image image={image} resizeMode="cover" layout={{ width: 48, height: 62 }} />
+          <Image image={image} resizeMode="cover" layout={{ width: 44, height: 58 }} />
         ) : (
           <Icon
             name="receipt"
             resizeMode="contain"
-            layout={{ width: 24, height: 24 }}
+            layout={{ width: 22, height: 22 }}
             style={{ tintColor: colors.onSurfaceVariant }}
           />
         )}
@@ -185,30 +175,39 @@ const ReceiptRow = memo(function ReceiptRow({
 export function InboxAnswer({ answer, onOpenInbox }: InboxAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const total = visibleInboxTotal(answer.items)
+  const headerProps = useTriageHeaderProps(answer)
   return (
-    <View layout={{ gap: spacing.md }}>
-      <TriageHeader answer={answer} />
-      {answer.items.map((row) => (
-        <RowFacts
-          key={row.id}
-          row={row}
-          inbox
-          status={
-            row.possibleDuplicate
-              ? 'Posible duplicado'
-              : row.amount === undefined
-                ? 'Falta el monto'
-                : row.status === 'review'
-                  ? 'Requiere revisión'
-                  : 'Por revisar'
-          }
-          tone={
-            row.possibleDuplicate || row.status === 'review' || row.amount === undefined
-              ? 'warning'
-              : 'neutral'
-          }
-        />
-      ))}
+    <AnswerFrame {...headerProps}>
+      {answer.total === 0 ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {answer.caption}
+        </Text>
+      ) : null}
+      <View layout={{ gap: spacing.xs }}>
+        {answer.items.map((row, index) => (
+          <Fragment key={row.id}>
+            {index > 0 ? <AnswerDivider /> : null}
+            <RowFacts
+              row={row}
+              inbox
+              status={
+                row.possibleDuplicate
+                  ? 'Posible duplicado'
+                  : row.amount === undefined
+                    ? 'Falta el monto'
+                    : row.status === 'review'
+                      ? 'Requiere revisión'
+                      : 'Por revisar'
+              }
+              tone={
+                row.possibleDuplicate || row.status === 'review' || row.amount === undefined
+                  ? 'warning'
+                  : 'neutral'
+              }
+            />
+          </Fragment>
+        ))}
+      </View>
       {total !== undefined ? (
         <>
           <AnswerDivider />
@@ -221,6 +220,8 @@ export function InboxAnswer({ answer, onOpenInbox }: InboxAnswerProps) {
               fontSize={typography.titleMd.fontSize}
               lineHeight={typography.titleMd.lineHeight}
               color={colors.onSurface}
+              numberOfLines={1}
+              layout={{ flexShrink: 0 }}
             >
               {formatCOP(total)}
             </Text>
@@ -230,18 +231,28 @@ export function InboxAnswer({ answer, onOpenInbox }: InboxAnswerProps) {
       {answer.total > 0 && onOpenInbox ? (
         <Button fullWidth variant="tonal" size="sm" title="Abrir bandeja" onPress={onOpenInbox} />
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }
 
 export function ReceiptsAnswer({ answer, onOpenReceipts, onOpenReceipt }: ReceiptsAnswerProps) {
-  const { spacing } = useTheme()
+  const { colors, spacing, typography } = useTheme()
+  const headerProps = useTriageHeaderProps(answer)
   return (
-    <View layout={{ gap: spacing.md }}>
-      <TriageHeader answer={answer} />
-      {answer.items.map((row) => (
-        <ReceiptRow key={row.id} row={row} onOpen={onOpenReceipt} />
-      ))}
+    <AnswerFrame {...headerProps}>
+      {answer.total === 0 ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          {answer.caption}
+        </Text>
+      ) : null}
+      <View layout={{ gap: spacing.sm }}>
+        {answer.items.map((row, index) => (
+          <Fragment key={row.id}>
+            {index > 0 ? <AnswerDivider /> : null}
+            <ReceiptRow row={row} onOpen={onOpenReceipt} />
+          </Fragment>
+        ))}
+      </View>
       {answer.total > 0 && onOpenReceipts ? (
         <Button
           fullWidth
@@ -251,6 +262,6 @@ export function ReceiptsAnswer({ answer, onOpenReceipts, onOpenReceipt }: Receip
           onPress={onOpenReceipts}
         />
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

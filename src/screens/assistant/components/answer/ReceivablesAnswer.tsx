@@ -2,7 +2,6 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useRef, useState } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Badge, Button } from '../../../../components/ui'
-import { IconTile } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerReceivableRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
@@ -10,7 +9,7 @@ import type { LayoutProps } from '../../../../theme/tokens'
 import { useTheme } from '../../../../theme/tokens'
 import { ExpandableRows } from '../ExpandableRows'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
-import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
+import { AnswerAmount, AnswerDivider, AnswerFooter, AnswerFrame, MetaChip } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerCollectReceivableHandler, AnswerUndoReceivableHandler } from './types'
 
@@ -73,32 +72,19 @@ const ReceivableRow = memo(function ReceivableRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: hasTrailingAction ? spacing.sm : spacing.md,
-        paddingVertical: spacing.xs,
+        paddingVertical: spacing.sm,
       }}
     >
-      <IconTile icon="receivable" />
       <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={1}>
           {row.debtor}
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={1}>
           {`${row.title} · Esperado ${expectedLabel}`}
         </Text>
       </View>
 
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 }}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 }}>
         <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
           <Text
             color={collectedStatus ? colors.primary : colors.onSurface}
@@ -163,7 +149,6 @@ export function ReceivablesAnswer({
   inlineCollections,
   onUndoReceivable,
 }: ReceivablesAnswerProps) {
-  const { colors, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
   const amountRef = useRef<ViewRef | null>(null)
   const pulseEnabled = useAnswerPulseEnabled()
@@ -184,26 +169,16 @@ export function ReceivablesAnswer({
   )
 
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View ref={totalRef} layout={{ gap: spacing.xs }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-          <View layout={{ flex: 1 }}>
-            <Text
-              color={colors.onSurface}
-              fontSize={typography.titleLg.fontSize}
-              lineHeight={typography.titleLg.lineHeight}
-              fontWeight={typography.titleLg.fontWeight}
-              numberOfLines={2}
-            >
-              {answer.title}
-            </Text>
-          </View>
-          <MetaChip label={answer.caption} />
-        </View>
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={totalLabel} />
-        </View>
+    <AnswerFrame
+      title={answer.title}
+      trailing={<MetaChip label={answer.caption} />}
+      headerRef={totalRef}
+    >
+      <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+        <AnswerAmount label={totalLabel} />
       </View>
+
+      {answer.rows.length > 0 ? <AnswerDivider /> : null}
 
       <ExpandableRows
         rows={answer.rows}
@@ -223,29 +198,20 @@ export function ReceivablesAnswer({
       />
 
       {canCollapse ? (
-        <View layout={{ gap: spacing.sm }}>
-          <View
-            layout={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: spacing.sm,
-            }}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              title={expanded ? 'Ver menos' : `Ver todas (${answer.rows.length})`}
-              accessibilityLabel={
-                expanded
-                  ? 'Ver menos cobros pendientes'
-                  : `Ver todos los cobros pendientes: ${answer.rows.length}`
-              }
-              onPress={() => setExpanded((value) => !value)}
-            />
-          </View>
-        </View>
+        <AnswerFooter>
+          <Button
+            variant="ghost"
+            size="sm"
+            title={expanded ? 'Ver menos' : `Ver todas (${answer.rows.length})`}
+            accessibilityLabel={
+              expanded
+                ? 'Ver menos cobros pendientes'
+                : `Ver todos los cobros pendientes: ${answer.rows.length}`
+            }
+            onPress={() => setExpanded((value) => !value)}
+          />
+        </AnswerFooter>
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

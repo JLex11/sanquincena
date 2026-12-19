@@ -7,7 +7,9 @@ const {
   EXTRA_PAYMENT_PRESETS,
   extraPaymentInterestLabel,
   extraPaymentMonthsLabel,
+  simulateDebtAnswerScenario,
   simulateExtraPaymentForAnswer,
+  suggestedExtraPaymentMax,
 } = await import('../DebtsAnswer')
 
 function makeRow(overrides: Partial<AnswerDebtRow> = {}): AnswerDebtRow {
@@ -175,5 +177,87 @@ describe('extra payment labels', () => {
         estimated: false,
       }),
     ).toBe('Sin ahorro')
+  })
+})
+
+describe('suggestedExtraPaymentMax', () => {
+  test('adapts the suggested ceiling to the selected debt balance and payment', () => {
+    const rows = [
+      makeRow({ debtId: 'small', balance: 120_000, monthlyPayment: 60_000 }),
+      makeRow({ debtId: 'large', balance: 3_000_000, monthlyPayment: 300_000 }),
+    ]
+    expect(suggestedExtraPaymentMax(rows, 'small')).toBe(120_000)
+    expect(suggestedExtraPaymentMax(rows, 'large')).toBe(1_500_000)
+    expect(suggestedExtraPaymentMax(rows)).toBe(1_560_000)
+    expect(suggestedExtraPaymentMax([])).toBe(EXTRA_PAYMENT_PRESETS[2])
+  })
+})
+
+describe('simulateDebtAnswerScenario', () => {
+  test('returns payoff date, monthly commitment, and honors strategy and target debt', () => {
+    const rows = [
+      makeRow({ debtId: 'card', name: 'Tarjeta', balance: 2_000_000, monthlyPayment: 200_000 }),
+      makeRow({ debtId: 'loan', name: 'Préstamo', balance: 800_000, monthlyPayment: 150_000 }),
+    ]
+    const debts = [
+      makeDebt({
+        id: 'card',
+        name: 'Tarjeta',
+        balance: 2_000_000,
+        monthlyPayment: 200_000,
+        annualRateEA: 0.32,
+      }),
+      makeDebt({
+        id: 'loan',
+        name: 'Préstamo',
+        kind: 'loan',
+        balance: 800_000,
+        monthlyPayment: 150_000,
+        annualRateEA: 0.12,
+        cutoffDay: undefined,
+      }),
+    ]
+
+    const avalanche = simulateDebtAnswerScenario(rows, 200_000, debts, '2026-12-09', {
+      strategy: 'avalanche',
+    })
+    const snowball = simulateDebtAnswerScenario(rows, 200_000, debts, '2026-12-09', {
+      strategy: 'snowball',
+    })
+    const targeted = simulateDebtAnswerScenario(rows, 200_000, debts, '2026-12-09', {
+      targetDebtId: 'loan',
+    })
+
+    expect(avalanche?.payoffDateISO).not.toBeNull()
+    expect(avalanche?.monthlyCommitted).toBe(350_000)
+    expect(avalanche?.strategy).toBe('avalanche')
+    expect(snowball?.strategy).toBe('snowball')
+    expect((avalanche?.impact.interestSaved ?? 0) >= (snowball?.impact.interestSaved ?? 0)).toBe(
+      true,
+    )
+    expect(targeted?.targetDebtId).toBe('loan')
+    expect(targeted?.monthlyCommitted).toBe(150_000)
+    expect(targeted?.impact.estimated).toBe(false)
+  })
+
+  test('computes fallback payoff date when only answer rows exist', () => {
+    const scenario = simulateDebtAnswerScenario(
+      [makeRow({ balance: 1_000_000, monthlyPayment: 100_000 })],
+      100_000,
+      undefined,
+      '2026-12-09',
+    )
+    expect(scenario?.impact.estimated).toBe(true)
+    expect(scenario?.impact.simulatedMonths).toBe(5)
+    expect(scenario?.payoffDateISO).toBe('2027-05-09')
+    expect(scenario?.monthlyCommitted).toBe(100_000)
+  })
+
+  test('returns null when targetDebtId does not match any active row', () => {
+    expect(
+      simulateDebtAnswerScenario([makeRow({ debtId: 'a' })], 50_000, undefined, '2026-12-09', {
+        targetDebtId: 'missing',
+      }),
+    ).toBeNull()
   })
 })

@@ -16,7 +16,6 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Icon } from '../../assets/icons'
 import {
   Button,
   Card,
@@ -291,11 +290,6 @@ const TurnRow = memo(function TurnRow({
             </Text>
           ) : null}
           <View layout={{ gap: spacing.sm }}>
-            <Icon
-              name="sparkle"
-              layout={{ width: 22, height: 22 }}
-              style={{ tintColor: colors.primary }}
-            />
             {stale && !readOnly ? (
               <Card
                 variant="warning"
@@ -330,6 +324,7 @@ const TurnRow = memo(function TurnRow({
                     answer={turn.answer}
                     debts={debts}
                     todayISO={todayISO}
+                    readOnly={readOnly}
                     {...(cardHandlers ?? {})}
                   />
                 </AnswerTransition>

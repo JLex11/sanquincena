@@ -26,6 +26,7 @@ export interface AnswerViewEnvironment {
   handlers: AnswerHandlers
   debts?: readonly Debt[]
   todayISO?: string
+  readOnly?: boolean
 }
 
 export interface AnswerViewProps<K extends ViewId> extends AnswerViewEnvironment {
@@ -42,13 +43,17 @@ type MetricViewProps = {
   answer: MetricAnswerData
   handlers: AnswerHandlers
   todayISO?: string
+  debts?: readonly Debt[]
+  readOnly?: boolean
 }
 
-function renderMetric({ answer, handlers, todayISO }: MetricViewProps): ReactNode {
+function renderMetric({ answer, handlers, todayISO, debts, readOnly }: MetricViewProps): ReactNode {
   return (
     <MetricAnswer
       answer={answer}
       todayISO={todayISO}
+      debts={debts}
+      readOnly={readOnly}
       onSuggestion={handlers.onSuggestion}
       onOpenFilter={handlers.onOpenFilter}
     />
@@ -98,8 +103,10 @@ const ANSWER_VIEW_REGISTRY: AnswerViewRegistry = {
       inlinePaidKeys={handlers.inlinePaidKeys}
     />
   ),
-  'answer.projection': ({ answer }) => <ProjectionAnswer answer={answer} />,
-  'answer.debts': ({ answer, handlers, debts, todayISO }) => (
+  'answer.projection': ({ answer, readOnly }) => (
+    <ProjectionAnswer answer={answer} readOnly={readOnly} />
+  ),
+  'answer.debts': ({ answer, handlers, debts, todayISO, readOnly }) => (
     <DebtsAnswer
       answer={answer}
       onPayDebt={handlers.onPayDebt}
@@ -107,6 +114,7 @@ const ANSWER_VIEW_REGISTRY: AnswerViewRegistry = {
       onUndoDebtPayment={handlers.onUndoDebtPayment}
       debts={debts}
       todayISO={todayISO}
+      readOnly={readOnly}
     />
   ),
   'answer.receivables': ({ answer, handlers }) => (

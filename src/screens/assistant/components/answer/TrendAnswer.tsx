@@ -1,40 +1,61 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef } from 'react'
-import { Button } from '../../../../components/ui'
+import { useRef, useState } from 'react'
+import { Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { trendQuickChips } from './answerChips'
-import { scopeLabel, trendMonthLabel, trendTotals } from './answerLabels'
-import { AnswerDivider, MetaChip, ScopeBadge } from './answerParts'
+import { scopeLabel, type TrendChartMode, trendMonthLabel, trendTotals } from './answerLabels'
+import {
+  AnswerDivider,
+  AnswerFooter,
+  AnswerFrame,
+  MetricGridCell,
+  ScopeBadge,
+  ShareDot,
+} from './answerParts'
 import { ChatBarChart } from './ChatBarChart'
 import type { AnswerHandlers } from './types'
 
 type TrendAnswerData = Extract<ChatAnswer, { kind: 'trend' }>
+
+const SERIES_OPTIONS = [
+  { value: 'both', label: 'Ambos' },
+  { value: 'expense', label: 'Gastos' },
+  { value: 'income', label: 'Ingresos' },
+] as const
 
 export interface TrendAnswerProps extends AnswerHandlers {
   answer: TrendAnswerData
   todayISO?: string
 }
 
-/** Monthly expense/income trend with native bars and per-month labels. */
+/** Monthly expense/income trend with interactive bars, series toggle and KPI summaries. */
 export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: TrendAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
+  const [seriesMode, setSeriesMode] = useState<TrendChartMode>('both')
+  const [selectedMonthISO, setSelectedMonthISO] = useState<string | undefined>(undefined)
+
   const totals = trendTotals(answer.months)
   const quickChips = trendQuickChips(answer, todayISO)
   const monthWord = answer.months.length === 1 ? 'mes' : 'meses'
-  const mode = answer.filter.kind ?? 'both'
+  const fixedMode = answer.filter.kind
+  const mode: TrendChartMode = fixedMode ?? seriesMode
   const series = mode === 'both' ? (['expense', 'income'] as const) : [mode]
   const title =
-    mode === 'both'
-      ? answer.title
-      : mode === 'expense'
-        ? 'Tendencia de gastos'
-        : 'Tendencia de ingresos'
+    fixedMode === 'expense'
+      ? 'Tendencia de gastos'
+      : fixedMode === 'income'
+        ? 'Tendencia de ingresos'
+        : answer.title
   const first = answer.months[0]
   const last = answer.months[answer.months.length - 1]
+  const selectedMonth = selectedMonthISO
+    ? answer.months.find((month) => month.monthISO === selectedMonthISO)
+    : undefined
+  const showSeriesToggle = !fixedMode && answer.months.length > 0
 
   useAccessibility(
     summaryRef,
@@ -55,129 +76,197 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
   )
 
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View
-        ref={summaryRef}
-        layout={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}
-      >
-        <View layout={{ flex: 1, gap: spacing.xs }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={2}
-          >
-            {title}
-          </Text>
-          <Text
-            color={colors.onSurfaceVariant}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
-            numberOfLines={1}
-          >
-            {answer.caption}
-          </Text>
-        </View>
-        <ScopeBadge scope={answer.scope} />
-      </View>
+    <AnswerFrame
+      title={title}
+      trailing={<ScopeBadge scope={answer.scope} />}
+      headerRef={summaryRef}
+    >
+      {answer.caption ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={1}>
+          {answer.caption}
+        </Text>
+      ) : null}
 
-      <ChatBarChart months={answer.months} mode={mode} />
+      {showSeriesToggle ? (
+        <SegmentedControl
+          options={SERIES_OPTIONS}
+          value={seriesMode}
+          onChange={setSeriesMode}
+          fullWidth
+        />
+      ) : null}
 
-      {first && last
-        ? series.map((kind) => {
-            const delta = Math.max(0, last[kind]) - Math.max(0, first[kind])
-            const unfavorable = kind === 'expense' ? delta > 0 : delta < 0
-            return (
-              <View key={kind} layout={{ gap: spacing.sm }}>
-                <AnswerDivider />
-                <MetaChip
-                  dotColor={
-                    mode === 'both' && kind === 'expense' ? colors.onSurfaceVariant : colors.primary
-                  }
-                  tabular
-                  label={`${kind === 'expense' ? 'Gasto' : 'Ingreso'} ${formatCOP(totals[kind])}`}
+      <ChatBarChart
+        months={answer.months}
+        mode={mode}
+        selectedMonthISO={selectedMonthISO}
+        onSelectMonth={answer.months.length > 1 ? setSelectedMonthISO : undefined}
+      />
+
+      {answer.months.length > 1 && !selectedMonth ? (
+        <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+          Toca un mes para ver su detalle.
+        </Text>
+      ) : null}
+
+      {selectedMonth ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerDivider />
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.sm,
+            }}
+          >
+            <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={1}>
+              {trendMonthLabel(selectedMonth)}
+            </Text>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Ver todos"
+              accessibilityLabel="Volver al resumen de todos los meses"
+              onPress={() => setSelectedMonthISO(undefined)}
+              layout={{ flexShrink: 0 }}
+            />
+          </View>
+          {mode === 'both' ? (
+            <View layout={{ gap: spacing.md }}>
+              <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                <MetricGridCell
+                  label="Gasto"
+                  value={formatCOP(Math.max(0, selectedMonth.expense))}
                 />
-                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
-                    Promedio mensual
-                  </Text>
-                  <Text
-                    font={fonts.tabularBold}
-                    fontSize={typography.titleMd.fontSize}
-                    color={colors.onSurface}
-                  >
-                    {formatCOP(totals[kind] / answer.months.length)}
-                  </Text>
-                </View>
+                <MetricGridCell
+                  label="Ingreso"
+                  value={formatCOP(Math.max(0, selectedMonth.income))}
+                />
+              </View>
+              <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                <MetricGridCell
+                  label="Diferencia"
+                  value={formatCOP(
+                    Math.max(0, selectedMonth.income) - Math.max(0, selectedMonth.expense),
+                    { signed: true },
+                  )}
+                  tone={
+                    selectedMonth.income - selectedMonth.expense > 0
+                      ? 'positive'
+                      : selectedMonth.income - selectedMonth.expense < 0
+                        ? 'negative'
+                        : 'default'
+                  }
+                />
+              </View>
+            </View>
+          ) : (
+            <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+              <MetricGridCell
+                label={mode === 'expense' ? 'Gasto del mes' : 'Ingreso del mes'}
+                value={formatCOP(Math.max(0, selectedMonth[mode]))}
+              />
+              <MetricGridCell
+                label="Vs. promedio"
+                value={formatCOP(
+                  Math.max(0, selectedMonth[mode]) - totals[mode] / answer.months.length,
+                  { signed: true },
+                )}
+                tone={
+                  Math.max(0, selectedMonth[mode]) === totals[mode] / answer.months.length
+                    ? 'default'
+                    : (
+                          mode === 'expense'
+                            ? selectedMonth[mode] > totals[mode] / answer.months.length
+                            : selectedMonth[mode] < totals[mode] / answer.months.length
+                        )
+                      ? 'negative'
+                      : 'positive'
+                }
+              />
+            </View>
+          )}
+        </View>
+      ) : first && last ? (
+        series.map((kind) => {
+          const delta = Math.max(0, last[kind]) - Math.max(0, first[kind])
+          const unfavorable = kind === 'expense' ? delta > 0 : delta < 0
+          const dotColor =
+            mode === 'both' && kind === 'expense' ? colors.onSurfaceVariant : colors.primary
+          return (
+            <View key={kind} layout={{ gap: spacing.sm }}>
+              <AnswerDivider />
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+                <ShareDot color={dotColor} />
+                <Text
+                  {...typography.titleMd}
+                  color={colors.onSurface}
+                  layout={{ flex: 1, flexShrink: 1 }}
+                  numberOfLines={1}
+                >
+                  {kind === 'expense' ? 'Gasto total' : 'Ingreso total'}
+                </Text>
+                <Text
+                  font={fonts.tabularBold}
+                  fontSize={typography.titleMd.fontSize}
+                  lineHeight={typography.titleMd.lineHeight}
+                  color={colors.onSurface}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 0 }}
+                >
+                  {formatCOP(totals[kind])}
+                </Text>
+              </View>
+              <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                <MetricGridCell
+                  label="Promedio mensual"
+                  value={formatCOP(totals[kind] / answer.months.length)}
+                />
                 {answer.months.length > 1 ? (
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                    <Text
-                      {...typography.bodySm}
-                      color={colors.onSurfaceVariant}
-                      layout={{ flex: 1 }}
-                    >{`${trendMonthLabel(first)} a ${trendMonthLabel(last)}`}</Text>
-                    <Text
-                      font={fonts.tabularBold}
-                      fontSize={typography.titleMd.fontSize}
-                      color={
-                        delta === 0
-                          ? colors.onSurface
-                          : unfavorable
-                            ? colors.onWarningContainer
-                            : colors.primary
-                      }
-                    >
-                      {formatCOP(delta, { signed: true })}
-                    </Text>
-                  </View>
+                  <MetricGridCell
+                    label={`${trendMonthLabel(first)} a ${trendMonthLabel(last)}`}
+                    value={formatCOP(delta, { signed: true })}
+                    tone={delta === 0 ? 'default' : unfavorable ? 'negative' : 'positive'}
+                  />
                 ) : null}
               </View>
-            )
-          })
-        : null}
+            </View>
+          )
+        })
+      ) : null}
 
       {answer.footnote ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={3}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={3}>
           {answer.footnote}
         </Text>
       ) : null}
 
       {onOpenFilter || (onSuggestion && quickChips.length > 0) ? (
-        <View layout={{ gap: spacing.sm }}>
-          <AnswerDivider />
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {onSuggestion
-              ? quickChips.map((item) => (
-                  <Button
-                    key={item.label}
-                    variant="subtle"
-                    size="sm"
-                    title={item.label}
-                    accessibilityLabel={item.label}
-                    onPress={() => onSuggestion(item.patch)}
-                  />
-                ))
-              : null}
-            {onOpenFilter ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Ver detalle"
-                accessibilityLabel={`Ver detalle de ${answer.title}`}
-                onPress={() => onOpenFilter(answer.filter)}
-              />
-            ) : null}
-          </View>
-        </View>
+        <AnswerFooter>
+          {onSuggestion
+            ? quickChips.map((item) => (
+                <Button
+                  key={item.label}
+                  variant="subtle"
+                  size="sm"
+                  title={item.label}
+                  accessibilityLabel={item.label}
+                  onPress={() => onSuggestion(item.patch)}
+                />
+              ))
+            : null}
+          {onOpenFilter ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Ver detalle"
+              accessibilityLabel={`Ver detalle de ${answer.title}`}
+              onPress={() => onOpenFilter(answer.filter)}
+            />
+          ) : null}
+        </AnswerFooter>
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

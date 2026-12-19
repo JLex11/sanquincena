@@ -10,9 +10,11 @@ export interface AnswerCardProps extends AnswerHandlers {
   debts?: readonly Debt[]
   /** Reference date for the extra-payment estimate. Defaults to today. */
   todayISO?: string
+  /** Archived history turns stay strictly read-only. */
+  readOnly?: boolean
 }
 
-/** The conversation owns the surface and page margins for every answer. */
-export function AnswerCard({ answer, debts, todayISO, ...handlers }: AnswerCardProps) {
-  return renderAnswerView(resolveAnswerView(answer), { handlers, debts, todayISO })
+/** Each answer view renders its heading above the bordered card surface via AnswerFrame. */
+export function AnswerCard({ answer, debts, todayISO, readOnly, ...handlers }: AnswerCardProps) {
+  return renderAnswerView(resolveAnswerView(answer), { handlers, debts, todayISO, readOnly })
 }

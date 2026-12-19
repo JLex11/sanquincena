@@ -1,9 +1,10 @@
-import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
 import { Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { useTheme } from '../../../../theme/tokens'
+import { AnswerFooter, AnswerFrame } from './answerParts'
 import type { AnswerHandlers } from './types'
 
 type ClarifyAnswerData = Extract<ChatAnswer, { kind: 'clarify' }>
@@ -13,35 +14,19 @@ export interface ClarifyAnswerProps extends AnswerHandlers {
 }
 
 export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAnswerProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
 
   useAccessibility(summaryRef, `${answer.title}. ${answer.body}`, 'text', true, false, () => {})
 
   return (
-    <View layout={{ gap: spacing.sm }}>
-      <View ref={summaryRef} layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={2}
-        >
-          {answer.title}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodyMd.fontSize}
-          lineHeight={typography.bodyMd.lineHeight}
-          fontWeight={typography.bodyMd.fontWeight}
-        >
-          {answer.body}
-        </Text>
-      </View>
+    <AnswerFrame title={answer.title} headerRef={summaryRef}>
+      <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+        {answer.body}
+      </Text>
 
       {answer.suggestions.length > 0 ? (
-        <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <AnswerFooter>
           {answer.suggestions.map((suggestion) => (
             <Button
               key={`${suggestion.label}-${JSON.stringify(suggestion.patch)}`}
@@ -53,10 +38,16 @@ export function ClarifyAnswer({ answer, onSuggestion, onOpenFilter }: ClarifyAns
               onPress={() => onSuggestion?.(suggestion.patch)}
             />
           ))}
-        </View>
+        </AnswerFooter>
       ) : onOpenFilter ? (
-        <Button variant="tonal" title="Ver movimientos" onPress={() => onOpenFilter({})} />
+        <Button
+          fullWidth
+          variant="tonal"
+          size="sm"
+          title="Ver movimientos"
+          onPress={() => onOpenFilter({})}
+        />
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

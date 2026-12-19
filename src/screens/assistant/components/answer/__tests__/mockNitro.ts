@@ -21,6 +21,7 @@ mock.module('nitro-ui-renderer', () => ({
 }))
 
 mock.module('../../../../../components/ui', () => ({
+  AmountSlider: () => null,
   Badge: () => null,
   Button: () => null,
   Card: () => null,

@@ -13,7 +13,7 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 
 | Pieza | Forma verificada |
 |---|---|
-| Respuesta | Un símbolo de destello introduce la respuesta sobre la superficie continua. El importe tabular ajusta su tamaño al espacio y los elementos secundarios se organizan por filas. |
+| Respuesta | Sin icono de destello: `AnswerFrame` sitúa el título (y el `ScopeBadge`/`MetaChip` cuando aplica) encima de la `Card` `surface` (borde `outlineVariant`, radio `lg`, sin sombra) sobre el lienzo `canvas`. Dentro de la card va el importe tabular en `onSurface` (o `primary`/`error` cuando indica signo/disponibilidad) sin partir dígitos, barras apiladas (`StackedShareBar`) o de comparación (`HorizontalBar`), cuadrículas KPI de 2 columnas (`MetricGridCell`), filas tipográficas con divisor hairline y acciones agrupadas en `AnswerFooter`. |
 | Preview en vivo | Tarjeta compacta `low` con cifra y contexto. Comparaciones y tendencias incluyen «Responder». Las aclaraciones muestran el primer dato pendiente y conservan los valores ya entendidos. |
 | Recibo | Tipo de operación, cifra tabular y acciones. Conserva la procedencia de los datos al confirmar. Los recibos antiguos sin detalles mantienen su descripción. |
 | Handoffs (deuda, cobro, transferencia) | Tarjeta `low` con monto, contraparte o bolsillos y «Abrir formulario». Las transferencias permiten elegir destino y confirmar desde el asistente. |

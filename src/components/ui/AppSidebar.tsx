@@ -87,6 +87,7 @@ import {
   sidebarOpenRampProgress,
   sidebarOpenRampTuning,
 } from './sidebarGesture'
+import { isPointInSidebarExclusion } from './sidebarGestureExclusion'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -795,7 +796,16 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         // current MOVE location here, and its drift could carry a swipe
         // that began inside the zone past its top/bottom edge.
         const translation = recognizer.translation(view)
-        const startY = sidebarGestureStartY(recognizer.locationInAttachedView().y, translation.y)
+        const location = recognizer.locationInAttachedView()
+        const startY = sidebarGestureStartY(location.y, translation.y)
+        try {
+          const hostFrame = view.getFrameInWindow()
+          const windowStartX = hostFrame.x + (location.x - translation.x)
+          const windowStartY = hostFrame.y + startY
+          if (isPointInSidebarExclusion(windowStartX, windowStartY)) return false
+        } catch {
+          // Skip dynamic exclusion if the host frame is unavailable.
+        }
         const contentTop = insetsTopRef.current + 64
         const carouselBottom = movimientosCarouselExclusionBottom(
           typographyRef.current,

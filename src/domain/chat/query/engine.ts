@@ -1498,6 +1498,9 @@ function buildProjection(
         (breach) => breach.dateISO >= todayISO && breach.dateISO <= endISO,
       ).length
 
+  const floor =
+    Number.isFinite(state.liquidityFloor) && state.liquidityFloor >= 0 ? state.liquidityFloor : 0
+
   return {
     kind: 'projection',
     title: estimated ? 'Con gastos habituales' : 'Cómo voy',
@@ -1509,6 +1512,7 @@ function buildProjection(
       total: finiteOrZero(point.total),
     })),
     breaches,
+    floor,
     caption: `Proyección hasta el ${formatSpanishDate(last.dateISO, 'short')}${estimated ? ' con gastos habituales' : ''}`,
   }
 }

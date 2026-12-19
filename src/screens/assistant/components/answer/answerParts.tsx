@@ -1,8 +1,9 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { Badge } from '../../../../components/ui'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import type { ReactNode, RefObject } from 'react'
+import { Badge, Card } from '../../../../components/ui'
 import type { QueryScope } from '../../../../domain/chat/query/types'
-import { useTheme } from '../../../../theme/tokens'
-import { scopeBadgeTone, scopeLabel } from './answerLabels'
+import { type ThemePalette, useTheme } from '../../../../theme/tokens'
+import { scopeBadgeTone, scopeLabel, shareBarWidth } from './answerLabels'
 
 export interface ScopeBadgeProps {
   scope?: QueryScope
@@ -20,7 +21,61 @@ export function AnswerDivider() {
   return <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
 }
 
-export function AnswerAmount({ label, negative = false }: { label: string; negative?: boolean }) {
+/** Title (and optional badge/chip) sitting outside and above the bordered answer card. */
+export function AnswerFrame({
+  title,
+  trailing,
+  leading,
+  headerRef,
+  children,
+}: {
+  title: string
+  trailing?: ReactNode
+  leading?: ReactNode
+  headerRef?: RefObject<ViewRef | null>
+  children: ReactNode
+}) {
+  const { colors, spacing, typography } = useTheme()
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      <View
+        ref={headerRef}
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+          paddingHorizontal: spacing.xxs,
+        }}
+      >
+        {leading}
+        <Text
+          {...typography.titleLg}
+          color={colors.onSurface}
+          numberOfLines={2}
+          layout={{ flex: 1, flexShrink: 1 }}
+        >
+          {title}
+        </Text>
+        {trailing}
+      </View>
+      <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.md }}>
+        {children}
+      </Card>
+    </View>
+  )
+}
+
+export type AnswerAmountTone = 'default' | 'positive' | 'negative'
+
+export function AnswerAmount({
+  label,
+  negative = false,
+  tone,
+}: {
+  label: string
+  negative?: boolean
+  tone?: AnswerAmountTone
+}) {
   const { colors, fonts, typography, fontScale } = useTheme()
   const length = label.length * fontScale
   const size =
@@ -29,10 +84,171 @@ export function AnswerAmount({ label, negative = false }: { label: string; negat
       : length > 12
         ? typography.headlineLg
         : typography.displayLgMobile
+  const resolvedTone: AnswerAmountTone = tone ?? (negative ? 'negative' : 'default')
+  const color =
+    resolvedTone === 'negative'
+      ? colors.error
+      : resolvedTone === 'positive'
+        ? colors.primary
+        : colors.onSurface
   return (
-    <Text {...size} font={fonts.tabularBold} color={negative ? colors.error : colors.primary}>
+    <Text
+      {...size}
+      font={fonts.tabularBold}
+      color={color}
+      numberOfLines={1}
+      layout={{ flexShrink: 0 }}
+    >
       {label}
     </Text>
+  )
+}
+
+/** Ordered categorical palette for stacked distribution bars and dot legends. */
+export function answerSharePalette(colors: ThemePalette): readonly string[] {
+  return [colors.primary, colors.warning, colors.tertiary, colors.outline, colors.secondary]
+}
+
+export interface StackedShareSegment {
+  key: string
+  /** Ratio between 0 and 1. Zero or invalid segments are skipped. */
+  share: number
+  color: string
+}
+
+/** Contiguous rounded bar used for balance and spending distributions. */
+export function StackedShareBar({
+  segments,
+  height = 12,
+}: {
+  segments: readonly StackedShareSegment[]
+  height?: number
+}) {
+  const { colors, radii } = useTheme()
+  const visible = segments.filter((segment) => Number.isFinite(segment.share) && segment.share > 0)
+  if (visible.length === 0) return null
+  return (
+    <View
+      layout={{ flexDirection: 'row', height, overflow: 'hidden', width: '100%' }}
+      style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
+    >
+      {visible.map((segment) => (
+        <View
+          key={segment.key}
+          layout={{ width: shareBarWidth(segment.share), height }}
+          style={{ background: segment.color }}
+        />
+      ))}
+    </View>
+  )
+}
+
+/** Single rounded progress bar on a subtle neutral track. */
+export function HorizontalBar({
+  ratio,
+  color,
+  height = 10,
+}: {
+  ratio: number
+  color: string
+  height?: number
+}) {
+  const { colors, radii } = useTheme()
+  return (
+    <View
+      layout={{ width: '100%', height, overflow: 'hidden' }}
+      style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
+    >
+      <View
+        layout={{ width: shareBarWidth(ratio), height }}
+        style={{ background: color, cornerRadius: radii.full }}
+      />
+    </View>
+  )
+}
+
+/** Small circular legend marker paired with a row label. */
+export function ShareDot({ color, size = 8 }: { color: string; size?: number }) {
+  const { radii } = useTheme()
+  return (
+    <View
+      layout={{ width: size, height: size, flexShrink: 0 }}
+      style={{ background: color, cornerRadius: radii.full }}
+    />
+  )
+}
+
+/** Label-over-value KPI cell used in clean two-column grids inside answer cards. */
+export function MetricGridCell({
+  label,
+  value,
+  tone = 'default',
+  tabular = true,
+  caption,
+}: {
+  label: string
+  value: string
+  tone?: AnswerAmountTone
+  tabular?: boolean
+  caption?: string
+}) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  const valueColor =
+    tone === 'negative' ? colors.error : tone === 'positive' ? colors.primary : colors.onSurface
+  return (
+    <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.labelMd.fontSize}
+        lineHeight={typography.labelMd.lineHeight}
+        fontWeight={typography.labelMd.fontWeight}
+        numberOfLines={2}
+      >
+        {label}
+      </Text>
+      <Text
+        color={valueColor}
+        font={tabular ? fonts.tabularBold : undefined}
+        fontSize={typography.titleLg.fontSize}
+        lineHeight={typography.titleLg.lineHeight}
+        fontWeight={tabular ? undefined : typography.titleLg.fontWeight}
+        numberOfLines={1}
+        layout={{ flexShrink: 0 }}
+      >
+        {value}
+      </Text>
+      {caption ? (
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+          numberOfLines={1}
+        >
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
+/** Hairline-separated footer row holding compact follow-up chips and ghost actions. */
+export function AnswerFooter({ children }: { children: ReactNode }) {
+  const { spacing } = useTheme()
+  return (
+    <View layout={{ gap: spacing.sm }}>
+      <AnswerDivider />
+      <View
+        layout={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: spacing.sm,
+        }}
+      >
+        {children}
+      </View>
+    </View>
   )
 }
 
@@ -65,12 +281,7 @@ export function MetaChip({ label, dotColor, tabular = false }: MetaChipProps) {
       }}
       style={{ background: colors.surfaceContainerLow, cornerRadius: radii.full }}
     >
-      {dotColor ? (
-        <View
-          layout={{ width: spacing.sm, height: spacing.sm, flexShrink: 0 }}
-          style={{ background: dotColor, cornerRadius: radii.full }}
-        />
-      ) : null}
+      {dotColor ? <ShareDot color={dotColor} size={spacing.sm} /> : null}
       <Text
         color={colors.onSurfaceVariant}
         font={tabular ? fonts.tabularBold : undefined}

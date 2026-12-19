@@ -1,16 +1,22 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useMemo, useRef, useState } from 'react'
-import { Badge, Button } from '../../../../components/ui'
-import { IconTile } from '../../../../components/ui/TabSurface'
+import { AmountSlider, Badge, Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerDebtRow, ChatAnswer } from '../../../../domain/chat/query/types'
-import { buildDebtPlan } from '../../../../domain/debtPlan'
+import { addMonthsClamped, buildDebtPlan, type DebtStrategy } from '../../../../domain/debtPlan'
 import { formatCOP, formatSpanishDate, todayISODate } from '../../../../domain/format'
 import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
 import { ExpandableRows } from '../ExpandableRows'
 import { EVENT_PREVIEW_COUNT } from './answerLabels'
-import { AnswerAmount, AnswerDivider, MetaChip } from './answerParts'
+import {
+  AnswerAmount,
+  AnswerDivider,
+  AnswerFooter,
+  AnswerFrame,
+  MetaChip,
+  MetricGridCell,
+} from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerPayDebtHandler, AnswerUndoDebtPaymentHandler } from './types'
 
@@ -18,6 +24,11 @@ type DebtsAnswerData = Extract<ChatAnswer, { kind: 'debts' }>
 
 /** Extra-payment chips shown by the inline simulator. */
 export const EXTRA_PAYMENT_PRESETS = [50_000, 100_000, 200_000] as const
+
+const STRATEGY_OPTIONS = [
+  { value: 'avalanche', label: 'Avalancha' },
+  { value: 'snowball', label: 'Bola de nieve' },
+] as const
 
 export interface ExtraPaymentImpact {
   /** Extra monthly principal used for the estimate. */
@@ -32,20 +43,69 @@ export interface ExtraPaymentImpact {
   estimated: boolean
 }
 
+export interface DebtAnswerScenarioOptions {
+  strategy?: DebtStrategy
+  targetDebtId?: string
+}
+
+export interface DebtAnswerScenario {
+  impact: ExtraPaymentImpact
+  payoffDateISO: string | null
+  /** Current monthly commitment for the simulated scope; null if unknown. */
+  monthlyCommitted: number | null
+  strategy: DebtStrategy
+  targetDebtId: string | null
+}
+
+function activeDebtRows(rows: readonly AnswerDebtRow[], targetDebtId?: string): AnswerDebtRow[] {
+  return rows.filter(
+    (row) =>
+      Number.isFinite(row.balance) &&
+      row.balance > 0 &&
+      (targetDebtId === undefined || row.debtId === targetDebtId),
+  )
+}
+
+/** Suggested slider ceiling adapted to the simulated debt balance and payment. */
+export function suggestedExtraPaymentMax(
+  rows: readonly AnswerDebtRow[],
+  targetDebtId?: string,
+): number {
+  const activeRows = activeDebtRows(rows, targetDebtId)
+  if (activeRows.length === 0) return EXTRA_PAYMENT_PRESETS[2]
+
+  let totalBalance = 0
+  let totalPayment = 0
+  for (const row of activeRows) {
+    totalBalance += Math.max(0, Math.round(row.balance))
+    if (Number.isFinite(row.monthlyPayment)) {
+      totalPayment += Math.max(0, Math.round(row.monthlyPayment))
+    }
+  }
+  return Math.max(
+    1,
+    Math.min(totalBalance, Math.max(200_000, totalPayment * 3, Math.round(totalBalance * 0.5))),
+  )
+}
+
 /**
- * Estimates what an extra monthly payment would do without touching state.
- * With full debt records it reuses the month-by-month plan; with only answer
- * rows it falls back to a principal divided by payment approximation.
+ * Estimates a full inline debt scenario (savings, payoff date and monthly commitment)
+ * without mutating state.
  */
-export function simulateExtraPaymentForAnswer(
+export function simulateDebtAnswerScenario(
   rows: readonly AnswerDebtRow[],
   extraAmount: number,
   debts?: readonly Debt[],
   todayISO?: string,
-): ExtraPaymentImpact | null {
+  options: DebtAnswerScenarioOptions = {},
+): DebtAnswerScenario | null {
   const extra = Number.isFinite(extraAmount) && extraAmount > 0 ? Math.round(extraAmount) : 0
-  const activeRows = rows.filter((row) => Number.isFinite(row.balance) && row.balance > 0)
+  const strategy: DebtStrategy = options.strategy ?? 'avalanche'
+  const targetDebtId = options.targetDebtId
+  const activeRows = activeDebtRows(rows, targetDebtId)
   if (extra === 0 || activeRows.length === 0) return null
+
+  const referenceDate = todayISO ?? todayISODate()
 
   if (debts !== undefined && debts.length > 0) {
     const rowIds = new Set(activeRows.map((row) => row.debtId))
@@ -55,16 +115,22 @@ export function simulateExtraPaymentForAnswer(
     )
     if (relevant.length > 0) {
       const plan = buildDebtPlan(relevant, {
-        strategy: 'avalanche',
+        strategy,
         extraMonthly: extra,
-        todayISO: todayISO ?? todayISODate(),
+        todayISO: referenceDate,
       })
       return {
-        extraAmount: extra,
-        monthsSaved: plan.monthsSaved,
-        interestSaved: plan.stuckDebtIds.length === 0 ? Math.max(0, plan.interestSaved) : null,
-        simulatedMonths: plan.months,
-        estimated: false,
+        impact: {
+          extraAmount: extra,
+          monthsSaved: plan.monthsSaved,
+          interestSaved: plan.stuckDebtIds.length === 0 ? Math.max(0, plan.interestSaved) : null,
+          simulatedMonths: plan.months,
+          estimated: false,
+        },
+        payoffDateISO: plan.debtFreeDateISO,
+        monthlyCommitted: plan.monthlyCommitted > 0 ? Math.round(plan.monthlyCommitted) : null,
+        strategy,
+        targetDebtId: targetDebtId ?? null,
       }
     }
   }
@@ -81,23 +147,50 @@ export function simulateExtraPaymentForAnswer(
   }
   if (totalBalance <= 0 || totalPayment <= 0) {
     return {
-      extraAmount: extra,
-      monthsSaved: null,
-      interestSaved: null,
-      simulatedMonths: null,
-      estimated: true,
+      impact: {
+        extraAmount: extra,
+        monthsSaved: null,
+        interestSaved: null,
+        simulatedMonths: null,
+        estimated: true,
+      },
+      payoffDateISO: null,
+      monthlyCommitted: null,
+      strategy,
+      targetDebtId: targetDebtId ?? null,
     }
   }
 
   const baselineMonths = Math.ceil(totalBalance / totalPayment)
   const simulatedMonths = Math.ceil(totalBalance / (totalPayment + extra))
   return {
-    extraAmount: extra,
-    monthsSaved: Math.max(0, baselineMonths - simulatedMonths),
-    interestSaved: null,
-    simulatedMonths,
-    estimated: true,
+    impact: {
+      extraAmount: extra,
+      monthsSaved: Math.max(0, baselineMonths - simulatedMonths),
+      interestSaved: null,
+      simulatedMonths,
+      estimated: true,
+    },
+    payoffDateISO: addMonthsClamped(referenceDate, simulatedMonths),
+    monthlyCommitted: totalPayment,
+    strategy,
+    targetDebtId: targetDebtId ?? null,
   }
+}
+
+/**
+ * Estimates what an extra monthly payment would do without touching state.
+ * With full debt records it reuses the month-by-month plan; with only answer
+ * rows it falls back to a principal divided by payment approximation.
+ */
+export function simulateExtraPaymentForAnswer(
+  rows: readonly AnswerDebtRow[],
+  extraAmount: number,
+  debts?: readonly Debt[],
+  todayISO?: string,
+  options?: DebtAnswerScenarioOptions,
+): ExtraPaymentImpact | null {
+  return simulateDebtAnswerScenario(rows, extraAmount, debts, todayISO, options)?.impact ?? null
 }
 
 export function extraPaymentMonthsLabel(impact: ExtraPaymentImpact): string {
@@ -122,6 +215,8 @@ export interface DebtsAnswerProps {
   debts?: readonly Debt[]
   /** Reference date for the payoff estimate. Defaults to today. */
   todayISO?: string
+  /** Archived history turns stay strictly read-only without inline simulation controls. */
+  readOnly?: boolean
 }
 
 const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
@@ -141,27 +236,14 @@ const DebtRow = memo(function DebtRow({ row }: { row: AnswerDebtRow }) {
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.md,
-        paddingVertical: spacing.xs,
+        paddingVertical: spacing.sm,
       }}
     >
-      <IconTile icon="debts" />
       <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleMd.fontSize}
-          lineHeight={typography.titleMd.lineHeight}
-          fontWeight={typography.titleMd.fontWeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={1}>
           {row.name}
         </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={1}>
           {`Cuota ${paymentLabel}`}
         </Text>
       </View>
@@ -187,6 +269,7 @@ export function DebtsAnswer({
   onUndoDebtPayment,
   debts,
   todayISO,
+  readOnly = false,
 }: DebtsAnswerProps) {
   const { colors, fonts, radii, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
@@ -197,25 +280,87 @@ export function DebtsAnswer({
   const [simulatorOpen, setSimulatorOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [extraAmount, setExtraAmount] = useState<number>(EXTRA_PAYMENT_PRESETS[0])
+  const [committedAmount, setCommittedAmount] = useState<number>(EXTRA_PAYMENT_PRESETS[0])
+  const [targetDebtId, setTargetDebtId] = useState<string | undefined>(undefined)
+  const [strategy, setStrategy] = useState<DebtStrategy>('avalanche')
 
   const totalLabel = formatCOP(answer.total)
   const nextPayment = answer.nextPayment
   const nextPaymentDate = nextPayment ? formatSpanishDate(nextPayment.dateISO, 'medium') : undefined
 
-  const canSimulate = answer.rows.some((row) => Number.isFinite(row.balance) && row.balance > 0)
+  const activeRows = useMemo(() => activeDebtRows(answer.rows), [answer.rows])
+  const matchingDebtCount = useMemo(() => {
+    if (!debts || debts.length === 0) return 0
+    const rowIds = new Set(activeRows.map((row) => row.debtId))
+    return debts.filter(
+      (debt) =>
+        rowIds.has(debt.id) && debt.active && Number.isFinite(debt.balance) && debt.balance > 0,
+    ).length
+  }, [activeRows, debts])
+
+  const effectiveTargetDebtId =
+    targetDebtId !== undefined && activeRows.some((row) => row.debtId === targetDebtId)
+      ? targetDebtId
+      : undefined
+  const canSimulate = !readOnly && activeRows.length > 0
+  const showTargetSelector = activeRows.length > 1
+  const showStrategySelector = effectiveTargetDebtId === undefined && matchingDebtCount > 1
+  const suggestedMax = useMemo(
+    () => suggestedExtraPaymentMax(activeRows, effectiveTargetDebtId),
+    [activeRows, effectiveTargetDebtId],
+  )
   const canCollapse = answer.rows.length > EVENT_PREVIEW_COUNT
-  const impact = useMemo(
+  const scenario = useMemo(
     () =>
       canSimulate && simulatorOpen
-        ? simulateExtraPaymentForAnswer(answer.rows, extraAmount, debts, todayISO)
+        ? simulateDebtAnswerScenario(answer.rows, extraAmount, debts, todayISO, {
+            strategy,
+            targetDebtId: effectiveTargetDebtId,
+          })
         : null,
-    [answer.rows, canSimulate, debts, extraAmount, simulatorOpen, todayISO],
+    [
+      answer.rows,
+      canSimulate,
+      debts,
+      effectiveTargetDebtId,
+      extraAmount,
+      simulatorOpen,
+      strategy,
+      todayISO,
+    ],
   )
+  const impact = scenario?.impact ?? null
+  const canReset =
+    extraAmount !== EXTRA_PAYMENT_PRESETS[0] ||
+    effectiveTargetDebtId !== undefined ||
+    strategy !== 'avalanche'
+
+  const payoffDateLabel = scenario?.payoffDateISO
+    ? formatSpanishDate(scenario.payoffDateISO, 'medium')
+    : 'No estimable'
+  const payoffCaption =
+    impact?.simulatedMonths !== null && impact?.simulatedMonths !== undefined
+      ? impact.simulatedMonths === 1
+        ? '1 mes'
+        : `${impact.simulatedMonths} meses`
+      : undefined
+  const monthlyTotalLabel =
+    scenario?.monthlyCommitted !== null && scenario?.monthlyCommitted !== undefined
+      ? formatCOP(scenario.monthlyCommitted + extraAmount)
+      : formatCOP(extraAmount)
+  const monthlyTotalCaption =
+    scenario?.monthlyCommitted !== null && scenario?.monthlyCommitted !== undefined
+      ? 'Cuotas + abono'
+      : 'Solo abono extra'
 
   const impactA11yLabel = impact
-    ? `Abono extra de ${formatCOP(impact.extraAmount)}. Plazo: ${extraPaymentMonthsLabel(impact)}. Intereses: ${extraPaymentInterestLabel(impact)}. ${impact.estimated ? 'Cálculo aproximado; no modifica tus deudas.' : 'Cálculo estimado; no modifica tus deudas.'}`
+    ? `Abono extra de ${formatCOP(impact.extraAmount)}. Plazo: ${extraPaymentMonthsLabel(impact)}. Intereses: ${extraPaymentInterestLabel(impact)}. Libre de deudas: ${payoffDateLabel}. Total al mes: ${monthlyTotalLabel}. ${impact.estimated ? 'Cálculo aproximado; no modifica tus deudas.' : 'Simulación; no modifica tus deudas.'}`
     : undefined
-  const impactPulseValue = impact ? `${impact.monthsSaved}|${impact.interestSaved}` : undefined
+  // Pulse only on discrete selections or drag end, never on every drag frame.
+  const impactPulseValue =
+    impact && committedAmount === extraAmount
+      ? `${committedAmount}|${strategy}|${effectiveTargetDebtId ?? 'all'}`
+      : undefined
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
@@ -244,26 +389,29 @@ export function DebtsAnswer({
   )
   useAccessibility(impactRef, impactA11yLabel, 'text', true, false, () => {})
 
+  const applyPreset = (amount: number) => {
+    setExtraAmount(amount)
+    setCommittedAmount(amount)
+  }
+
+  const resetSimulator = () => {
+    setExtraAmount(EXTRA_PAYMENT_PRESETS[0])
+    setCommittedAmount(EXTRA_PAYMENT_PRESETS[0])
+    setTargetDebtId(undefined)
+    setStrategy('avalanche')
+  }
+
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View ref={totalRef} layout={{ gap: spacing.xs }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Text
-            color={colors.onSurface}
-            fontSize={typography.titleLg.fontSize}
-            lineHeight={typography.titleLg.lineHeight}
-            fontWeight={typography.titleLg.fontWeight}
-            numberOfLines={1}
-            layout={{ flex: 1, flexShrink: 1 }}
-          >
-            {answer.title}
-          </Text>
-          <MetaChip label={answer.caption} />
-        </View>
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={totalLabel} negative={answer.total < 0} />
-        </View>
+    <AnswerFrame
+      title={answer.title}
+      trailing={<MetaChip label={answer.caption} />}
+      headerRef={totalRef}
+    >
+      <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+        <AnswerAmount label={totalLabel} negative={answer.total < 0} />
       </View>
+
+      {answer.rows.length > 0 ? <AnswerDivider /> : null}
 
       <ExpandableRows
         rows={answer.rows}
@@ -300,26 +448,14 @@ export function DebtsAnswer({
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.md,
-              paddingVertical: spacing.sm,
+              paddingTop: spacing.md,
             }}
           >
             <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-              <Text
-                color={colors.onSurfaceVariant}
-                fontSize={typography.labelMd.fontSize}
-                lineHeight={typography.labelMd.lineHeight}
-                fontWeight={typography.labelMd.fontWeight}
-                numberOfLines={1}
-              >
+              <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
                 Próximo pago
               </Text>
-              <Text
-                color={colors.onSurface}
-                fontSize={typography.bodyMd.fontSize}
-                lineHeight={typography.bodyMd.lineHeight}
-                fontWeight={typography.bodyMd.fontWeight}
-                numberOfLines={1}
-              >
+              <Text {...typography.bodyMd} color={colors.onSurface} numberOfLines={1}>
                 {`${nextPayment.debtName} · ${nextPaymentDate}`}
               </Text>
             </View>
@@ -346,15 +482,13 @@ export function DebtsAnswer({
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.sm,
-              paddingVertical: spacing.xs,
+              paddingTop: spacing.sm,
             }}
           >
             <Badge label="Pagado" tone="primary" size="sm" layout={{ flexShrink: 0 }} />
             <Text
+              {...typography.bodySm}
               color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
               numberOfLines={1}
               layout={{ flex: 1, flexShrink: 1 }}
             >
@@ -376,16 +510,7 @@ export function DebtsAnswer({
 
       {canSimulate || (nextPayment && onPayDebt) ? (
         <View layout={{ gap: spacing.sm }}>
-          <AnswerDivider />
-          <View
-            layout={{
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: spacing.sm,
-            }}
-          >
+          <AnswerFooter>
             {canSimulate ? (
               <Button
                 variant="ghost"
@@ -408,12 +533,20 @@ export function DebtsAnswer({
                 onPress={() => onPayDebt(nextPayment.debtId, nextPayment.dateISO)}
               />
             ) : null}
-          </View>
+          </AnswerFooter>
           {canSimulate && simulatorOpen ? (
             <View
-              layout={{ gap: spacing.sm, padding: spacing.md }}
+              layout={{ gap: spacing.md, padding: spacing.md }}
               style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
             >
+              <AmountSlider
+                label="Abono extra mensual"
+                value={extraAmount}
+                suggestedMax={suggestedMax}
+                onChange={setExtraAmount}
+                onChangeEnd={setCommittedAmount}
+              />
+
               <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                 {EXTRA_PAYMENT_PRESETS.map((preset) => {
                   const selected = extraAmount === preset
@@ -424,73 +557,131 @@ export function DebtsAnswer({
                       size="sm"
                       title={`+${formatCOP(preset)}`}
                       accessibilityLabel={`Abonar ${formatCOP(preset)} extra al mes`}
-                      onPress={() => setExtraAmount(preset)}
+                      onPress={() => applyPreset(preset)}
                       layout={{ flex: 1 }}
                     />
                   )
                 })}
               </View>
-              {impact ? (
-                <View ref={impactRef} layout={{ gap: spacing.xs }}>
-                  <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelMd.fontSize}
-                        lineHeight={typography.labelMd.lineHeight}
-                        fontWeight={typography.labelMd.fontWeight}
-                        numberOfLines={1}
-                      >
-                        Plazo
-                      </Text>
-                      <Text
-                        color={colors.primary}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                        fontWeight={typography.titleMd.fontWeight}
-                        numberOfLines={1}
-                      >
-                        {extraPaymentMonthsLabel(impact)}
-                      </Text>
-                    </View>
-                    <View layout={{ flex: 1, gap: spacing.xxs }}>
-                      <Text
-                        color={colors.onSurfaceVariant}
-                        fontSize={typography.labelMd.fontSize}
-                        lineHeight={typography.labelMd.lineHeight}
-                        fontWeight={typography.labelMd.fontWeight}
-                        numberOfLines={1}
-                      >
-                        Intereses
-                      </Text>
-                      <Text
-                        color={colors.primary}
-                        fontSize={typography.titleMd.fontSize}
-                        lineHeight={typography.titleMd.lineHeight}
-                        fontWeight={typography.titleMd.fontWeight}
-                        numberOfLines={1}
-                      >
-                        {extraPaymentInterestLabel(impact)}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text
-                    color={colors.onSurfaceVariant}
-                    fontSize={typography.bodySm.fontSize}
-                    lineHeight={typography.bodySm.lineHeight}
-                    fontWeight={typography.bodySm.fontWeight}
-                    numberOfLines={2}
-                  >
-                    {impact.estimated
-                      ? 'Cálculo aproximado con el saldo y la cuota actuales; no modifica tus deudas.'
-                      : 'Cálculo estimado; no modifica tus deudas.'}
+
+              {showTargetSelector ? (
+                <View layout={{ gap: spacing.xs }}>
+                  <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                    Aplicar a
                   </Text>
+                  <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                    <Button
+                      variant={effectiveTargetDebtId === undefined ? 'tonal' : 'subtle'}
+                      size="sm"
+                      title="Todas"
+                      accessibilityLabel="Simular abono en todas las deudas"
+                      onPress={() => setTargetDebtId(undefined)}
+                    />
+                    {activeRows.map((row) => (
+                      <Button
+                        key={row.debtId}
+                        variant={effectiveTargetDebtId === row.debtId ? 'tonal' : 'subtle'}
+                        size="sm"
+                        title={row.name}
+                        accessibilityLabel={`Simular abono solo en ${row.name}`}
+                        onPress={() => setTargetDebtId(row.debtId)}
+                      />
+                    ))}
+                  </View>
                 </View>
               ) : null}
+
+              {showStrategySelector ? (
+                <SegmentedControl
+                  options={STRATEGY_OPTIONS}
+                  value={strategy}
+                  onChange={setStrategy}
+                  fullWidth
+                />
+              ) : null}
+
+              {impact && scenario ? (
+                <View ref={impactRef} layout={{ gap: spacing.md }}>
+                  <AnswerDivider />
+                  <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                    <MetricGridCell
+                      label="Plazo ahorrado"
+                      value={extraPaymentMonthsLabel(impact)}
+                      tone={
+                        impact.monthsSaved !== null && impact.monthsSaved > 0
+                          ? 'positive'
+                          : 'default'
+                      }
+                      tabular={false}
+                    />
+                    <MetricGridCell
+                      label="Intereses ahorrados"
+                      value={
+                        impact.interestSaved !== null && impact.interestSaved > 0
+                          ? formatCOP(impact.interestSaved)
+                          : extraPaymentInterestLabel(impact)
+                      }
+                      tone={
+                        impact.interestSaved !== null && impact.interestSaved > 0
+                          ? 'positive'
+                          : 'default'
+                      }
+                      tabular={impact.interestSaved !== null && impact.interestSaved > 0}
+                    />
+                  </View>
+                  <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+                    <MetricGridCell
+                      label="Libre de deudas"
+                      value={payoffDateLabel}
+                      caption={payoffCaption}
+                      tabular={false}
+                    />
+                    <MetricGridCell
+                      label="Total al mes"
+                      value={monthlyTotalLabel}
+                      caption={monthlyTotalCaption}
+                    />
+                  </View>
+                </View>
+              ) : (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  Mueve el deslizador o elige un monto para ver el ahorro estimado.
+                </Text>
+              )}
+
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
+                }}
+              >
+                <Text
+                  {...typography.bodySm}
+                  color={colors.onSurfaceVariant}
+                  numberOfLines={2}
+                  layout={{ flex: 1, flexShrink: 1 }}
+                >
+                  {impact?.estimated
+                    ? 'Cálculo aproximado; no modifica tus deudas.'
+                    : 'Simulación · No modifica tus deudas.'}
+                </Text>
+                {canReset ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Restablecer"
+                    accessibilityLabel="Restablecer simulación de abono extra"
+                    onPress={resetSimulator}
+                    layout={{ flexShrink: 0 }}
+                  />
+                ) : null}
+              </View>
             </View>
           ) : null}
         </View>
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

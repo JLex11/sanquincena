@@ -178,6 +178,25 @@ interface MetricRow {
   amount: number
 }
 
+export interface SimulationParams {
+  mode: WhatIfMode
+  initialAmount: number
+  availableBefore: number
+  /** Cycle days until next payday, used to recompute daily allowance in memory. */
+  daysUntilNextPayday?: number
+  /** True when safe-to-spend was estimated without a known pay cycle. */
+  estimatedCycle?: boolean
+  /** Human label for the availability period, e.g. «Hasta el 30 dic». */
+  periodLabel?: string
+  /** Optional category label for expense wording. */
+  category?: string
+  /** Target debt when mode === 'debt_payment'. */
+  debtId?: string
+  debtName?: string
+  /** True when the simulation targets a single named debt instead of the global plan. */
+  scopedToDebt?: boolean
+}
+
 export type MetricDetail =
   | { kind: 'tool'; rows: MetricRow[] }
   | { kind: 'vehicle' | 'goals'; rows: MetricRow[] }
@@ -193,7 +212,7 @@ export type MetricDetail =
       status: string
       closingNote?: string
     }
-  | { kind: 'simulation'; scenario: string; explanation: string }
+  | { kind: 'simulation'; scenario: string; explanation: string; params?: SimulationParams }
 
 export interface AnswerDebtRow {
   debtId: string
@@ -355,6 +374,8 @@ export type ChatAnswer =
       lowest: { dateISO: string; total: number }
       points: Array<{ dateISO: string; total: number }>
       breaches: number
+      /** Liquidity floor active when this projection snapshot was built. */
+      floor?: number
       caption: string
     }
   | {

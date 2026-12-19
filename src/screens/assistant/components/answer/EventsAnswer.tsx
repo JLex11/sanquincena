@@ -2,7 +2,6 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { Fragment, memo, useCallback, useRef, useState } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Badge, Button } from '../../../../components/ui'
-import { IconTile, movementIcon } from '../../../../components/ui/TabSurface'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../../domain/chat/query/types'
@@ -22,7 +21,7 @@ import {
   eventStatusLabel,
   scopeLabel,
 } from './answerLabels'
-import { AnswerAmount, AnswerDivider, ScopeBadge } from './answerParts'
+import { AnswerAmount, AnswerDivider, AnswerFooter, AnswerFrame, ScopeBadge } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerFilterHandler, AnswerHandlers, AnswerMarkPaidHandler } from './types'
 
@@ -87,7 +86,7 @@ const EventRow = memo(function EventRow({
     ? colors.onSurfaceVariant
     : event.kind === 'income'
       ? colors.primary
-      : colors.onSurface
+      : colors.tertiary
   const accessibleAmount = event.unknownAmount ? 'Monto desconocido' : amountLabel
 
   useAccessibility(
@@ -121,30 +120,33 @@ const EventRow = memo(function EventRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: reserveMarkPaidSlot ? spacing.sm : spacing.md,
-        paddingVertical: spacing.xs,
+        paddingVertical: spacing.sm,
       }}
     >
-      {/* El gesto de abrir el filtro vive solo en el área de texto: si cubre
-          toda la fila, gana sobre el botón de marcar pagado anidado y pagar
-          navega al filtro en vez de pagar. */}
+      {/* Keep the filter-tap gesture on the text column so nested mark-paid taps win cleanly. */}
       <View
         gestureRecognizers={gestureRecognizers}
         layout={{
-          flexDirection: 'row',
-          alignItems: 'center',
           flex: 1,
           flexShrink: 1,
-          gap: spacing.sm,
+          justifyContent: 'center',
+          gap: spacing.xxs,
           minHeight: 44,
         }}
       >
-        <IconTile
-          icon={movementIcon(event.title, event.category, event.kind === 'income' ? 'in' : 'out')}
-        />
-        <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
-          <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={2}>
-            {event.title}
-          </Text>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelSm.fontSize}
+          lineHeight={typography.labelSm.lineHeight}
+          fontWeight={typography.labelSm.fontWeight}
+          numberOfLines={1}
+        >
+          {metaLabel}
+        </Text>
+        <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={2}>
+          {event.title}
+        </Text>
+        {scheduledLabel ? (
           <Text
             color={colors.onSurfaceVariant}
             fontSize={typography.labelSm.fontSize}
@@ -152,30 +154,20 @@ const EventRow = memo(function EventRow({
             fontWeight={typography.labelSm.fontWeight}
             numberOfLines={1}
           >
-            {metaLabel}
+            {scheduledLabel}
           </Text>
-          {scheduledLabel ? (
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelSm.fontSize}
-              lineHeight={typography.labelSm.lineHeight}
-              fontWeight={typography.labelSm.fontWeight}
-              numberOfLines={1}
-            >
-              {scheduledLabel}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
       </View>
 
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 0 }}>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 }}>
         <View layout={{ alignItems: 'flex-end', gap: spacing.xs, flexShrink: 0 }}>
           <Text
             color={amountColor}
             font={fonts.tabularBold}
-            fontSize={typography.bodyMd.fontSize}
-            lineHeight={typography.bodyMd.lineHeight}
+            fontSize={typography.titleMd.fontSize}
+            lineHeight={typography.titleMd.lineHeight}
             numberOfLines={1}
+            layout={{ flexShrink: 0 }}
           >
             {amountLabel}
           </Text>
@@ -228,7 +220,7 @@ export function EventsAnswer({
   onMarkPaid,
   inlinePaidKeys,
 }: EventsAnswerProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
   const amountRef = useRef<ViewRef | null>(null)
@@ -266,20 +258,18 @@ export function EventsAnswer({
   }, [answer.filter, canExpand, onOpenFilter])
 
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View ref={headerRef} layout={{ gap: spacing.xs }}>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Text {...typography.titleLg} color={colors.onSurface} layout={{ flex: 1 }}>
-            {heading}
-          </Text>
-          <ScopeBadge scope={answer.scope} />
+    <AnswerFrame
+      title={heading}
+      trailing={<ScopeBadge scope={answer.scope} />}
+      headerRef={headerRef}
+    >
+      {totalLabel ? (
+        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+          <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} />
         </View>
-        {totalLabel ? (
-          <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-            <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} />
-          </View>
-        ) : null}
-      </View>
+      ) : null}
+
+      {totalLabel && answer.events.length > 0 ? <AnswerDivider /> : null}
 
       <ExpandableRows
         rows={answer.events}
@@ -301,47 +291,36 @@ export function EventsAnswer({
       />
 
       {answer.footnote ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={3}
-        >
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={3}>
           {answer.footnote}
         </Text>
       ) : null}
 
       {showExpand || (onSuggestion && quickChips.length > 0) ? (
-        <View layout={{ gap: spacing.sm }}>
-          <AnswerDivider />
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {onSuggestion
-              ? quickChips.map((item) => (
-                  <Button
-                    key={item.label}
-                    variant="subtle"
-                    size="sm"
-                    title={item.label}
-                    accessibilityLabel={item.label}
-                    onPress={() => onSuggestion(item.patch)}
-                  />
-                ))
-              : null}
-            {showExpand ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                title={expanded ? 'Ver menos' : 'Ver todos'}
-                accessibilityLabel={
-                  expanded ? 'Ver menos movimientos' : 'Ver todos los movimientos'
-                }
-                onPress={toggleExpanded}
-              />
-            ) : null}
-          </View>
-        </View>
+        <AnswerFooter>
+          {onSuggestion
+            ? quickChips.map((item) => (
+                <Button
+                  key={item.label}
+                  variant="subtle"
+                  size="sm"
+                  title={item.label}
+                  accessibilityLabel={item.label}
+                  onPress={() => onSuggestion(item.patch)}
+                />
+              ))
+            : null}
+          {showExpand ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              title={expanded ? 'Ver menos' : 'Ver todos'}
+              accessibilityLabel={expanded ? 'Ver menos movimientos' : 'Ver todos los movimientos'}
+              onPress={toggleExpanded}
+            />
+          ) : null}
+        </AnswerFooter>
       ) : null}
-    </View>
+    </AnswerFrame>
   )
 }

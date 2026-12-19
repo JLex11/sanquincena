@@ -1,107 +1,167 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Icon } from '../../../../assets/icons'
+import { AmountSlider, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
-import { AnswerAmount, AnswerDivider } from './answerParts'
+import {
+  AnswerAmount,
+  AnswerDivider,
+  AnswerFooter,
+  AnswerFrame,
+  MetricGridCell,
+} from './answerParts'
+import { useAnswerPulseEnabled } from './MetricAnswer'
 import { ProjectionSparkline } from './ProjectionSparkline'
+import {
+  projectionFloorPresets,
+  simulateProjectionScenario,
+  suggestedProjectionPurchaseMax,
+} from './projectionSparklineGeometry'
 
 type ProjectionAnswerData = Extract<ChatAnswer, { kind: 'projection' }>
 
 export interface ProjectionAnswerProps {
   answer: ProjectionAnswerData
+  readOnly?: boolean
 }
 
-export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerProps) {
+  const { colors, radii, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
+  const amountRef = useRef<ViewRef | null>(null)
+  const pulseEnabled = useAnswerPulseEnabled()
 
-  const endBalanceLabel = formatCOP(answer.endBalance)
-  const endDateLabel = formatSpanishDate(answer.endDateISO, 'medium')
-  const lowestLabel = formatCOP(answer.lowest.total)
-  const lowestDateLabel = formatSpanishDate(answer.lowest.dateISO, 'medium')
+  const baseFloor =
+    answer.floor !== undefined && Number.isFinite(answer.floor) && answer.floor >= 0
+      ? Math.round(answer.floor)
+      : 0
+  const [simulatorOpen, setSimulatorOpen] = useState(false)
+  const [purchaseAmount, setPurchaseAmount] = useState(0)
+  const [committedPurchase, setCommittedPurchase] = useState(0)
+  const [floor, setFloor] = useState(baseFloor)
+  const [selectedDateISO, setSelectedDateISO] = useState<string | undefined>(undefined)
 
+  const canSimulate = !readOnly && answer.points.length > 0
+  const isModified = purchaseAmount > 0 || floor !== baseFloor
+  const floorPresets = useMemo(() => projectionFloorPresets(baseFloor), [baseFloor])
+  const suggestedMax = useMemo(() => suggestedProjectionPurchaseMax(answer.points), [answer.points])
+  const simulated = useMemo(
+    () => simulateProjectionScenario(answer.points, purchaseAmount, floor),
+    [answer.points, purchaseAmount, floor],
+  )
+
+  const activePoints = simulated?.points ?? answer.points
+  const endBalance = simulated && isModified ? simulated.endBalance : answer.endBalance
+  const lowest = simulated && isModified ? simulated.lowest : answer.lowest
+  const breaches = simulated && isModified ? simulated.breaches : answer.breaches
+
+  const selectedPoint = selectedDateISO
+    ? activePoints.find((point) => point.dateISO === selectedDateISO)
+    : undefined
+
+  const displayedAmount = selectedPoint ? selectedPoint.total : endBalance
+  const displayedDateISO = selectedPoint ? selectedPoint.dateISO : answer.endDateISO
+  const displayedLabel = formatCOP(displayedAmount)
+  const displayedDateLabel = formatSpanishDate(displayedDateISO, 'medium')
+  const lowestLabel = formatCOP(lowest.total)
+  const lowestDateLabel = formatSpanishDate(lowest.dateISO, 'medium')
+
+  const { useValuePulse } =
+    require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')
+  useValuePulse(amountRef, {
+    value:
+      committedPurchase === purchaseAmount
+        ? `${selectedDateISO ?? 'end'}|${committedPurchase}|${floor}`
+        : undefined,
+    enabled: pulseEnabled,
+  })
   useAccessibility(
     summaryRef,
-    `${answer.title}. Saldo proyectado al ${endDateLabel}: ${endBalanceLabel}. Punto más bajo: ${lowestLabel} el ${lowestDateLabel}.`,
+    `${answer.title}. Saldo proyectado al ${displayedDateLabel}: ${displayedLabel}. Punto más bajo: ${lowestLabel} el ${lowestDateLabel}.`,
     'text',
     true,
     false,
     () => {},
   )
 
+  const selectFloor = (next: number) => {
+    setFloor(next)
+    setCommittedPurchase(purchaseAmount)
+  }
+
+  const resetSimulator = () => {
+    setPurchaseAmount(0)
+    setCommittedPurchase(0)
+    setFloor(baseFloor)
+  }
+
   return (
-    <View layout={{ gap: spacing.md }}>
-      <View ref={summaryRef} layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.titleLg.fontSize}
-          lineHeight={typography.titleLg.lineHeight}
-          fontWeight={typography.titleLg.fontWeight}
-          numberOfLines={2}
-        >
-          {answer.title}
-        </Text>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.labelMd.fontSize}
-          lineHeight={typography.labelMd.lineHeight}
-          fontWeight={typography.labelMd.fontWeight}
-          numberOfLines={1}
-        >
-          {`Saldo proyectado al ${endDateLabel}`}
-        </Text>
-        <AnswerAmount label={endBalanceLabel} negative={answer.endBalance < 0} />
-      </View>
-
-      <ProjectionSparkline points={answer.points} />
-
-      <View layout={{ gap: 0 }}>
-        <AnswerDivider />
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.md,
-            paddingVertical: spacing.sm,
-          }}
-        >
-          <View layout={{ flex: 1, gap: spacing.xxs }}>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.labelMd.fontSize}
-              lineHeight={typography.labelMd.lineHeight}
-              fontWeight={typography.labelMd.fontWeight}
-              numberOfLines={1}
-            >
-              Punto más bajo
-            </Text>
-            <Text
-              color={colors.onSurfaceVariant}
-              fontSize={typography.bodySm.fontSize}
-              lineHeight={typography.bodySm.lineHeight}
-              fontWeight={typography.bodySm.fontWeight}
-              numberOfLines={1}
-            >
-              {lowestDateLabel}
-            </Text>
-          </View>
-          <Text
-            color={answer.lowest.total < 0 ? colors.error : colors.onSurface}
-            font={fonts.tabularBold}
-            fontSize={typography.titleMd.fontSize}
-            lineHeight={typography.titleMd.lineHeight}
-            numberOfLines={1}
-          >
-            {lowestLabel}
+    <AnswerFrame title={answer.title} headerRef={summaryRef}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <View layout={{ gap: spacing.xxs, flex: 1, flexShrink: 1 }}>
+          <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+            {selectedPoint
+              ? `Saldo el ${displayedDateLabel}`
+              : `Saldo proyectado al ${displayedDateLabel}`}
           </Text>
+          <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+            <AnswerAmount label={displayedLabel} negative={displayedAmount < 0} />
+          </View>
         </View>
+        {selectedPoint ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Ver cierre"
+            accessibilityLabel="Volver al saldo proyectado final"
+            onPress={() => setSelectedDateISO(undefined)}
+            layout={{ flexShrink: 0 }}
+          />
+        ) : null}
       </View>
 
-      {answer.breaches > 0 ? (
+      <ProjectionSparkline
+        points={activePoints}
+        floor={floor}
+        selectedDateISO={selectedDateISO}
+        onSelectPoint={answer.points.length > 0 ? setSelectedDateISO : undefined}
+      />
+
+      {answer.points.length > 1 && !selectedPoint ? (
+        <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+          Toca o desliza una barra para ver ese día.
+        </Text>
+      ) : null}
+
+      <AnswerDivider />
+
+      <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+        <MetricGridCell
+          label="Punto más bajo"
+          value={lowestLabel}
+          tone={lowest.total < 0 ? 'negative' : 'default'}
+          caption={lowestDateLabel}
+        />
+        <MetricGridCell
+          label="Bajo el piso"
+          value={breaches === 0 ? '0 días' : breaches === 1 ? '1 día' : `${breaches} días`}
+          tone={breaches > 0 ? 'negative' : 'positive'}
+          tabular={false}
+          caption={floor > 0 ? `Piso ${formatCOP(floor)}` : undefined}
+        />
+      </View>
+
+      {breaches > 0 ? (
         <View
           layout={{
             flexDirection: 'row',
@@ -119,18 +179,96 @@ export function ProjectionAnswer({ answer }: ProjectionAnswerProps) {
           />
           <Text
             color={colors.onWarningContainer}
-            fontSize={typography.bodySm.fontSize}
-            lineHeight={typography.bodySm.lineHeight}
-            fontWeight={typography.bodySm.fontWeight}
+            {...typography.bodySm}
             numberOfLines={3}
             layout={{ flexShrink: 1 }}
           >
-            {answer.breaches === 1
+            {breaches === 1
               ? 'El saldo queda 1 día por debajo del piso.'
-              : `El saldo queda ${answer.breaches} días por debajo del piso.`}
+              : `El saldo queda ${breaches} días por debajo del piso.`}
           </Text>
         </View>
       ) : null}
-    </View>
+
+      {canSimulate ? (
+        <View layout={{ gap: spacing.sm }}>
+          <AnswerFooter>
+            <Button
+              variant="ghost"
+              size="sm"
+              title={simulatorOpen ? 'Ocultar simulador' : 'Simular compra o piso'}
+              accessibilityLabel={
+                simulatorOpen
+                  ? 'Ocultar simulador de compra y piso'
+                  : 'Simular una compra puntual o ajustar el piso de liquidez'
+              }
+              onPress={() => setSimulatorOpen((value) => !value)}
+            />
+          </AnswerFooter>
+
+          {simulatorOpen ? (
+            <View
+              layout={{ gap: spacing.md, padding: spacing.md }}
+              style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
+            >
+              <AmountSlider
+                label="Compra puntual hipotética"
+                value={purchaseAmount}
+                suggestedMax={suggestedMax}
+                onChange={setPurchaseAmount}
+                onChangeEnd={setCommittedPurchase}
+              />
+
+              <View layout={{ gap: spacing.xs }}>
+                <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  Piso mínimo a conservar
+                </Text>
+                <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+                  {floorPresets.map((preset) => (
+                    <Button
+                      key={preset.label}
+                      variant={floor === preset.amount ? 'tonal' : 'subtle'}
+                      size="sm"
+                      title={preset.label}
+                      accessibilityLabel={`Usar piso ${preset.label}: ${formatCOP(preset.amount)}`}
+                      onPress={() => selectFloor(preset.amount)}
+                      layout={{ flex: 1 }}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: spacing.sm,
+                }}
+              >
+                <Text
+                  {...typography.bodySm}
+                  color={colors.onSurfaceVariant}
+                  numberOfLines={2}
+                  layout={{ flex: 1, flexShrink: 1 }}
+                >
+                  Simulación · No modifica tu proyección.
+                </Text>
+                {isModified ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Restablecer"
+                    accessibilityLabel="Restablecer simulación de proyección"
+                    onPress={resetSimulator}
+                    layout={{ flexShrink: 0 }}
+                  />
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </AnswerFrame>
   )
 }

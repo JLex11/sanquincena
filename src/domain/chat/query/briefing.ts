@@ -216,7 +216,9 @@ export function buildWhatIfAnswer(
       })
       const target =
         namedTarget ?? activeDebts.find((debt) => debt.id === plan.targetDebtId) ?? activeDebts[0]!
-      const remaining = roundCop(ctx.safe.available) - amount
+      const availableBefore = roundCop(ctx.safe.available)
+      const remaining = availableBefore - amount
+      const periodLabel = availabilityPeriod(ctx.safe)
       const monthsText =
         plan.months !== null
           ? `terminarías en ${plan.months} meses`
@@ -245,6 +247,17 @@ export function buildWhatIfAnswer(
             remaining < 0
               ? `Te faltarían ${formatCOP(-remaining)} después del pago.`
               : `Disponible después del pago${monthsSaved}.`,
+          params: {
+            mode: 'debt_payment',
+            initialAmount: amount,
+            availableBefore,
+            daysUntilNextPayday: ctx.safe.daysUntilNextPayday,
+            estimatedCycle: ctx.safe.source === 'estimated',
+            periodLabel,
+            debtId: target.id,
+            debtName: target.name,
+            scopedToDebt: namedTarget !== undefined,
+          },
         },
         caption,
         secondary: {
@@ -259,7 +272,9 @@ export function buildWhatIfAnswer(
   }
 
   const signed = mode === 'income' ? amount : -amount
-  const remaining = roundCop(ctx.safe.available) + signed
+  const availableBefore = roundCop(ctx.safe.available)
+  const remaining = availableBefore + signed
+  const periodLabel = availabilityPeriod(ctx.safe)
   const categorySuffix =
     mode === 'expense' && spec.category ? ` en ${spec.category.toLowerCase()}` : ''
   const scenario = `Si ${mode === 'income' ? 'recibes' : 'gastas'} ${formatCOP(amount)}${categorySuffix}`
@@ -279,7 +294,16 @@ export function buildWhatIfAnswer(
       explanation:
         remaining < 0
           ? `Te faltarían ${formatCOP(-remaining)} para cubrir tus compromisos.`
-          : `${availabilityPeriod(ctx.safe)}.`,
+          : `${periodLabel}.`,
+      params: {
+        mode,
+        initialAmount: amount,
+        availableBefore,
+        daysUntilNextPayday: ctx.safe.daysUntilNextPayday,
+        estimatedCycle: ctx.safe.source === 'estimated',
+        periodLabel,
+        ...(mode === 'expense' && spec.category ? { category: spec.category } : {}),
+      },
     },
     caption,
     secondary: dailyAllowance(ctx.safe, remaining),
