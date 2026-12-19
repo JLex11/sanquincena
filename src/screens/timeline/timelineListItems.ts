@@ -3,6 +3,7 @@ import { movementBalance } from '../../domain/movementBalance'
 import type { PocketId, TimelineEvent } from '../../domain/types'
 import type { ResolvedColorScheme } from '../../theme/tokens'
 import { matchesTimelineFilter, type TimelineFilterCriteria } from './timelineFilter'
+import { type CalendarEvent, isLedgerRow } from './timelineHistory'
 
 export interface MonthHeaderItemData {
   monthKey: string
@@ -19,6 +20,7 @@ export interface MonthHeaderItemData {
  * format the whole 12-month horizon.
  */
 export interface EventRowItemData {
+  estimatedDate?: boolean
   eventKey: string
   ruleId?: string
   debtId?: string
@@ -76,7 +78,7 @@ export type TimelineListItem =
   | { key: string; type: 'emptyFilter'; data: EmptyFilterItemData }
 
 interface CachedRow {
-  event: TimelineEvent
+  event: CalendarEvent
   data: EventRowItemData
 }
 
@@ -139,7 +141,7 @@ function transferDestinationLabel(
 function sourceLabel(data: EventRowItemData, resolvePocketName?: PocketNameResolver): string {
   switch (data.source) {
     case 'yield':
-      return 'Rendimiento estimado'
+      return data.paid ? 'Rendimiento abonado' : 'Rendimiento estimado'
     case 'card_purchase': {
       const n = data.installmentsTotal ?? 1
       const quota = n === 1 ? '1 cuota' : `${n} cuotas`
@@ -152,7 +154,11 @@ function sourceLabel(data: EventRowItemData, resolvePocketName?: PocketNameResol
     case 'debt':
       return 'Cuota deuda'
     case 'receivable':
-      return 'Por cobrar'
+      return data.paid
+        ? data.kind === 'income'
+          ? 'Cobro recibido'
+          : 'Préstamo entregado'
+        : 'Por cobrar'
     case 'transfer':
       return transferDestinationLabel(data, resolvePocketName)
     default:
@@ -187,24 +193,40 @@ export function timelineRowText(
 
   let badgeText: string | undefined
   let badgeTone: 'primary' | 'warning' | 'neutral' | undefined
-  if (data.source === 'card_purchase') {
+  if (data.estimatedDate) {
+    badgeText = 'Fecha estimada'
+    badgeTone = 'warning'
+  } else if (data.source === 'card_purchase') {
     badgeText = 'Tarjeta'
     badgeTone = 'neutral'
   } else if (data.skipped) {
     badgeText = data.paid ? 'Omitido · Pagado' : 'Omitido'
     badgeTone = data.paid ? 'warning' : 'neutral'
   } else if (data.paid) {
-    badgeText = data.historicalDetailsUnknown ? 'Pagado · Datos parciales' : 'Pagado'
+    badgeText = data.historicalDetailsUnknown
+      ? 'Pagado · Datos parciales'
+      : isLedgerRow(data.eventKey)
+        ? 'Registrado'
+        : 'Pagado'
     badgeTone = data.historicalDetailsUnknown ? 'warning' : 'primary'
   } else if (data.isException) {
     badgeText = 'Excepción'
     badgeTone = 'warning'
   }
 
-  const dateShort = formatSpanishDate(data.scheduledDateISO, 'short')
+  const recorded = data.paid && data.estimatedDate !== undefined
+  const dateShort = formatSpanishDate(recorded ? data.dateISO : data.scheduledDateISO, 'short')
   // Join only the parts that exist: a row without a category must not end in a dangling "·".
   const subtitle = [
-    ...(isDeferred ? [data.paid ? 'Previsto' : 'Vencido'] : []),
+    ...(isDeferred
+      ? [
+          recorded
+            ? `Previsto ${formatSpanishDate(data.scheduledDateISO, 'short')}`
+            : data.paid
+              ? 'Previsto'
+              : 'Vencido',
+        ]
+      : []),
     sourceLabel(data, resolvePocketName),
   ]
     .filter((part) => part !== '')
@@ -246,9 +268,10 @@ export function timelineRowText(
  * Cheap field comparison for a row. Covers every input that can change any
  * rendered text, tone or accessibility label of the row.
  */
-function isSameRowEvent(previous: TimelineEvent, next: TimelineEvent): boolean {
+function isSameRowEvent(previous: CalendarEvent, next: CalendarEvent): boolean {
   return (
     previous.key === next.key &&
+    previous.estimatedDate === next.estimatedDate &&
     previous.ruleId === next.ruleId &&
     previous.debtId === next.debtId &&
     previous.installmentsTotal === next.installmentsTotal &&
@@ -271,7 +294,7 @@ function isSameRowEvent(previous: TimelineEvent, next: TimelineEvent): boolean {
 }
 
 function buildRowData(
-  event: TimelineEvent,
+  event: CalendarEvent,
   balanceAfter: number | undefined,
   canTogglePaid: boolean,
   scheme: ResolvedColorScheme,
@@ -283,6 +306,7 @@ function buildRowData(
       : undefined
   return {
     eventKey: event.key,
+    estimatedDate: event.estimatedDate,
     ruleId: event.ruleId,
     debtId: event.debtId,
     installmentsTotal: event.installmentsTotal,
@@ -320,7 +344,7 @@ const SIGNED_COP: { signed: true } = { signed: true }
  * them.
  */
 export function buildTimelineItems(
-  events: readonly TimelineEvent[],
+  events: readonly CalendarEvent[],
   options: BuildTimelineItemsOptions,
 ): TimelineListItem[] {
   const { criteria, selectedFilterLabel, activeFilterSummary, scheme, cache, resolvePocketName } =
@@ -337,7 +361,7 @@ export function buildTimelineItems(
     !criteria.category?.trim() &&
     criteria.range === undefined
 
-  let filtered: readonly TimelineEvent[]
+  let filtered: readonly CalendarEvent[]
   if (unfiltered) {
     filtered = events
     for (const event of events) {
@@ -346,7 +370,7 @@ export function buildTimelineItems(
       }
     }
   } else {
-    const matching: TimelineEvent[] = []
+    const matching: CalendarEvent[] = []
     for (const event of events) {
       if (event.source === 'debt' && event.debtId && !firstDebtDates.has(event.debtId)) {
         firstDebtDates.set(event.debtId, event.originalDateISO)
@@ -426,7 +450,7 @@ export function buildTimelineItems(
     for (let i = index; i < end; i++) {
       const event = filtered[i]!
       const canTogglePaid =
-        (event.source === 'rule' && (!event.skipped || event.paid)) ||
+        (event.source === 'rule' && !isLedgerRow(event.key) && (!event.skipped || event.paid)) ||
         (event.source === 'debt' &&
           !!event.debtId &&
           firstDebtDates.get(event.debtId) === event.originalDateISO)

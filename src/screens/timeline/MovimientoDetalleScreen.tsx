@@ -54,6 +54,7 @@ import {
 } from '../movements/MovementPresentation'
 import { LineaTemporalScreen } from './LineaTemporalScreen'
 import { overdueExpense, postponeExpense, skippedRuleDetail } from './overdueRule'
+import { timelineLedgerEntry } from './timelineHistory'
 
 export interface MovimientoDetalleScreenProps {
   navigation?: StackNavigationProp<TimelineStackParamList, 'MovimientoDetalle'>
@@ -160,6 +161,7 @@ function MovementDetail({
     projection.timelineEvents.find((e) => e.key === occurrenceKey) ??
     historicalPayment(state, occurrenceKey) ??
     skippedRuleDetail(state, occurrenceKey)
+  const entry = event ? undefined : timelineLedgerEntry(state, occurrenceKey)
 
   const rule = event?.ruleId ? state.rules.find((r) => r.id === event.ruleId) : undefined
   const budgets = useBudgets()
@@ -180,9 +182,9 @@ function MovementDetail({
   useLayoutEffect(() => {
     navigation.setOptions({
       sharedElementId: `event-${occurrenceKey}`,
-      title: event ? event.title : 'Detalle del movimiento',
+      title: event?.title ?? entry?.title ?? 'Detalle del movimiento',
     })
-  }, [navigation, occurrenceKey, event])
+  }, [navigation, occurrenceKey, event?.title, entry?.title])
 
   const handleTogglePaid = useCallback(() => {
     if (event?.source !== 'rule' || !event.ruleId || (event.skipped && !event.paid)) {
@@ -270,6 +272,56 @@ function MovementDetail({
   )
 
   const onBack = () => navigation.goBack()
+  if (entry) {
+    const transfer = entry.kind === 'pocket_transfer'
+    const deltas = Object.entries(entry.pocketDeltas ?? {}).filter(([, delta]) => delta !== 0)
+    const amount = transfer
+      ? deltas.reduce((total, [, delta]) => total + Math.max(0, delta), 0)
+      : entry.amount
+    const date = formatSpanishDate(entry.effectiveDateISO)
+    return (
+      <MovementPage
+        title="Movimiento"
+        onBack={onBack}
+        standalone={standalone}
+        hero={
+          <SharedElement id={`event-${occurrenceKey}`}>
+            <MovementAmount
+              label={entry.title}
+              icon={
+                transfer
+                  ? 'transfer'
+                  : movementIcon(entry.title, entry.category, amount > 0 ? 'in' : 'out')
+              }
+              amount={formatCOP(amount, { signed: !transfer })}
+              color={colors.onSurfaceVariant}
+              description={entry.estimatedDate ? `${date} · Fecha estimada` : date}
+            />
+          </SharedElement>
+        }
+      >
+        <MovementHeading title="Detalle del registro" />
+        {entry.category ? (
+          <DetailRow label="Categoría" value={entry.category} icon="receipt" />
+        ) : null}
+        {entry.recordedDateISO !== entry.effectiveDateISO ? (
+          <DetailRow label="Registrado el" value={formatSpanishDate(entry.recordedDateISO)} />
+        ) : null}
+        {deltas.map(([id, delta]) => (
+          <DetailRow
+            key={id}
+            label={pocketDisplayLabelById(state, id)}
+            value={formatCOP(delta, { signed: true })}
+            icon="wallet"
+            tabular
+          />
+        ))}
+        {!entry.cashAffected ? (
+          <DetailRow label="Bolsillos" value="Sin cambios" icon="wallet" />
+        ) : null}
+      </MovementPage>
+    )
+  }
   if (!event)
     return (
       <MovementPage title="Movimiento" onBack={onBack}>
