@@ -1,5 +1,6 @@
 import type { ChatAnswer, QuerySpec } from '../../domain/chat/query/types'
 import type { ChatStoredTurn } from '../../domain/chat/session'
+import { queryDependsOnTriage } from './catalog/sessionPolicy'
 import type { AssistantTurn } from './chatSessionTypes'
 
 export const MAX_QUERY_HISTORY = 5
@@ -105,8 +106,7 @@ export function fromStoredTurns(
           query: turn.query,
           queryText: turn.queryText,
           stateRevision,
-          ...((turn.query.kind === 'inbox' || turn.query.kind === 'receipts') &&
-          options?.triageRevision !== undefined
+          ...(queryDependsOnTriage(turn.query) && options?.triageRevision !== undefined
             ? { triageRevision: options.triageRevision }
             : {}),
           ...(turn.reference !== undefined ? { reference: turn.reference } : {}),

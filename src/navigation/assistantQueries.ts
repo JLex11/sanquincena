@@ -1,9 +1,11 @@
+import { assistantStarters } from './assistantStarters'
+
 export const assistantQueries = {
-  vehicle: '¿Cuánto aparto para mi moto?',
-  goals: '¿Cómo alcanzar mis metas antes?',
-  spend: '¿Cuánto puedo gastar ahora?',
-  upcoming: '¿Qué pagos tengo pendientes?',
-  expenses: '¿Cuánto gasté este mes?',
-  debts: '¿Cuánto debo?',
-  receivables: '¿Cuánto me deben?',
+  vehicle: assistantStarters.vehicle.prompt,
+  goals: assistantStarters.goals.prompt,
+  spend: assistantStarters.spend.prompt,
+  upcoming: assistantStarters.upcoming.prompt,
+  expenses: assistantStarters.expenses.prompt,
+  debts: assistantStarters.debts.prompt,
+  receivables: assistantStarters.receivables.prompt,
 } as const

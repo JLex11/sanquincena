@@ -1,0 +1,436 @@
+import { describe, expect, test } from 'bun:test'
+import type { ChatAnswer, QueryKind, QuerySpec } from '../../../../domain/chat/query/types'
+import type { AssistantActionBindings } from '../actionBindings'
+import { createAssistantNavigationBindings } from '../actionBindings'
+import type { AssistantNavigationAdapter } from '../navigationAdapter'
+import {
+  type AnswerLinkNode,
+  type AnswerLinkSpec,
+  answerCardHandlers,
+  answerLinkNodes,
+  canOpenAnswerFilter,
+  queryDependsOnTriage,
+  queryInvalidationKeys,
+} from '../sessionPolicy'
+import { TOOL_TOPICS } from '../toolTopics'
+
+const baseQuery = (kind: QueryKind, overrides: Partial<QuerySpec> = {}): QuerySpec => ({
+  kind,
+  ...overrides,
+})
+
+const metric = (
+  detail?: Extract<ChatAnswer, { kind: 'metric' }>['detail'],
+  review?: Extract<ChatAnswer, { kind: 'metric' }>['review'],
+): Extract<ChatAnswer, { kind: 'metric' }> => ({
+  kind: 'metric',
+  title: 'Respuesta',
+  overline: 'Overline',
+  amount: 100,
+  caption: 'Caption',
+  filter: {},
+  ...(detail !== undefined ? { detail } : {}),
+  ...(review !== undefined ? { review } : {}),
+})
+
+const debts = (balances: readonly number[]): Extract<ChatAnswer, { kind: 'debts' }> => ({
+  kind: 'debts',
+  title: 'Deudas',
+  total: 0,
+  rows: balances.map((balance, index) => ({
+    debtId: `d${index}`,
+    name: `Deuda ${index}`,
+    balance,
+    monthlyPayment: 10,
+  })),
+  caption: 'Deudas activas',
+})
+
+function recordingBindings() {
+  const calls: Array<{ action: string; params: unknown }> = []
+  const record = (action: string, params: unknown) => calls.push({ action, params })
+  const actions: AssistantActionBindings = {
+    open_tool: (params) => record('open_tool', params),
+    open_vehicle: () => record('open_vehicle', undefined),
+    open_goals: () => record('open_goals', undefined),
+    open_debts: () => record('open_debts', undefined),
+    open_debt_plan: () => record('open_debt_plan', undefined),
+    open_receivables: () => record('open_receivables', undefined),
+    open_what_if: () => record('open_what_if', undefined),
+    open_plan: () => record('open_plan', undefined),
+    open_pockets: () => record('open_pockets', undefined),
+    open_today: () => record('open_today', undefined),
+  }
+  return { actions, calls }
+}
+
+type FlatLink = AnswerLinkSpec & { row?: string }
+
+function flatLinks(nodes: readonly AnswerLinkNode[]): FlatLink[] {
+  const links: FlatLink[] = []
+  for (const node of nodes) {
+    if (node.kind === 'row') {
+      for (const link of node.links) links.push({ ...link, row: node.key })
+    } else {
+      links.push({ ...node.link })
+    }
+  }
+  return links
+}
+
+describe('assistant session policy', () => {
+  test('triage invalidation keys mark only inbox and receipts queries', () => {
+    expect(queryInvalidationKeys({ kind: 'inbox' })).toEqual(['triage'])
+    expect(queryInvalidationKeys({ kind: 'receipts' })).toEqual(['triage'])
+    for (const kind of [
+      'movements',
+      'events',
+      'breakdown',
+      'trend',
+      'debts',
+      'receivables',
+      'balance',
+      'tool',
+      'goals',
+      'vehicle',
+    ] as const) {
+      expect(queryInvalidationKeys({ kind })).toEqual([])
+      expect(queryDependsOnTriage({ kind })).toBe(false)
+    }
+    expect(queryDependsOnTriage({ kind: 'inbox' })).toBe(true)
+    expect(queryDependsOnTriage({ kind: 'receipts' })).toBe(true)
+  })
+
+  test('answer filters stay closed to goals, vehicle and tool queries', () => {
+    expect(canOpenAnswerFilter({ kind: 'goals' })).toBe(false)
+    expect(canOpenAnswerFilter({ kind: 'vehicle' })).toBe(false)
+    expect(canOpenAnswerFilter({ kind: 'tool' })).toBe(false)
+    expect(canOpenAnswerFilter({ kind: 'events' })).toBe(true)
+    expect(canOpenAnswerFilter({ kind: 'breakdown' })).toBe(true)
+    expect(canOpenAnswerFilter()).toBe(true)
+  })
+
+  test('answer card gate keeps only the filter shortcut for read-only turns', () => {
+    const onSuggestion = () => {}
+    const onOpenFilter = () => {}
+    const onMarkPaid = () => {}
+    const handlers = {
+      onSuggestion,
+      onOpenFilter,
+      onMarkPaid,
+      onOpenInbox: () => {},
+      onOpenReceipts: () => {},
+      onOpenReceipt: () => {},
+    }
+    const archived = answerCardHandlers(handlers, {
+      query: { kind: 'events' },
+      readOnly: true,
+    })
+    expect(archived).toEqual({ onOpenFilter })
+
+    const blockedFilter = answerCardHandlers(handlers, {
+      query: { kind: 'goals' },
+      readOnly: true,
+    })
+    expect(blockedFilter).toEqual({})
+
+    const active = answerCardHandlers(handlers, {
+      query: { kind: 'events' },
+    })
+    expect(active.onSuggestion).toBe(onSuggestion)
+    expect(active.onOpenFilter).toBe(onOpenFilter)
+    expect(active.onMarkPaid).toBe(onMarkPaid)
+    expect(active.onOpenInbox).toBe(handlers.onOpenInbox)
+
+    const noFilter = answerCardHandlers(handlers, { query: { kind: 'tool' } })
+    expect(noFilter.onOpenFilter).toBeUndefined()
+    expect(noFilter.onSuggestion).toBe(onSuggestion)
+  })
+
+  test('debts links keep order, labels, accessibility and conditional plan link', () => {
+    const { actions, calls } = recordingBindings()
+    const withBalance = answerLinkNodes({
+      answer: debts([120_000, 0]),
+      query: baseQuery('debts'),
+      stale: false,
+      actions,
+    })
+    expect(withBalance).toHaveLength(1)
+    expect(withBalance[0]?.kind).toBe('row')
+    const links = flatLinks(withBalance)
+    expect(
+      links.map((link) => [
+        link.action,
+        link.title,
+        link.accessibilityLabel,
+        link.layout,
+        link.row,
+      ]),
+    ).toEqual([
+      ['open_debts', 'Ver deudas', 'Ver deudas y tarjetas', undefined, 'debts'],
+      ['open_debt_plan', 'Abrir plan de pago', 'Abrir plan de pago de deudas', undefined, 'debts'],
+    ])
+    links[0]?.onPress()
+    links[1]?.onPress()
+    expect(calls.map((call) => call.action)).toEqual(['open_debts', 'open_debt_plan'])
+
+    const noBalance = answerLinkNodes({
+      answer: debts([0, Number.NaN]),
+      query: baseQuery('debts'),
+      stale: false,
+      actions,
+    })
+    expect(flatLinks(noBalance).map((link) => link.action)).toEqual(['open_debts'])
+  })
+
+  test('projection and metric detail links keep exact copy and order', () => {
+    const { actions, calls } = recordingBindings()
+    const projection: ChatAnswer = {
+      kind: 'projection',
+      title: 'Proyección',
+      endBalance: 1,
+      endDateISO: '2026-12-31',
+      lowest: { dateISO: '2026-12-01', total: 0 },
+      points: [],
+      breaches: 0,
+      caption: 'Caption',
+    }
+    const projectionLinks = flatLinks(
+      answerLinkNodes({
+        answer: projection,
+        query: baseQuery('projection'),
+        stale: false,
+        actions,
+      }),
+    )
+    expect(
+      projectionLinks.map((link) => [link.action, link.title, link.accessibilityLabel, link.row]),
+    ).toEqual([
+      [
+        'open_what_if',
+        'Simular un cambio',
+        'Simular un cambio en el saldo proyectado',
+        'projection',
+      ],
+      ['open_plan', 'Ver en Plan', 'Ver proyección en Plan', 'projection'],
+    ])
+    projectionLinks[0]?.onPress()
+    projectionLinks[1]?.onPress()
+
+    const metricCases = [
+      ['balance', 'open_pockets', 'Ver bolsillos', 'Ver saldos y bolsillos en Plata'],
+      ['available', 'open_today', 'Ir a Hoy', 'Ver disponible en Hoy'],
+      ['briefing', 'open_today', 'Ir a Hoy', 'Ver resumen del período en Hoy'],
+      ['simulation', 'open_what_if', 'Abrir simulador', 'Abrir simulador de escenarios'],
+    ] as const
+    for (const [detailKind, action, title, accessibilityLabel] of metricCases) {
+      const detail =
+        detailKind === 'balance' || detailKind === 'available'
+          ? { kind: detailKind, rows: [] }
+          : detailKind === 'briefing'
+            ? {
+                kind: 'briefing' as const,
+                spent: 0,
+                expected: 0,
+                pendingCount: 0,
+                pendingTotal: 0,
+                status: 'OK',
+              }
+            : { kind: 'simulation' as const, scenario: 'Escenario', explanation: 'Explica' }
+      const links = flatLinks(
+        answerLinkNodes({
+          answer: metric(detail),
+          query: baseQuery('balance'),
+          stale: false,
+          actions,
+        }),
+      )
+      expect(
+        links.map((link) => [link.action, link.title, link.accessibilityLabel, link.layout]),
+      ).toEqual([[action, title, accessibilityLabel, 'start']])
+      links[0]?.onPress()
+    }
+    expect(calls.map((call) => call.action)).toEqual([
+      'open_what_if',
+      'open_plan',
+      'open_pockets',
+      'open_today',
+      'open_today',
+      'open_what_if',
+    ])
+  })
+
+  test('tool and savings links honor topic, review, stale and handler presence', () => {
+    const { actions, calls } = recordingBindings()
+    const review = {
+      kind: 'goal' as const,
+      goalId: 'goal-1',
+      prefill: { title: 'Viaje' },
+    }
+    const tool = flatLinks(
+      answerLinkNodes({
+        answer: metric(undefined, review),
+        query: baseQuery('tool', { topic: 'net_salary' }),
+        stale: false,
+        actions,
+      }),
+    )
+    expect(tool.map((link) => [link.action, link.title, link.accessibilityLabel])).toEqual([
+      ['open_tool', 'Revisar cambios', undefined],
+    ])
+    tool[0]?.onPress()
+    expect(calls[0]).toEqual({
+      action: 'open_tool',
+      params: { topic: 'net_salary', review },
+    })
+
+    const topicTitle = flatLinks(
+      answerLinkNodes({
+        answer: metric(),
+        query: baseQuery('tool', { topic: 'net_salary' }),
+        stale: false,
+        actions,
+      }),
+    )
+    expect(topicTitle[0]?.title).toBe('Ver salario neto')
+
+    const staleTool = answerLinkNodes({
+      answer: metric(),
+      query: baseQuery('tool', { topic: 'net_salary' }),
+      stale: true,
+      actions,
+    })
+    expect(staleTool).toEqual([])
+
+    const staleSavings = flatLinks(
+      answerLinkNodes({
+        answer: metric(),
+        query: baseQuery('vehicle'),
+        stale: true,
+        actions,
+      }),
+    )
+    expect(staleSavings.map((link) => [link.action, link.title])).toEqual([
+      ['open_vehicle', 'Ver Mi moto'],
+    ])
+    expect(
+      flatLinks(
+        answerLinkNodes({
+          answer: metric(),
+          query: baseQuery('goals'),
+          stale: false,
+          actions,
+        }),
+      ).map((link) => [link.action, link.title]),
+    ).toEqual([['open_goals', 'Ver metas']])
+
+    const topicBlocksStandard = answerLinkNodes({
+      answer: debts([100]),
+      query: baseQuery('debts', { topic: 'debt_plan' }),
+      stale: false,
+      actions,
+    })
+    expect(topicBlocksStandard.map((node) => node.kind)).toEqual(['button'])
+    expect(flatLinks(topicBlocksStandard).map((link) => link.action)).toEqual(['open_tool'])
+  })
+
+  test('lifecycle gates hide links on archived turns or missing handlers', () => {
+    const { actions } = recordingBindings()
+    for (const gate of [{ readOnly: true }, { historical: true }]) {
+      expect(
+        answerLinkNodes({
+          answer: debts([100]),
+          query: baseQuery('debts'),
+          stale: false,
+          actions,
+          ...gate,
+        }),
+      ).toEqual([])
+    }
+    const partial: AssistantActionBindings = {
+      open_debts: () => {},
+    }
+    const onlyBound = flatLinks(
+      answerLinkNodes({
+        answer: debts([100]),
+        query: baseQuery('debts'),
+        stale: false,
+        actions: partial,
+      }),
+    )
+    expect(onlyBound.map((link) => link.action)).toEqual(['open_debts'])
+
+    expect(
+      answerLinkNodes({
+        answer: metric({ kind: 'balance', rows: [] }),
+        query: baseQuery('balance'),
+        stale: false,
+        actions: {},
+      }),
+    ).toEqual([])
+
+    const receivables: ChatAnswer = {
+      kind: 'receivables',
+      title: 'Por cobrar',
+      total: 0,
+      rows: [],
+      caption: 'Caption',
+    }
+    expect(
+      flatLinks(
+        answerLinkNodes({
+          answer: receivables,
+          query: baseQuery('receivables'),
+          stale: false,
+          actions,
+        }),
+      ).map((link) => [link.action, link.title, link.accessibilityLabel, link.layout]),
+    ).toEqual([['open_receivables', 'Ver por cobrar', 'Ver cuentas por cobrar', 'start']])
+  })
+
+  test('navigation bindings forward every post-card action to the adapter', () => {
+    const calls: Array<[string, unknown]> = []
+    const navigator: AssistantNavigationAdapter = {
+      go: ((...args: unknown[]) => {
+        calls.push([args[0] as string, args[1]])
+      }) as AssistantNavigationAdapter['go'],
+      openTool: (topic, review) => {
+        calls.push(['open_tool', { topic, review }])
+      },
+    }
+    const bindings = createAssistantNavigationBindings(navigator)
+    bindings.open_tool?.({ topic: 'net_salary' })
+    bindings.open_vehicle?.(undefined)
+    bindings.open_goals?.(undefined)
+    bindings.open_debts?.(undefined)
+    bindings.open_debt_plan?.(undefined)
+    bindings.open_receivables?.(undefined)
+    bindings.open_what_if?.(undefined)
+    bindings.open_plan?.(undefined)
+    bindings.open_pockets?.(undefined)
+    bindings.open_today?.(undefined)
+    bindings.open_starter?.('prompt')
+    expect(calls).toEqual([
+      ['open_tool', { topic: 'net_salary', review: undefined }],
+      ['plan.moto', undefined],
+      ['plan.goals', undefined],
+      ['plan.debts', undefined],
+      ['plan.debt_plan', undefined],
+      ['plan.debts', undefined],
+      ['plan.what_if', undefined],
+      ['plan.home', undefined],
+      ['plata.movements', undefined],
+      ['hoy.home', undefined],
+      ['assistant.prompt', { prompt: 'prompt' }],
+    ])
+  })
+
+  test('tool topic catalog covers all 18 labels and destinations', () => {
+    expect(Object.keys(TOOL_TOPICS)).toHaveLength(18)
+    expect(TOOL_TOPICS.net_salary.title).toBe('Ver salario neto')
+    expect(TOOL_TOPICS.subscriptions.title).toBe('Ver suscripciones')
+    expect(TOOL_TOPICS.card.destination).toBe('plan.debts')
+    expect(TOOL_TOPICS.scenario.destination).toBe('plan.what_if')
+    expect(TOOL_TOPICS.goal_create.destination).toBe('plan.goals')
+  })
+})

@@ -1,6 +1,7 @@
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { Icon } from '../../../assets/icons'
 import { Button, Card } from '../../../components/ui'
+import { resolveHandoff } from '../../../domain/assistantViews'
 import type { ChatHandoff } from '../../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../../domain/format'
 import { OPERATING_POCKET_ID } from '../../../domain/pockets'
@@ -103,9 +104,11 @@ export function HandoffCard({
   onSelectDestination,
 }: HandoffCardProps) {
   const { colors, fonts, spacing, typography } = useTheme()
-  const transfer = handoff.intent === 'transfer_pockets' ? handoff : undefined
-  const debt = handoff.intent === 'create_debt' ? handoff.prefill : undefined
-  const receivable = handoff.intent === 'create_receivable' ? handoff.prefill : undefined
+  const resolved = resolveHandoff(handoff)
+  const transfer = resolved.id === 'handoff.transfer_pockets' ? resolved.handoff : undefined
+  const debt = resolved.id === 'handoff.create_debt' ? resolved.handoff.prefill : undefined
+  const receivable =
+    resolved.id === 'handoff.create_receivable' ? resolved.handoff.prefill : undefined
   const amount = debt?.balance ?? receivable?.amount ?? transfer?.prefill.amount
   const from = transfer?.prefill.from ?? OPERATING_POCKET_ID
   const fromLabel =

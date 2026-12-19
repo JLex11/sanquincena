@@ -1,3 +1,10 @@
+import type {
+  MetricAnswerData,
+  MetricAnswerOf,
+  ViewAnswerMap,
+  ViewId,
+} from '../../domain/assistantViews'
+import { resolveAnswerView } from '../../domain/assistantViews'
 import type { ChatAnswer, QueryScope } from '../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { comparisonDeltaLabel, comparisonPercentLabel } from './components/answer/answerLabels'
@@ -20,105 +27,127 @@ function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`
 }
 
-function secondaryLine(
-  secondary: NonNullable<Extract<ChatAnswer, { kind: 'metric' }>['secondary']>,
-): string {
+function secondaryLine(secondary: NonNullable<MetricAnswerData['secondary']>): string {
   return [secondary.label, formatCOP(secondary.amount), secondary.caption]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
 }
 
+type LivePreviewRenderer<K extends ViewId> = (answer: ViewAnswerMap[K]) => LivePreviewModel | null
+
+type LivePreviewRegistry = {
+  readonly [K in ViewId]: LivePreviewRenderer<K>
+}
+
+const metricPreview = (answer: MetricAnswerData): LivePreviewModel => ({
+  title: answer.title,
+  overline: answer.overline,
+  amount: answer.amount,
+  caption: answer.caption,
+  ...(answer.secondary ? { secondary: secondaryLine(answer.secondary) } : {}),
+  ...(answer.scope ? { scope: answer.scope } : {}),
+})
+
+const availablePreview = (answer: MetricAnswerOf<'available'>): LivePreviewModel => ({
+  ...metricPreview(answer),
+  amount: Math.abs(answer.amount),
+})
+
+const simulationPreview = (answer: MetricAnswerOf<'simulation'>): LivePreviewModel => ({
+  ...metricPreview(answer),
+  title: answer.detail.scenario,
+})
+
+const briefingPreview = (answer: MetricAnswerOf<'briefing'>): LivePreviewModel => ({
+  title: 'Gasto del ciclo',
+  overline: answer.overline,
+  amount: answer.detail.spent,
+  caption: `Disponible ${formatCOP(answer.amount)}`,
+})
+
+const LIVE_PREVIEW_REGISTRY: LivePreviewRegistry = {
+  'answer.metric.generic': metricPreview,
+  'answer.metric.tool': metricPreview,
+  'answer.metric.vehicle': metricPreview,
+  'answer.metric.goals': metricPreview,
+  'answer.metric.balance': metricPreview,
+  'answer.metric.movements': metricPreview,
+  'answer.metric.available': availablePreview,
+  'answer.metric.briefing': briefingPreview,
+  'answer.metric.simulation': simulationPreview,
+  'answer.breakdown': (answer) => ({
+    title: answer.title,
+    overline: answer.caption.trim() || 'Desglose',
+    amount: answer.total,
+    caption: plural(answer.rows.length, 'categoría', 'categorías'),
+    scope: answer.scope,
+  }),
+  'answer.trend': (answer) => ({
+    title:
+      answer.filter.kind === 'income'
+        ? 'Tendencia de ingresos'
+        : answer.filter.kind === 'expense'
+          ? 'Tendencia de gastos'
+          : answer.title,
+    overline: answer.caption,
+    caption: plural(answer.months.length, 'mes', 'meses'),
+    scope: answer.scope,
+  }),
+  'answer.events': (answer) => ({
+    title: answer.title,
+    overline: plural(answer.events.length, 'movimiento', 'movimientos'),
+    ...(answer.total !== undefined ? { amount: answer.total } : {}),
+    ...(answer.hasMore ? { caption: 'Hay más movimientos' } : {}),
+    ...(answer.scope ? { scope: answer.scope } : {}),
+  }),
+  'answer.debts': (answer) => ({
+    title: answer.title,
+    overline: answer.caption,
+    amount: answer.total,
+    caption: plural(answer.rows.length, 'deuda', 'deudas'),
+  }),
+  'answer.receivables': (answer) => ({
+    title: answer.title,
+    overline: answer.caption,
+    amount: answer.total,
+    caption: plural(answer.rows.length, 'cuenta por cobrar', 'cuentas por cobrar'),
+  }),
+  'answer.inbox': (answer) => ({
+    title: answer.title,
+    overline: answer.caption,
+    caption: plural(answer.total, 'mensaje', 'mensajes'),
+  }),
+  'answer.receipts': (answer) => ({
+    title: answer.title,
+    overline: answer.caption,
+    caption: plural(answer.total, 'comprobante', 'comprobantes'),
+  }),
+  'answer.projection': (answer) => ({
+    title: answer.title,
+    overline: answer.caption,
+    amount: answer.endBalance,
+    caption: `Saldo al ${formatSpanishDate(answer.endDateISO, 'medium')}`,
+  }),
+  'answer.comparison': (answer) => ({
+    title: answer.title,
+    overline: answer.overline,
+    caption:
+      answer.direction === 'equal'
+        ? comparisonDeltaLabel(answer)
+        : `${comparisonDeltaLabel(answer)} · ${comparisonPercentLabel(answer)}`,
+    scope: answer.scope,
+  }),
+  'answer.clarify': () => null,
+}
+
+function previewForView<K extends ViewId>(
+  id: K,
+  answer: ViewAnswerMap[K],
+): LivePreviewModel | null {
+  return LIVE_PREVIEW_REGISTRY[id](answer)
+}
+
 export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
-  switch (answer.kind) {
-    case 'metric':
-      if (answer.detail?.kind === 'briefing') {
-        return {
-          title: 'Gasto del ciclo',
-          overline: answer.overline,
-          amount: answer.detail.spent,
-          caption: `Disponible ${formatCOP(answer.amount)}`,
-        }
-      }
-      return {
-        title: answer.detail?.kind === 'simulation' ? answer.detail.scenario : answer.title,
-        overline: answer.overline,
-        amount: answer.detail?.kind === 'available' ? Math.abs(answer.amount) : answer.amount,
-        caption: answer.caption,
-        ...(answer.secondary ? { secondary: secondaryLine(answer.secondary) } : {}),
-        ...(answer.scope ? { scope: answer.scope } : {}),
-      }
-    case 'breakdown':
-      return {
-        title: answer.title,
-        overline: answer.caption.trim() || 'Desglose',
-        amount: answer.total,
-        caption: plural(answer.rows.length, 'categoría', 'categorías'),
-        scope: answer.scope,
-      }
-    case 'trend':
-      return {
-        title:
-          answer.filter.kind === 'income'
-            ? 'Tendencia de ingresos'
-            : answer.filter.kind === 'expense'
-              ? 'Tendencia de gastos'
-              : answer.title,
-        overline: answer.caption,
-        caption: plural(answer.months.length, 'mes', 'meses'),
-        scope: answer.scope,
-      }
-    case 'events':
-      return {
-        title: answer.title,
-        overline: plural(answer.events.length, 'movimiento', 'movimientos'),
-        ...(answer.total !== undefined ? { amount: answer.total } : {}),
-        ...(answer.hasMore ? { caption: 'Hay más movimientos' } : {}),
-        ...(answer.scope ? { scope: answer.scope } : {}),
-      }
-    case 'debts':
-      return {
-        title: answer.title,
-        overline: answer.caption,
-        amount: answer.total,
-        caption: plural(answer.rows.length, 'deuda', 'deudas'),
-      }
-    case 'receivables':
-      return {
-        title: answer.title,
-        overline: answer.caption,
-        amount: answer.total,
-        caption: plural(answer.rows.length, 'cuenta por cobrar', 'cuentas por cobrar'),
-      }
-    case 'inbox':
-      return {
-        title: answer.title,
-        overline: answer.caption,
-        caption: plural(answer.total, 'mensaje', 'mensajes'),
-      }
-    case 'receipts':
-      return {
-        title: answer.title,
-        overline: answer.caption,
-        caption: plural(answer.total, 'comprobante', 'comprobantes'),
-      }
-    case 'projection':
-      return {
-        title: answer.title,
-        overline: answer.caption,
-        amount: answer.endBalance,
-        caption: `Saldo al ${formatSpanishDate(answer.endDateISO, 'medium')}`,
-      }
-    case 'comparison':
-      return {
-        title: answer.title,
-        overline: answer.overline,
-        caption:
-          answer.direction === 'equal'
-            ? comparisonDeltaLabel(answer)
-            : `${comparisonDeltaLabel(answer)} · ${comparisonPercentLabel(answer)}`,
-        scope: answer.scope,
-      }
-    case 'clarify':
-      return null
-  }
+  const view = resolveAnswerView(answer)
+  return previewForView(view.id, view.answer)
 }

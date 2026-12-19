@@ -1,5 +1,6 @@
+import type { MetricAnswerData, ViewAnswerMap } from '../../../../domain/assistantViews'
 import { parseQueryPeriod } from '../../../../domain/chat/query/period'
-import type { ChatAnswer, QuerySpec } from '../../../../domain/chat/query/types'
+import type { QuerySpec } from '../../../../domain/chat/query/types'
 
 export interface AnswerQuickChip {
   label: string
@@ -41,10 +42,7 @@ export function quickPeriodChips(
   return chips
 }
 
-export function metricQuickChips(
-  answer: Extract<ChatAnswer, { kind: 'metric' }>,
-  todayISO?: string,
-): AnswerQuickChip[] {
+export function metricQuickChips(answer: MetricAnswerData, todayISO?: string): AnswerQuickChip[] {
   if (!answer.filter.period || !answer.scope) return []
   const chips: AnswerQuickChip[] = []
   if (answer.filter.category) {
@@ -68,7 +66,7 @@ export function metricQuickChips(
 }
 
 export function breakdownQuickChips(
-  answer: Extract<ChatAnswer, { kind: 'breakdown' }>,
+  answer: ViewAnswerMap['answer.breakdown'],
   todayISO?: string,
 ): AnswerQuickChip[] {
   const currentPeriod = answer.rows[0]?.filter.period ?? answer.secondary?.rows[0]?.filter.period
@@ -83,7 +81,7 @@ export function breakdownQuickChips(
 }
 
 export function eventsQuickChips(
-  answer: Extract<ChatAnswer, { kind: 'events' }>,
+  answer: ViewAnswerMap['answer.events'],
   todayISO?: string,
 ): AnswerQuickChip[] {
   if (!answer.filter.period || answer.scope === 'registered') return []
@@ -103,7 +101,7 @@ export function eventsQuickChips(
 }
 
 export function trendQuickChips(
-  answer: Extract<ChatAnswer, { kind: 'trend' }>,
+  answer: ViewAnswerMap['answer.trend'],
   todayISO?: string,
 ): AnswerQuickChip[] {
   const chips: AnswerQuickChip[] = [

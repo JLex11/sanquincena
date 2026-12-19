@@ -7,11 +7,11 @@ import { buildAnswer } from '../chat/query/engine'
 import { parseQueryPeriod, withPayPeriods } from '../chat/query/period'
 import type { QuerySpec, TriageSnapshot } from '../chat/query/types'
 import { resolveCandidates } from '../chat/resolve'
-import type { ChatIntent, DraftCandidate, ParseResult } from '../chat/types'
+import type { DraftCandidate, ParseResult } from '../chat/types'
 import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { Budget, FinancialState, ProjectionResult } from '../types'
-import { CATEGORY_PROTOTYPES, QUERY_PROTOTYPES, type SemanticQueryKind } from './prototypes'
+import { CATEGORY_ROUTES, QUERY_ROUTES, type SemanticQueryKind } from './routes'
 
 export type EmbedFn = (text: string) => Promise<number[] | null>
 
@@ -96,17 +96,21 @@ export function cosineSimilarity(a: readonly number[], b: readonly number[]): nu
  */
 export async function buildSemanticIndex(embed: EmbedFn): Promise<SemanticIndex | null> {
   const queryPrototypes: SemanticIndex['queryPrototypes'] = []
-  for (const proto of QUERY_PROTOTYPES) {
-    // E5 multilingual models expect "passage: " on prototype/index texts and "query: " on queries.
-    const vector = await embed(`passage: ${proto.text}`)
-    if (!vector || vector.length === 0) return null
-    queryPrototypes.push({ kind: proto.kind, vector })
+  for (const route of QUERY_ROUTES) {
+    for (const text of route.texts) {
+      // E5 multilingual models expect "passage: " on prototype/index texts and "query: " on queries.
+      const vector = await embed(`passage: ${text}`)
+      if (!vector || vector.length === 0) return null
+      queryPrototypes.push({ kind: route.kind, vector })
+    }
   }
   const categoryPrototypes: SemanticIndex['categoryPrototypes'] = []
-  for (const proto of CATEGORY_PROTOTYPES) {
-    const vector = await embed(`passage: ${proto.text}`)
-    if (!vector || vector.length === 0) return null
-    categoryPrototypes.push({ category: proto.category, vector })
+  for (const route of CATEGORY_ROUTES) {
+    for (const text of route.texts) {
+      const vector = await embed(`passage: ${text}`)
+      if (!vector || vector.length === 0) return null
+      categoryPrototypes.push({ category: route.category, vector })
+    }
   }
   return { queryPrototypes, categoryPrototypes }
 }
@@ -201,27 +205,10 @@ export function semanticNeedFor(interpretation: Interpretation): SemanticNeed {
   return null
 }
 
-function intentForQueryKind(kind: SemanticQueryKind): ChatIntent {
-  switch (kind) {
-    case 'balance':
-    case 'safe_to_spend':
-      return 'query_balance'
-    case 'projection':
-    case 'briefing':
-      return 'query_projection'
-    case 'debts':
-      return 'query_debts'
-    case 'receivables':
-      return 'query_receivables'
-    case 'upcoming':
-      return 'query_upcoming'
-    default:
-      return 'query_movements'
-  }
-}
+const QUERY_ROUTE_BY_KIND = new Map(QUERY_ROUTES.map((route) => [route.kind, route]))
 
 /**
- * Builds a deterministic QuerySpec from a semantically matched query kind while
+ * Builds a deterministic QuerySpec from a semantically matched query route while
  * keeping periods, pockets, categories and calculations 100% deterministic.
  */
 export function applySemanticQueryRoute(
@@ -229,44 +216,31 @@ export function applySemanticQueryRoute(
   match: SemanticQueryMatch,
   options: SemanticRouteOptions,
 ): Interpretation | null {
+  const route = QUERY_ROUTE_BY_KIND.get(match.kind)
+  if (!route) return null
+
   const normalized = baseInterpretation.parsed.normalized || normalizeText(options.rawText).text
   if (isNegatedMovement(normalized) || isConditionalStepText(options.rawText)) return null
 
-  const defaultDirection =
-    match.kind === 'upcoming' || match.kind === 'projection' ? 'future' : 'current'
   const period =
-    match.kind === 'balance' ||
-    match.kind === 'safe_to_spend' ||
-    match.kind === 'debts' ||
-    match.kind === 'receivables'
+    route.periodPolicy === 'none'
       ? undefined
-      : (parseQueryPeriod(normalized, options.todayISO, defaultDirection, true) ?? undefined)
+      : (parseQueryPeriod(normalized, options.todayISO, route.defaultDirection, true) ?? undefined)
 
   const tokens = tokenizeNormalized(normalized)
   const pockets = findPockets(normalized, options.state.pockets)
   const categories = scanCategoryEntities(normalized, tokens).categories
-  const movementKindApplies =
-    match.kind === 'breakdown' ||
-    match.kind === 'events' ||
-    match.kind === 'trend' ||
-    match.kind === 'upcoming'
-  const movementKind = movementKindApplies
+  const movementKind = route.movementKindApplies
     ? (baseInterpretation.parsed.entities.kind?.kind ?? 'expense')
     : undefined
 
   let query: QuerySpec = {
-    kind: match.kind,
+    kind: route.kind,
     ...(period !== undefined ? { period } : {}),
     ...(movementKind !== undefined ? { movementKind } : {}),
     ...(categories[0]?.category !== undefined ? { category: categories[0].category } : {}),
     ...(pockets[0]?.pocketId !== undefined ? { pocketId: pockets[0].pocketId } : {}),
-    ...(match.kind === 'breakdown' ? { grouping: 'category' as const } : {}),
-    ...(match.kind === 'trend' ? { grouping: 'month' as const } : {}),
-    ...(match.kind === 'events' ? { grouping: 'none' as const } : {}),
-    ...(match.kind === 'upcoming' ? { scope: 'registered' as const } : {}),
-    ...(match.kind === 'breakdown' || match.kind === 'events' || match.kind === 'trend'
-      ? { scope: 'paid' as const }
-      : {}),
+    ...route.seed,
   }
 
   query = withPayPeriods(query, options.state, options.todayISO, options.payCycleDays)
@@ -284,7 +258,7 @@ export function applySemanticQueryRoute(
 
   const parsed: ParseResult = {
     ...baseInterpretation.parsed,
-    intent: intentForQueryKind(match.kind),
+    intent: route.parsedIntent,
     confidence: Math.min(0.9, Math.max(0.65, match.score)),
     candidates: [],
     missing: [],

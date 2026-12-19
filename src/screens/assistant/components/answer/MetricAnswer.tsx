@@ -23,10 +23,6 @@ export function useAnswerPulseEnabled(): boolean {
 export interface MetricAnswerProps extends AnswerHandlers {
   answer: MetricAnswerData
   todayISO?: string
-  onOpenBalance?: () => void
-  onOpenAvailable?: () => void
-  onOpenBriefing?: () => void
-  onOpenSimulation?: () => void
 }
 
 interface SuggestionChip {
@@ -207,16 +203,7 @@ function metricSummary(answer: MetricAnswerData) {
   }
 }
 
-export function MetricAnswer({
-  answer,
-  todayISO,
-  onSuggestion,
-  onOpenFilter,
-  onOpenBalance,
-  onOpenAvailable,
-  onOpenBriefing,
-  onOpenSimulation,
-}: MetricAnswerProps) {
+export function MetricAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: MetricAnswerProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const summaryRef = useRef<ViewRef | null>(null)
   const secondaryRef = useRef<ViewRef | null>(null)
@@ -234,53 +221,14 @@ export function MetricAnswer({
       ? { label: 'Comparar con el período anterior', patch: { compare: 'previous_period' } }
       : undefined
   const quickChips = metricQuickChips(answer, todayISO)
-  const detailAction = (() => {
-    if (!detail || detail.kind === 'movements') {
-      return onOpenFilter
-        ? {
-            title: 'Ver detalle',
-            accessibilityLabel: `Ver detalle de ${answer.title}`,
-            onPress: () => onOpenFilter(answer.filter),
-          }
-        : undefined
-    }
-    switch (detail.kind) {
-      case 'balance':
-        return onOpenBalance
-          ? {
-              title: 'Ver bolsillos',
-              accessibilityLabel: 'Ver saldos y bolsillos en Plata',
-              onPress: onOpenBalance,
-            }
-          : undefined
-      case 'available':
-        return onOpenAvailable
-          ? {
-              title: 'Ir a Hoy',
-              accessibilityLabel: 'Ver disponible en Hoy',
-              onPress: onOpenAvailable,
-            }
-          : undefined
-      case 'briefing':
-        return onOpenBriefing
-          ? {
-              title: 'Ir a Hoy',
-              accessibilityLabel: 'Ver resumen del período en Hoy',
-              onPress: onOpenBriefing,
-            }
-          : undefined
-      case 'simulation':
-        return onOpenSimulation
-          ? {
-              title: 'Abrir simulador',
-              accessibilityLabel: 'Abrir simulador de escenarios',
-              onPress: onOpenSimulation,
-            }
-          : undefined
-      default:
-        return undefined
-    }
-  })()
+  const detailAction =
+    (!detail || detail.kind === 'movements') && onOpenFilter
+      ? {
+          title: 'Ver detalle',
+          accessibilityLabel: `Ver detalle de ${answer.title}`,
+          onPress: () => onOpenFilter(answer.filter),
+        }
+      : undefined
 
   const { useValuePulse } =
     require('../../../../components/ui/useValuePulse') as typeof import('../../../../components/ui/useValuePulse')

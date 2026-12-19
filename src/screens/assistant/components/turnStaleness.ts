@@ -1,3 +1,4 @@
+import { queryDependsOnTriage } from '../catalog/sessionPolicy'
 import type { AssistantTurn } from '../chatSessionTypes'
 
 export interface AssistantTurnItemData {
@@ -27,8 +28,7 @@ export function isAnswerTurnStale(
   if (turn.kind !== 'answer') return false
   if (freshTurnIds?.has(turn.id)) return false
   if (turn.stateRevision !== stateRevision) return true
-  const isTriage = turn.query.kind === 'inbox' || turn.query.kind === 'receipts'
-  return isTriage && turn.triageRevision !== triageRevision
+  return queryDependsOnTriage(turn.query) && turn.triageRevision !== triageRevision
 }
 
 export function buildAssistantTurnItems(

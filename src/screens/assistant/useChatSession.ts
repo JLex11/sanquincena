@@ -46,6 +46,7 @@ import {
 } from '../../state/financialSelectors'
 import { useLocalModel } from '../../state/LocalModelStore'
 import { isAnswerFilter, replaceAnswer } from './answerFilters'
+import { queryDependsOnTriage } from './catalog/sessionPolicy'
 import {
   createTurnPrefix,
   fromStoredTurns,
@@ -625,8 +626,7 @@ export function useChatSession(options?: {
         query,
         queryText: text,
         stateRevision: stateRevisionRef.current,
-        ...((query.kind === 'inbox' || query.kind === 'receipts') &&
-        triageRevisionRef.current !== undefined
+        ...(queryDependsOnTriage(query) && triageRevisionRef.current !== undefined
           ? { triageRevision: triageRevisionRef.current }
           : {}),
         ...(reference !== undefined ? { reference } : {}),
@@ -826,8 +826,7 @@ export function useChatSession(options?: {
             inlineCollections: undefined,
             inlineDebtPayment: pending.inlineDebtPayment,
             stateRevision,
-            ...((pending.query.kind === 'inbox' || pending.query.kind === 'receipts') &&
-            triageRevisionRef.current !== undefined
+            ...(queryDependsOnTriage(pending.query) && triageRevisionRef.current !== undefined
               ? { triageRevision: triageRevisionRef.current }
               : {}),
           }
@@ -1076,8 +1075,7 @@ export function useChatSession(options?: {
           query: options.query,
           queryText: text,
           stateRevision: stateRevisionRef.current,
-          ...((options.query.kind === 'inbox' || options.query.kind === 'receipts') &&
-          triageRevisionRef.current !== undefined
+          ...(queryDependsOnTriage(options.query) && triageRevisionRef.current !== undefined
             ? { triageRevision: triageRevisionRef.current }
             : {}),
         })

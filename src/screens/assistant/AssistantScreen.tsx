@@ -27,6 +27,7 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { resolveHandoff } from '../../domain/assistantViews'
 import { warmChatEngine } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
@@ -34,8 +35,6 @@ import type {
   AnswerReceivableRow,
   QueryReferenceKind,
   QuerySpec,
-  ToolReview,
-  ToolTopic,
 } from '../../domain/chat/query/types'
 import type { ChatHistoryEntry } from '../../domain/chat/session'
 import type {
@@ -70,7 +69,13 @@ import { useInbox } from '../../state/InboxStore'
 import { useLocalModel } from '../../state/LocalModelStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
-import { answerFilterToTimelineParams } from './assistantFilterLink'
+import {
+  type AssistantActionBindings,
+  createAssistantNavigationBindings,
+} from './catalog/actionBindings'
+import { createAssistantNavigationAdapter } from './catalog/navigationAdapter'
+import { answerCardHandlers, answerLinkNodes } from './catalog/sessionPolicy'
+import { AnswerActionLinks } from './catalog/views'
 import {
   type ClarifyChipOption,
   clarifySlotPlaceholder,
@@ -120,38 +125,6 @@ import { useReceiptAttachments } from './useReceiptAttachments'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList>
 
-const toolLabels: Record<ToolTopic, string> = {
-  overtime: 'Calcular horas extra',
-  net_salary: 'Ver salario neto',
-  settlement: 'Calcular liquidación',
-  vacation: 'Ver vacaciones',
-  severance: 'Ver prestaciones',
-  severance_interest: 'Ver prestaciones',
-  goal_create: 'Ver metas',
-  goal_edit: 'Ver metas',
-  allocation: 'Repartir ingreso',
-  card: 'Ver deudas y tarjetas',
-  prepayment: 'Ver deudas',
-  debt_plan: 'Ver plan de pago',
-  credit: 'Simular crédito',
-  scenario: 'Abrir simulador',
-  closing: 'Ir a Hoy',
-  floor: 'Revisar colchón',
-  subscriptions: 'Ver suscripciones',
-  recurring: 'Ver ingresos y gastos',
-}
-const toolScreens = {
-  card: ['PlanTab', 'DeudasHome'],
-  prepayment: ['PlanTab', 'DeudasHome'],
-  debt_plan: ['PlanTab', 'DeudaPlanSheet'],
-  credit: ['PlanTab', 'CreditSimulatorSheet'],
-  scenario: ['PlanTab', 'WhatIfSheet'],
-  closing: ['HoyTab', 'HoyHome'],
-  floor: ['PlanTab', 'EditarPisoSheet'],
-  subscriptions: ['PlataTab', 'ControlSheet'],
-  recurring: ['PlataTab', 'MovimientosHome'],
-} as const
-
 interface HistoryDividerData {
   label: string
   hint?: string
@@ -191,9 +164,7 @@ const TurnRow = memo(function TurnRow({
   onUndo,
   onSuggestion,
   onOpenFilter,
-  onOpenSavings,
-  onOpenTool,
-  onOpenTabRoute,
+  linkActions,
   onMarkPaid,
   onMarkReceiptPaid,
   onCollectReceivable,
@@ -216,18 +187,7 @@ const TurnRow = memo(function TurnRow({
   onUndo: (turnId: string) => void
   onSuggestion: (turnId: string, patch: Partial<QuerySpec>) => void
   onOpenFilter: (filter: AnswerFilter) => void
-  onOpenSavings: (page: 'MiMotoHome' | 'MetasHome') => void
-  onOpenTool: (topic: ToolTopic, review?: ToolReview) => void
-  onOpenTabRoute: (
-    tab: 'HoyTab' | 'PlanTab' | 'PlataTab',
-    screen:
-      | 'HoyHome'
-      | 'PlanHome'
-      | 'DeudasHome'
-      | 'DeudaPlanSheet'
-      | 'WhatIfSheet'
-      | 'MovimientosHome',
-  ) => void
+  linkActions: AssistantActionBindings
   onMarkPaid: (turnId: string, event: AnswerEvent) => void
   onMarkReceiptPaid: (turnId: string) => void
   onCollectReceivable: (turnId: string, row: AnswerReceivableRow) => void
@@ -250,22 +210,6 @@ const TurnRow = memo(function TurnRow({
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
-  const answerQuery = turn.kind === 'answer' ? turn.query : null
-  const review =
-    turn.kind === 'answer' && (turn.answer.kind === 'metric' || turn.answer.kind === 'clarify')
-      ? turn.answer.review
-      : undefined
-  const topic = answerQuery?.topic
-  const toolTitle =
-    review?.kind === 'goal'
-      ? review.goalId
-        ? 'Revisar cambios'
-        : 'Revisar nueva meta'
-      : review?.kind === 'allocation'
-        ? 'Revisar reparto'
-        : topic
-          ? toolLabels[topic]
-          : undefined
   const handleSuggestion = useCallback(
     (patch: Partial<QuerySpec>) => onSuggestion(turn.id, patch),
     [turn.id, onSuggestion],
@@ -297,6 +241,27 @@ const TurnRow = memo(function TurnRow({
   )
   const handleRefresh = useCallback(() => onRefresh(turn.id), [onRefresh, turn.id])
   const handleRetryNote = useCallback(() => onRetryNote(turn.id), [onRetryNote, turn.id])
+  const cardHandlers =
+    turn.kind === 'answer'
+      ? answerCardHandlers(
+          {
+            onSuggestion: handleSuggestion,
+            onOpenFilter,
+            onMarkPaid: handleMarkPaid,
+            inlinePaidKeys: turn.inlinePaid,
+            onCollectReceivable: handleCollectReceivable,
+            inlineCollections: turn.inlineCollections,
+            onUndoReceivable: handleUndoReceivable,
+            onPayDebt: handlePayDebt,
+            inlineDebtPayment: turn.inlineDebtPayment,
+            onUndoDebtPayment: handleUndoDebtPayment,
+            onOpenInbox,
+            onOpenReceipts,
+            onOpenReceipt,
+          },
+          { query: turn.query, readOnly },
+        )
+      : undefined
   const flightTurnIdRef = useRef<string | null>(null)
   if (turn.kind === 'receipt' && turn.enterFrom !== undefined) {
     flightTurnIdRef.current = turn.id
@@ -381,148 +346,19 @@ const TurnRow = memo(function TurnRow({
                     answer={turn.answer}
                     debts={debts}
                     todayISO={todayISO}
-                    onSuggestion={readOnly ? undefined : handleSuggestion}
-                    onOpenFilter={
-                      turn.query.kind === 'goals' ||
-                      turn.query.kind === 'vehicle' ||
-                      turn.query.kind === 'tool'
-                        ? undefined
-                        : onOpenFilter
-                    }
-                    onMarkPaid={readOnly ? undefined : handleMarkPaid}
-                    inlinePaidKeys={readOnly ? undefined : turn.inlinePaid}
-                    onCollectReceivable={readOnly ? undefined : handleCollectReceivable}
-                    inlineCollections={readOnly ? undefined : turn.inlineCollections}
-                    onUndoReceivable={readOnly ? undefined : handleUndoReceivable}
-                    onPayDebt={readOnly ? undefined : handlePayDebt}
-                    inlineDebtPayment={readOnly ? undefined : turn.inlineDebtPayment}
-                    onUndoDebtPayment={readOnly ? undefined : handleUndoDebtPayment}
-                    onOpenInbox={readOnly ? undefined : onOpenInbox}
-                    onOpenReceipts={readOnly ? undefined : onOpenReceipts}
-                    onOpenReceipt={readOnly ? undefined : onOpenReceipt}
+                    {...(cardHandlers ?? {})}
                   />
                 </AnswerTransition>
               </AnswerPulseContext.Provider>
-              {!readOnly && topic && toolTitle && !stale ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title={toolTitle}
-                  onPress={() => onOpenTool(topic, review)}
-                />
-              ) : null}
-              {!readOnly && (turn.query.kind === 'vehicle' || turn.query.kind === 'goals') ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title={turn.query.kind === 'vehicle' ? 'Ver Mi moto' : 'Ver metas'}
-                  onPress={() =>
-                    onOpenSavings(turn.query.kind === 'vehicle' ? 'MiMotoHome' : 'MetasHome')
-                  }
-                />
-              ) : null}
-              {!readOnly && !topic && turn.answer.kind === 'debts' ? (
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Ver deudas"
-                    accessibilityLabel="Ver deudas y tarjetas"
-                    onPress={() => onOpenTabRoute('PlanTab', 'DeudasHome')}
-                  />
-                  {turn.answer.rows.some(
-                    (row) => Number.isFinite(row.balance) && row.balance > 0,
-                  ) ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      title="Abrir plan de pago"
-                      accessibilityLabel="Abrir plan de pago de deudas"
-                      onPress={() => onOpenTabRoute('PlanTab', 'DeudaPlanSheet')}
-                    />
-                  ) : null}
-                </View>
-              ) : null}
-              {!readOnly && !topic && turn.answer.kind === 'receivables' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Ver por cobrar"
-                  accessibilityLabel="Ver cuentas por cobrar"
-                  onPress={() => onOpenTabRoute('PlanTab', 'DeudasHome')}
-                  layout={{ alignSelf: 'flex-start' }}
-                />
-              ) : null}
-              {!readOnly && !topic && turn.answer.kind === 'projection' ? (
-                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Simular un cambio"
-                    accessibilityLabel="Simular un cambio en el saldo proyectado"
-                    onPress={() => onOpenTabRoute('PlanTab', 'WhatIfSheet')}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    title="Ver en Plan"
-                    accessibilityLabel="Ver proyección en Plan"
-                    onPress={() => onOpenTabRoute('PlanTab', 'PlanHome')}
-                  />
-                </View>
-              ) : null}
-              {!readOnly &&
-              !topic &&
-              turn.answer.kind === 'metric' &&
-              turn.answer.detail?.kind === 'balance' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Ver bolsillos"
-                  accessibilityLabel="Ver saldos y bolsillos en Plata"
-                  onPress={() => onOpenTabRoute('PlataTab', 'MovimientosHome')}
-                  layout={{ alignSelf: 'flex-start' }}
-                />
-              ) : null}
-              {!readOnly &&
-              !topic &&
-              turn.answer.kind === 'metric' &&
-              turn.answer.detail?.kind === 'available' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Ir a Hoy"
-                  accessibilityLabel="Ver disponible en Hoy"
-                  onPress={() => onOpenTabRoute('HoyTab', 'HoyHome')}
-                  layout={{ alignSelf: 'flex-start' }}
-                />
-              ) : null}
-              {!readOnly &&
-              !topic &&
-              turn.answer.kind === 'metric' &&
-              turn.answer.detail?.kind === 'briefing' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Ir a Hoy"
-                  accessibilityLabel="Ver resumen del período en Hoy"
-                  onPress={() => onOpenTabRoute('HoyTab', 'HoyHome')}
-                  layout={{ alignSelf: 'flex-start' }}
-                />
-              ) : null}
-              {!readOnly &&
-              !topic &&
-              turn.answer.kind === 'metric' &&
-              turn.answer.detail?.kind === 'simulation' ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Abrir simulador"
-                  accessibilityLabel="Abrir simulador de escenarios"
-                  onPress={() => onOpenTabRoute('PlanTab', 'WhatIfSheet')}
-                  layout={{ alignSelf: 'flex-start' }}
-                />
-              ) : null}
+              <AnswerActionLinks
+                nodes={answerLinkNodes({
+                  answer: turn.answer,
+                  query: turn.query,
+                  readOnly,
+                  stale,
+                  actions: linkActions,
+                })}
+              />
             </View>
           </View>
         </>
@@ -1017,28 +853,21 @@ function AssistantSession() {
     dataSource.replaceData(listItems, animateScroll)
   }, [dataSource, listItems, questionId])
 
+  const navigator = useMemo(
+    () =>
+      createAssistantNavigationAdapter(navigation, {
+        blurInput: () => inputRef.current?.blur(),
+      }),
+    [inputRef, navigation],
+  )
+
+  const linkActions = useMemo(() => createAssistantNavigationBindings(navigator), [navigator])
+
   const openFilter = useCallback(
     (filter: AnswerFilter) => {
-      inputRef.current?.blur()
-      const navigateNested = navigation.navigate as unknown as (
-        name: string,
-        params: unknown,
-      ) => void
-      markExplicitSubPageNavigation()
-      navigateNested('MainTabs', {
-        screen: 'PlanTab',
-        params: {
-          screen: 'LineaTemporalHome',
-          initial: false,
-          pop: true,
-          params: {
-            ...answerFilterToTimelineParams(filter),
-            linkId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          },
-        },
-      })
+      navigator.go('timeline.filter', filter)
     },
-    [navigation, inputRef],
+    [navigator],
   )
 
   const openMovementEdit = useCallback(
@@ -1065,82 +894,18 @@ function AssistantSession() {
 
   const openReceipt = useCallback(
     (itemId: string) => {
-      navigation.navigate('ComprobanteReviewSheet', { itemId })
+      navigator.go('receipt.review', itemId)
     },
-    [navigation],
-  )
-
-  const openSavings = useCallback(
-    (screen: 'MiMotoHome' | 'MetasHome') => {
-      inputRef.current?.blur()
-      const target = { screen: 'PlanTab' as const, params: { screen, initial: false, pop: true } }
-      markExplicitSubPageNavigation()
-      navigation.navigate('MainTabs', target)
-    },
-    [inputRef, navigation],
+    [navigator],
   )
 
   const openInbox = useCallback(() => {
-    navigation.navigate('BandejaSheet')
-  }, [navigation])
-
-  const openTool = useCallback(
-    (topic: ToolTopic, review?: ToolReview) => {
-      inputRef.current?.blur()
-      if (review?.kind === 'goal')
-        return navigation.navigate('MetaFormSheet', {
-          goalId: review.goalId,
-          prefill: review.prefill,
-        })
-      if (review?.kind === 'allocation') return navigation.navigate('PlanPrimaSheet', review)
-      switch (topic) {
-        case 'net_salary':
-          return navigation.navigate('SalarioNetoSheet')
-        case 'overtime':
-          return navigation.navigate('HorasExtraSheet')
-        case 'settlement':
-          return navigation.navigate('LiquidacionSheet')
-        case 'vacation':
-          return navigation.navigate('VacacionesSheet')
-        case 'severance':
-        case 'severance_interest':
-          return navigation.navigate('Prestaciones')
-        case 'goal_edit':
-        case 'goal_create':
-          return openSavings('MetasHome')
-        case 'allocation':
-          return navigation.navigate('PlanPrimaSheet')
-      }
-      const [tab, screen] = toolScreens[topic]
-      const target = { screen: tab, params: { screen, initial: false, pop: true } }
-      markExplicitSubPageNavigation()
-      navigation.navigate('MainTabs', target)
-    },
-    [navigation, inputRef, openSavings],
-  )
-
-  const openTabRoute = useCallback(
-    (
-      tab: 'HoyTab' | 'PlanTab' | 'PlataTab',
-      screen:
-        | 'HoyHome'
-        | 'PlanHome'
-        | 'DeudasHome'
-        | 'DeudaPlanSheet'
-        | 'WhatIfSheet'
-        | 'MovimientosHome',
-    ) => {
-      inputRef.current?.blur()
-      const target = { screen: tab, params: { screen, initial: false, pop: true } }
-      markExplicitSubPageNavigation()
-      navigation.navigate('MainTabs', target)
-    },
-    [inputRef, navigation],
-  )
+    navigator.go('inbox.sheet', undefined)
+  }, [navigator])
 
   const openComprobantes = useCallback(() => {
-    navigation.navigate('Comprobantes')
-  }, [navigation])
+    navigator.go('receipts.comprobantes', undefined)
+  }, [navigator])
 
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
@@ -1154,9 +919,7 @@ function AssistantSession() {
           onUndo={undo}
           onSuggestion={applySuggestion}
           onOpenFilter={openFilter}
-          onOpenSavings={openSavings}
-          onOpenTool={openTool}
-          onOpenTabRoute={openTabRoute}
+          linkActions={linkActions}
           onMarkPaid={markPaid}
           onMarkReceiptPaid={markReceiptPaid}
           onCollectReceivable={collectReceivable}
@@ -1209,9 +972,7 @@ function AssistantSession() {
       markPaid,
       markReceiptPaid,
       openFilter,
-      openSavings,
-      openTool,
-      openTabRoute,
+      linkActions,
       clearReceiptFlight,
       openMovementEdit,
       openReceipt,
@@ -1325,17 +1086,19 @@ function AssistantSession() {
   const openHandoff = useCallback(
     (next: ChatHandoff) => {
       setInput('')
-      if (next.intent === 'create_debt') {
-        navigation.navigate('DeudaFormSheet', { prefill: next.prefill })
-        return
+      const resolved = resolveHandoff(next)
+      switch (resolved.id) {
+        case 'handoff.create_debt':
+          navigator.go('sheet.debt_form', { prefill: resolved.handoff.prefill })
+          return
+        case 'handoff.create_receivable':
+          navigator.go('sheet.receivable_form', { prefill: resolved.handoff.prefill })
+          return
+        case 'handoff.transfer_pockets':
+          navigator.go('sheet.transfer_pockets', { prefill: resolved.handoff.prefill })
       }
-      if (next.intent === 'create_receivable') {
-        navigation.navigate('PorCobrarFormSheet', { prefill: next.prefill })
-        return
-      }
-      navigation.navigate('TransferirBolsillosSheet', { prefill: next.prefill })
     },
-    [navigation, setInput],
+    [navigator, setInput],
   )
 
   // Returning from the movement form with a matching new rule means the
@@ -1584,14 +1347,13 @@ function AssistantSession() {
           ) : (
             <AnswerCard
               answer={liveAnswer}
-              onOpenFilter={
-                liveQuery?.kind === 'goals' ||
-                liveQuery?.kind === 'vehicle' ||
-                liveQuery?.kind === 'tool'
-                  ? undefined
-                  : openFilter
-              }
-              onSuggestion={(patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch))}
+              {...answerCardHandlers(
+                {
+                  onOpenFilter: openFilter,
+                  onSuggestion: (patch) => (liveQuery ? respond(patch, liveQuery) : respond(patch)),
+                },
+                { query: liveQuery },
+              )}
             />
           )}
         </EnteringView>

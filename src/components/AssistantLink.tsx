@@ -1,14 +1,16 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Icon } from '../assets/icons'
-import { assistantQueries } from '../navigation/assistantQueries'
+import { type AssistantStarterKey, assistantStarters } from '../navigation/assistantStarters'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
+import { createAssistantNavigationAdapter } from '../screens/assistant/catalog/navigationAdapter'
 import { useTheme } from '../theme/tokens'
 import { Button } from './ui'
 
-export function AssistantLink({ query }: { query: keyof typeof assistantQueries }) {
+export function AssistantLink({ query }: { query: AssistantStarterKey }) {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors } = useTheme()
-  const prompt = assistantQueries[query]
+  const prompt = assistantStarters[query].prompt
+  const navigator = createAssistantNavigationAdapter(navigation)
   return (
     <Button
       title={prompt}
@@ -23,12 +25,7 @@ export function AssistantLink({ query }: { query: keyof typeof assistantQueries 
           style={{ tintColor: colors.primary }}
         />
       }
-      onPress={() =>
-        navigation.navigate('MainTabs', {
-          screen: 'AsistenteTab',
-          params: { screen: 'Asistente', params: { prompt, linkId: String(Date.now()) } },
-        })
-      }
+      onPress={() => navigator.go('assistant.prompt', { prompt })}
     />
   )
 }
