@@ -1,11 +1,10 @@
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useRef, useState } from 'react'
 import type { MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   Card,
-  FormChapter,
   InlineNotice,
   SelectField,
   type SelectOption,
@@ -14,11 +13,10 @@ import {
 import { monthlyExpensesByCategory, sanitizeBudgets, suggestBudgets } from '../../domain/budgets'
 import { expenseCategory } from '../../domain/expenseCategory'
 import { formatCOP } from '../../domain/format'
-import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { Budget } from '../../domain/types'
 import type {
   PlataStackParamList,
-  RootStackParamList,
+  ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
 import {
@@ -32,16 +30,25 @@ import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
 import { BudgetLimitRow } from './BudgetLimitRow'
 import { availableBudgetCategories, mergeBudgetSuggestions } from './budgetSuggestions'
+import { SubscriptionCalendarSheet } from './SubscriptionCalendarSheet'
 
 export function ControlSheet() {
+  const route = useRoute<ScreenRouteProp<PlataStackParamList, 'ControlSheet'>>()
+  return route.params?.section === 'subscriptions' ? <Subscriptions /> : <BudgetSheet />
+}
+
+function Subscriptions() {
+  const recurrence = useRecurrence()
+  return <SubscriptionCalendarSheet recurrence={recurrence} />
+}
+
+function BudgetSheet() {
   const navigation = useNavigation<StackNavigationProp<PlataStackParamList, 'ControlSheet'>>()
-  const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const budgets = useBudgets()
   const { setBudgets } = useFinancialActions()
-  const { suggestions, draftFor, dismiss } = useRecurrence()
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
 
   const suggested = useMemo(() => suggestBudgets(state, todayISO), [state, todayISO])
   const history = suggested.filter((item) => item.monthlyLimit > 0)
@@ -90,19 +97,6 @@ export function ControlSheet() {
       return total
     },
     { totalLimit: 0, totalSpent: 0, overCount: 0 },
-  )
-  const subscriptions = useMemo(
-    () =>
-      suggestions.filter(
-        (pattern) =>
-          pattern.kind === 'expense' &&
-          (pattern.cadence === 'monthly' || pattern.cadence === 'semiannual'),
-      ),
-    [suggestions],
-  )
-  const monthlySubscriptions = subscriptions.reduce(
-    (sum, pattern) => sum + (pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6),
-    0,
   )
 
   const availableCategories = useMemo(
@@ -160,7 +154,7 @@ export function ControlSheet() {
   return (
     <SheetFormLayout
       recovery={recovery}
-      title={subscriptions.length ? 'Límites y suscripciones' : 'Límites de gasto'}
+      title="Límites de gasto"
       subtitle={
         overview.totalLimit > 0
           ? `Este mes · ${formatCOP(overview.totalSpent)} de ${formatCOP(overview.totalLimit)} · ${Math.round(100 * ratio)}%`
@@ -290,90 +284,6 @@ export function ControlSheet() {
             </View>
           ) : null}
         </View>
-
-        {subscriptions.length > 0 ? (
-          <View layout={{ gap: spacing.sm }}>
-            <FormChapter title="Posibles suscripciones" />
-            <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
-              <Text
-                {...typography.bodySm}
-                font={fonts.tabularRegular}
-                color={colors.onSurfaceVariant}
-              >
-                {`${subscriptions.length} cobro${subscriptions.length === 1 ? '' : 's'} recurrente${subscriptions.length === 1 ? '' : 's'} · ${formatCOP(monthlySubscriptions)} al mes`}
-              </Text>
-              {subscriptions.map((pattern, index) => {
-                const monthly = pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6
-                return (
-                  <View key={pattern.key} layout={{ gap: spacing.xs }}>
-                    {index > 0 ? (
-                      <View
-                        layout={{ height: 1, marginBottom: spacing.xxs }}
-                        style={{ background: colors.outlineVariant }}
-                      />
-                    ) : null}
-                    <View layout={{ gap: spacing.xxs }}>
-                      <View
-                        layout={{
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: spacing.sm,
-                        }}
-                      >
-                        <Text
-                          {...typography.titleMd}
-                          color={colors.onSurface}
-                          numberOfLines={1}
-                          layout={{ flex: 1 }}
-                        >
-                          {pattern.title}
-                        </Text>
-                        <Text
-                          {...typography.labelMd}
-                          font={fonts.tabularBold}
-                          color={colors.onSurface}
-                          numberOfLines={1}
-                        >
-                          {`${formatCOP(monthly)}/mes`}
-                        </Text>
-                      </View>
-                      <Text
-                        {...typography.labelSm}
-                        font={fonts.tabularRegular}
-                        color={colors.onSurfaceVariant}
-                        numberOfLines={1}
-                      >
-                        {`${recurrenceCadenceLabel(pattern.cadence)} · ${formatCOP(pattern.amount)} · ${formatCOP(monthly * 12)} al año`}
-                      </Text>
-                    </View>
-                    <View layout={{ flexDirection: 'row', gap: spacing.xs }}>
-                      <Button
-                        title="Programar"
-                        variant="tonal"
-                        size="sm"
-                        accessibilityLabel={`Programar ${pattern.title}`}
-                        onPress={() =>
-                          rootNavigation.navigate('MovimientoFormSheet', {
-                            draft: draftFor(pattern),
-                            recurrencePatternKey: pattern.key,
-                          })
-                        }
-                      />
-                      <Button
-                        title="No sugerir"
-                        variant="ghost"
-                        size="sm"
-                        accessibilityLabel={`No sugerir ${pattern.title}`}
-                        onPress={() => dismiss(pattern.key)}
-                      />
-                    </View>
-                  </View>
-                )
-              })}
-            </Card>
-          </View>
-        ) : null}
       </View>
     </SheetFormLayout>
   )

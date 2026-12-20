@@ -180,6 +180,15 @@ function isFastPocketDeltas(value: unknown, pocketIds: ReadonlySet<string>): val
   return true
 }
 
+function hasSubscriptionFlag(value: Record<string, unknown>): boolean {
+  return (
+    hasOwn(value, 'subscription') &&
+    value.subscription === true &&
+    value.kind === 'expense' &&
+    (value.frequency === 'monthly' || value.frequency === 'semiannual')
+  )
+}
+
 function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is MovementRule {
   if (!isPlainObject(value)) return false
   return (
@@ -191,6 +200,7 @@ function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is Mo
     isFiniteNumber(value.amount) &&
     typeof value.frequency === 'string' &&
     VALID_FREQUENCIES.has(value.frequency) &&
+    (value.subscription === undefined || hasSubscriptionFlag(value)) &&
     isFastISODate(value.startDateISO) &&
     (value.endDateISO === undefined || isFastISODate(value.endDateISO)) &&
     (value.dayOfMonth === undefined || isIntInRange(value.dayOfMonth, 1, 31)) &&
@@ -931,6 +941,7 @@ function validateRule(
     category,
     active,
   }
+  if (hasSubscriptionFlag(raw)) rule.subscription = true
   if (endDateISO !== undefined) rule.endDateISO = endDateISO
   if (dayOfMonth !== undefined) rule.dayOfMonth = dayOfMonth
   if (validSemimonthly !== undefined) rule.semimonthlyDays = validSemimonthly

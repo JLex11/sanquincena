@@ -82,6 +82,7 @@ export type RootStackParamList = {
     ruleId?: string
     draft?: MovementDraft
     recurrencePatternKey?: string
+    subscription?: true
     /** Contextual form chosen in the picker; undefined opens the picker. */
     templateId?: MovementTemplateId
   }
@@ -185,7 +186,7 @@ export type PlataStackParamList = {
   ConfigurarBolsilloSheet: { pocketId?: PocketId } | undefined
   AjustarSaldoSheet: RootStackParamList['AjustarSaldoSheet']
   TransferirBolsillosSheet: RootStackParamList['TransferirBolsillosSheet']
-  ControlSheet: undefined
+  ControlSheet: { section: 'subscriptions' } | undefined
 }
 
 export type ScenarioIntentParam =

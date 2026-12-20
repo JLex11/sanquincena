@@ -1537,6 +1537,13 @@ export function FinancialStoreProvider({
           category: input.kind === 'expense' ? expenseCategory(input.category) : input.category,
           active: true,
         }
+        if (
+          (existingRule?.subscription || input.subscription) &&
+          savedRule.kind === 'expense' &&
+          (savedRule.frequency === 'monthly' || savedRule.frequency === 'semiannual')
+        ) {
+          savedRule.subscription = true
+        }
         if (input.endDateISO !== undefined) {
           savedRule.endDateISO = input.endDateISO
         }

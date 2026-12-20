@@ -764,6 +764,7 @@ function MovementEditor({
       return
     }
     const savedRule = upsertRule({
+      ...(route.params?.subscription ? { subscription: true } : {}),
       ...(existing ? { id: existing.id } : {}),
       title: trimmedTitle,
       amount,

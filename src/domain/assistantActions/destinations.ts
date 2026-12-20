@@ -20,6 +20,7 @@ export interface DestinationParamsMap {
   'plan.goals': undefined
   'plata.movements': undefined
   'plata.control': undefined
+  'plata.subscriptions': undefined
   'hoy.home': undefined
   'tool.goal_form': Extract<ToolReview, { kind: 'goal' }>
   'tool.allocation_form': Extract<ToolReview, { kind: 'allocation' }> | undefined
@@ -71,6 +72,7 @@ export const DESTINATIONS: { readonly [K in DestinationId]: DestinationSpec } = 
     kind: 'tabRoute',
   },
   'plata.control': { description: 'Control en Plata.', kind: 'tabRoute' },
+  'plata.subscriptions': { description: 'Calendario de suscripciones en Plata.', kind: 'tabRoute' },
   'hoy.home': { description: 'Inicio de Hoy.', kind: 'tabRoute' },
   'tool.goal_form': {
     description: 'Formulario de meta con revisión.',

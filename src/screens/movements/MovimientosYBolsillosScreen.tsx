@@ -57,6 +57,7 @@ import {
   totalPocketBalance,
 } from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
+import { subscriptionImpact, subscriptionPatterns } from '../../domain/recurrence/subscriptions'
 import type { MovementRule, PocketId } from '../../domain/types'
 import { hapticSelection } from '../../native/haptics'
 import type {
@@ -433,25 +434,22 @@ function LiquidityHero({
 
 function ControlRow({
   summary,
-  subscriptions,
-  over,
+  title,
+  icon,
+  over = 0,
   onPress,
 }: {
   summary?: string
-  subscriptions?: string
-  over: number
+  title: string
+  icon: 'calendar' | 'chart'
+  over?: number
   onPress: () => void
 }) {
   const { colors, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  const title = subscriptions
-    ? 'Límites de gasto y suscripciones'
-    : summary
-      ? 'Límites de gasto'
-      : 'Definir límites de gasto'
   useAccessibility(
     viewRef,
-    [title, summary, subscriptions].filter(Boolean).join('. '),
+    [title, summary].filter(Boolean).join('. '),
     'button',
     true,
     false,
@@ -469,7 +467,7 @@ function ControlRow({
         paddingVertical: spacing.md,
       }}
     >
-      <IconTile icon="chart" />
+      <IconTile icon={icon} />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
         <Text {...typography.titleLg} color={colors.onSurface}>
           {title}
@@ -477,11 +475,6 @@ function ControlRow({
         {summary ? (
           <Text {...typography.bodySm} color={over ? colors.error : colors.onSurfaceVariant}>
             {summary}
-          </Text>
-        ) : null}
-        {subscriptions ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {subscriptions}
           </Text>
         ) : null}
       </View>
@@ -675,18 +668,12 @@ function MovimientosYBolsillosScreenContent({
     return overview
   }, [screenFocused, state, budgets, todayISO])
   const subscriptions = useMemo(
-    () =>
-      patterns.filter(
-        (pattern) =>
-          pattern.kind === 'expense' &&
-          (pattern.cadence === 'monthly' || pattern.cadence === 'semiannual'),
-      ),
-    [patterns],
+    () => subscriptionPatterns(patterns, suggestions, state.rules, todayISO),
+    [patterns, suggestions, state.rules, todayISO],
   )
-  const monthlySubscriptions = subscriptions.reduce(
-    (sum, pattern) => sum + (pattern.cadence === 'monthly' ? pattern.amount : pattern.amount / 6),
-    0,
-  )
+  const annualSubscriptions = subscriptions
+    .filter((item) => item.confirmed)
+    .reduce((sum, item) => sum + subscriptionImpact(item), 0)
   const pocketNameFor = useCallback((id: PocketId) => pocketDisplayLabelById(state, id), [state])
 
   const openSaldoInicial = useCallback(
@@ -946,16 +933,27 @@ function MovimientosYBolsillosScreenContent({
 
         case 'control': {
           const over = budgetOverview?.overCount ?? 0
-          const subscriptionsSummary = subscriptions.length
-            ? `${subscriptions.length} suscripci${subscriptions.length === 1 ? 'ón' : 'ones'} · ${formatCOP(monthlySubscriptions)}/mes`
-            : undefined
+          const summary = spendingLimitSummary(budgetOverview)
           return (
             <View layout={{ gap: spacing.sm, paddingTop: spacing.xl, paddingHorizontal: inset }}>
               <ControlRow
-                summary={spendingLimitSummary(budgetOverview)}
-                subscriptions={subscriptionsSummary}
+                icon="chart"
+                title={summary ? 'Límites de gasto' : 'Definir límites de gasto'}
+                summary={summary}
                 over={over}
                 onPress={openControl}
+              />
+              <ControlRow
+                icon="calendar"
+                title="Suscripciones"
+                summary={
+                  annualSubscriptions
+                    ? `${formatCOP(annualSubscriptions / 12)}/mes · ${formatCOP(annualSubscriptions)}/año estimados`
+                    : subscriptions.length
+                      ? 'Revisar posibles suscripciones'
+                      : 'Ver calendario y añadir cobros'
+                }
+                onPress={() => navigation.navigate('ControlSheet', { section: 'subscriptions' })}
               />
               {state.rules.some((rule) => rule.kind === 'expense') ? (
                 <AssistantLink query="expenses" />

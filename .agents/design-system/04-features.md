@@ -323,6 +323,8 @@ En Plata, el límite se elige por categoría con el gasto del mes en el mismo se
 
 ### Plan y Plata
 
+En Suscripciones, el promedio mensual y el costo anual estimado comparten cabecera. El calendario indica el importe pendiente del mes y resalta los días con cobros. Tocar un día filtra el detalle y repetir el toque recupera el mes. Las posibles suscripciones del historial se consultan por separado y quedan fuera del total confirmado.
+
 En Plata, la cabecera parte del saldo neto. La barra reparte solo los saldos positivos de bolsillos activos. Tocar o recorrer un segmento muestra su nombre, saldo y porcentaje, y centra la tarjeta correspondiente cuando hay espacio. Desplazar el carrusel actualiza la selección y tocar una tarjeta abre su detalle. Tocar de nuevo el segmento o la cabecera seleccionada recupera el total. Transferir toma como origen el bolsillo seleccionado. Cada bolsillo conserva su color entre la barra, el carrusel y el formulario.
 
 Transferir muestra «Desde» y «Hacia» en dos tarjetas seleccionables de igual ancho. Con un monto válido, cada tarjeta destaca el saldo proyectado y conserva el saldo actual bajo «Antes». Sin monto o con un importe inválido muestra «Saldo actual». Las tarjetas y la barra comparten el mismo cálculo. El botón circular de intercambio se superpone a los bordes interiores y conserva la etiqueta accesible «Invertir origen y destino». Si falta el destino, se muestra la indicación para crear otro bolsillo y se oculta el intercambio.

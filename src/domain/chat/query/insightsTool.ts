@@ -6,6 +6,7 @@ import { monthlyEquivalent } from '../../payroll/detect'
 import { totalPocketBalance } from '../../pockets'
 import { cadenceToFrequency, recurrenceCadenceLabel } from '../../recurrence/cadence'
 import { detectRecurrencePatterns } from '../../recurrence/detect'
+import { subscriptionImpact, subscriptionPatterns } from '../../recurrence/subscriptions'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { normalizePhrase } from '../normalize'
 import { parseQueryPeriod } from './period'
@@ -158,37 +159,33 @@ function recurrenceAnswer(
 ): ChatAnswer {
   const patterns = detectRecurrencePatterns(state, todayISO)
   if (subscriptions) {
-    const matches = patterns.filter(
-      (pattern) =>
-        pattern.kind === 'expense' &&
-        (pattern.cadence === 'monthly' || pattern.cadence === 'semiannual'),
-    )
+    const candidates = subscriptionPatterns(patterns, patterns, state.rules, todayISO)
+    const confirmed = candidates.filter((item) => item.confirmed)
+    const matches = confirmed.length ? confirmed : candidates
     if (!matches.length)
       return explain(
         'Sin suscripciones detectadas',
         'Aún no se detectan gastos mensuales o semestrales repetidos en tu historial.',
       )
-    const monthly = matches.reduce(
-      (sum, p) => sum + (p.cadence === 'monthly' ? p.amount : p.amount / 6),
-      0,
-    )
+    const annual = matches.reduce((sum, p) => sum + subscriptionImpact(p), 0)
     return {
       kind: 'metric',
-      overline: 'Posibles suscripciones',
+      overline: confirmed.length ? 'Suscripciones' : 'Posibles suscripciones',
       title: 'Costo mensual estimado',
-      amount: Math.round(monthly),
-      caption:
-        'Son cobros repetidos de tu historial. Cada cobro semestral se reparte entre seis meses.',
+      amount: Math.round(annual / 12),
+      caption: confirmed.length
+        ? 'Solo suscripciones confirmadas. Cada cobro semestral se reparte entre seis meses.'
+        : 'Estimación según pagos repetidos del historial. Revisa cuáles son suscripciones.',
       detail: {
         kind: 'tool',
         rows: matches.map((p) => ({
           id: p.key,
           label: p.title,
-          amount: Math.round(p.cadence === 'monthly' ? p.amount : p.amount / 6),
-          caption: `${formatCOP(p.amount)} ${recurrenceCadenceLabel(p.cadence)} · Próximo estimado el ${formatSpanishDate(p.nextExpectedISO)}`,
+          amount: Math.round(subscriptionImpact(p) / 12),
+          caption: `${formatCOP(p.amount)} ${recurrenceCadenceLabel(p.cadence)} · ${p.coveredByRuleId !== undefined ? 'Programado' : `Próximo estimado el ${formatSpanishDate(p.pattern.nextExpectedISO)}`}`,
         })),
       },
-      secondary: { label: 'Estimado anual', amount: Math.round(monthly * 12) },
+      secondary: { label: 'Estimado anual', amount: annual },
       filter: {},
     }
   }

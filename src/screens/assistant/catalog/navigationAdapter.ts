@@ -38,12 +38,22 @@ export function createAssistantNavigationAdapter(
 ): AssistantNavigationAdapter {
   const blurInput = () => options.blurInput?.()
 
-  const openTab = (tab: Tab, screen: TabScreen, pop = true) => {
+  const openTab = (
+    tab: Tab,
+    screen: TabScreen,
+    pop = true,
+    params?: { section: 'subscriptions' },
+  ) => {
     blurInput()
     markExplicitSubPageNavigation()
     const target = {
       screen: tab,
-      params: { screen, initial: false, ...(pop ? { pop: true } : {}) },
+      params: {
+        screen,
+        initial: false,
+        ...(pop ? { pop: true } : {}),
+        ...(params ? { params } : {}),
+      },
     }
     navigation.navigate('MainTabs', target)
   }
@@ -90,6 +100,8 @@ export function createAssistantNavigationAdapter(
     'plan.goals': () => openTab('PlanTab', 'MetasHome'),
     'plata.movements': () => openTab('PlataTab', 'MovimientosHome'),
     'plata.control': () => openTab('PlataTab', 'ControlSheet'),
+    'plata.subscriptions': () =>
+      openTab('PlataTab', 'ControlSheet', true, { section: 'subscriptions' }),
     'hoy.home': () => openTab('HoyTab', 'HoyHome'),
     'tool.goal_form': (review) => {
       blurInput()

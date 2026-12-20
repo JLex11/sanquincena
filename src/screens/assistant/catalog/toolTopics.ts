@@ -9,7 +9,7 @@ export type ToolTopicDestination =
   | 'plan.floor'
   | 'plan.goals'
   | 'plata.movements'
-  | 'plata.control'
+  | 'plata.subscriptions'
   | 'hoy.home'
   | 'tool.allocation_form'
   | 'tool.net_salary'
@@ -46,7 +46,7 @@ export const TOOL_TOPICS: { readonly [K in ToolTopic]: ToolTopicSpec } = {
   scenario: { title: 'Abrir simulador', destination: 'plan.what_if' },
   closing: { title: 'Ir a Hoy', destination: 'hoy.home' },
   floor: { title: 'Revisar colchón', destination: 'plan.floor' },
-  subscriptions: { title: 'Ver suscripciones', destination: 'plata.control' },
+  subscriptions: { title: 'Ver suscripciones', destination: 'plata.subscriptions' },
   recurring: { title: 'Ver ingresos y gastos', destination: 'plata.movements' },
 }
 

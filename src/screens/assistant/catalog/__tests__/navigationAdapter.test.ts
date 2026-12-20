@@ -168,7 +168,12 @@ describe('assistant navigation adapter', () => {
         name: 'MainTabs',
         params: {
           screen: 'PlataTab',
-          params: { screen: 'ControlSheet', initial: false, pop: true },
+          params: {
+            screen: 'ControlSheet',
+            initial: false,
+            pop: true,
+            params: { section: 'subscriptions' },
+          },
         },
       },
       {

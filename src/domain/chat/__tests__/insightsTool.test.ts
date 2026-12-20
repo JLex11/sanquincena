@@ -114,6 +114,21 @@ test('subscriptions match Control and recurring rules do not double count detect
   expect(ask('¿Qué ingresos recurrentes tengo?', state)).toMatchObject({ amount: 500000 })
   expect(ask('¿Hay movimientos recurrentes?', state)).toMatchObject({ amount: -250000 })
 })
+test('una suscripción nueva cuenta antes del primer pago sin incluir otros gastos de Ocio', () => {
+  const state = createEmptyFinancialState(today)
+  state.ledger = ['2026-09-05', '2026-10-05', '2026-11-05', '2026-12-05'].map((date) =>
+    entry(date, -30000, 'Mercado'),
+  )
+  state.rules = [
+    { ...rule, id: 'music', title: 'Música', category: 'Ocio', subscription: true, amount: 25000 },
+    { ...rule, category: 'Ocio' },
+  ]
+  expect(ask('¿Qué suscripciones tengo?', state)).toMatchObject({
+    kind: 'metric',
+    amount: 25000,
+    secondary: { amount: 300000 },
+  })
+})
 test('empty history avoids fictitious totals', () => {
   for (const text of ['cierre de quincena', 'suscripciones', 'movimientos recurrentes']) {
     expect(ask(text, createEmptyFinancialState(today)).kind).toBe('clarify')

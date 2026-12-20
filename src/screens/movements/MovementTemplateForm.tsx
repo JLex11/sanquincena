@@ -232,6 +232,7 @@ export function MovementTemplateForm({
 
     saving.current = true
     upsertRule({
+      ...(template.layout === 'subscription' ? { subscription: true } : {}),
       title: ruleTitle,
       amount,
       kind: template.kind,

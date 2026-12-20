@@ -69,5 +69,5 @@
 | Plata | `ReglaDetalle`             | `screens/movements/ReglaDetalleScreen.tsx`          | `{ ruleId: string }`                                                        | Programaciones en «Ingresos y gastos». |
 | Plata | `MovimientoDetalle` | `screens/timeline/MovimientoDetalleScreen.tsx` | `{ occurrenceKey: string }` | Registro único ya pagado, con las mismas hojas de excepción y pago parcial de Hoy. |
 | Plata | `ConfigurarBolsilloSheet`  | `screens/movements/ConfigurarBolsilloSheet.tsx` | `{ pocketId?: PocketId }` (opcional)                                                                             | `MovimientosYBolsillosScreen`.                                                                                                                 |
-| Plata | `ControlSheet`             | `screens/movements/ControlSheet.tsx`                | —                                                                             | Plata → Límites de gasto y posibles suscripciones.                                                                                           |
+| Plata | `ControlSheet` | `screens/movements/ControlSheet.tsx` | `{ section: 'subscriptions' } \| undefined` | Sin parámetros abre Límites de gasto. La sección de Suscripciones abre el calendario de cobros. |
 

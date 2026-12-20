@@ -44,6 +44,8 @@ export type MovementFrequency =
 export type MovementKind = 'income' | 'expense'
 
 export interface MovementRule {
+  /** Explicitly created as a subscription, even before a payment history exists. */
+  subscription?: true
   savingsLeadDays?: number
   id: string
   title: string
