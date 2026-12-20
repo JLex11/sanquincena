@@ -1,13 +1,15 @@
 import {
   GestureRecognizerState,
   PanGestureRecognizer,
+  TapGestureRecognizer,
   Text,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { formatCOP } from '../../domain/format'
+import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import { MoneyInput, type MoneyInputHandle } from '../MoneyInput'
 import { sliderAmount, sliderMaximum, THUMB_SIZE } from './amountSliderMath'
@@ -22,6 +24,8 @@ export interface AmountSliderProps {
   /** Fires when a drag finishes or inline editing is committed (not per drag pixel). */
   onChangeEnd?: (value: number) => void
   suggestedMax: number
+  /** Optional tappable reference and tactile stop on the track. */
+  referenceAmount?: number
   disabled?: boolean
   /** Reuse an existing amount field and keep the drag range fixed at suggestedMax. */
   externalInput?: RefObject<MoneyInputHandle | null>
@@ -37,6 +41,7 @@ export function AmountSlider({
   onChange,
   onChangeEnd,
   suggestedMax,
+  referenceAmount,
   disabled = false,
   externalInput,
 }: AmountSliderProps) {
@@ -52,13 +57,18 @@ export function AmountSlider({
       ? drag.maximum
       : sliderMaximum(value, suggestedMax)
   const percent = Math.max(0, Math.min(100, (100 * value) / maximum))
-  const latest = useRef({ maximum, value, onChange, onChangeEnd, disabled })
-  latest.current = { maximum, value, onChange, onChangeEnd, disabled }
+  const reference =
+    referenceAmount !== undefined && referenceAmount > 0 && referenceAmount <= maximum
+      ? referenceAmount
+      : undefined
+  const latest = useRef({ maximum, value, onChange, onChangeEnd, disabled, reference })
+  latest.current = { maximum, value, onChange, onChangeEnd, disabled, reference }
 
   const pan = useMemo(() => {
     const gesture = new PanGestureRecognizer()
     let range = 0
     let active = false
+    let previous = 0
     gesture.gestureRecognizerShouldBegin = (recognizer, view) => {
       if (latest.current.disabled) return false
       const { x, y } = recognizer.translation(view)
@@ -72,6 +82,7 @@ export function AmountSlider({
         input.current?.blur()
         setEditing(false)
         range = latest.current.maximum
+        previous = latest.current.value
       } else if (
         state === GestureRecognizerState.Ended ||
         state === GestureRecognizerState.Cancelled
@@ -84,12 +95,22 @@ export function AmountSlider({
       } else if (state !== GestureRecognizerState.Changed) {
         return
       }
+      const { reference } = latest.current
       const amount = sliderAmount(
         recognizer.locationInAttachedView().x,
         view.getFrame().width,
         range,
+        reference,
       )
-      if (amount === null || amount === latest.current.value) return
+      if (amount === null) return
+      if (
+        reference !== undefined &&
+        ((previous < reference && amount >= reference) ||
+          (previous > reference && amount <= reference))
+      )
+        hapticSelection()
+      previous = amount
+      if (amount === latest.current.value) return
       // Keep the same scale after release, even if the user dragged below the suggested max.
       if (!externalInput) setDrag({ amount, maximum: range })
       latest.current.onChange(amount)
@@ -113,7 +134,32 @@ export function AmountSlider({
     onChangeEnd?.(latest.current.value)
   }
   const editLabel = `Editar ${label}, ${formatCOP(value)}`
-  useAccessibility(track, editLabel, disabled ? 'text' : 'button', !disabled, disabled, edit)
+  const restore = useCallback(() => {
+    const { reference, value, disabled, onChange, onChangeEnd } = latest.current
+    if (disabled || reference === undefined || reference === value) return
+    input.current?.blur()
+    setEditing(false)
+    setDrag(null)
+    hapticSelection()
+    onChange(reference)
+    onChangeEnd?.(reference)
+  }, [input])
+  const tap = useMemo(() => {
+    if (reference === undefined) return
+    const gesture = new TapGestureRecognizer()
+    gesture.onTap = restore
+    return gesture
+  }, [reference, restore])
+  useEffect(() => () => tap?.dispose(), [tap])
+  const canRestore = !disabled && reference !== undefined && value !== reference
+  useAccessibility(
+    track,
+    canRestore ? `Restablecer ${label} a ${formatCOP(reference)}` : editLabel,
+    disabled ? 'text' : 'button',
+    !disabled,
+    disabled,
+    canRestore ? restore : edit,
+  )
 
   return (
     <View style={{ opacity: disabled ? 0.55 : 1 }}>
@@ -215,6 +261,45 @@ export function AmountSlider({
           layout={{ flex: 100 - percent, height: 5 }}
           style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
         />
+        {tap && reference !== undefined ? (
+          <View
+            isUserInteractionEnabled={canRestore}
+            layout={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              flexDirection: 'row',
+            }}
+          >
+            <View layout={{ flex: (reference / maximum) * 100 }} />
+            <View
+              isUserInteractionEnabled={canRestore}
+              gestureRecognizers={[tap]}
+              layout={{
+                // Match the thumb's travel while keeping a 44-point touch target.
+                marginHorizontal: (THUMB_SIZE - 44) / 2,
+                width: 44,
+                height: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <View
+                isUserInteractionEnabled={false}
+                layout={{ width: spacing.xs, height: spacing.lg, borderWidth: 1 }}
+                style={{
+                  cornerRadius: radii.full,
+                  background: colors.onSurface,
+                  borderColor: colors.surface,
+                  opacity: value === reference ? 0 : 1,
+                }}
+              />
+            </View>
+            <View layout={{ flex: 100 - (reference / maximum) * 100 }} />
+          </View>
+        ) : null}
       </View>
     </View>
   )

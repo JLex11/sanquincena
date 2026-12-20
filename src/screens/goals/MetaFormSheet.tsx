@@ -52,6 +52,7 @@ export function MetaFormSheet() {
   const goals = useGoalProgress()
   const { colors, spacing, typography } = useTheme()
   const goalId = route.params?.goalId
+  const contributionOnly = !!goalId && route.params?.contribution !== undefined
   const existing = goalId !== undefined ? goals.find((item) => item.goal.id === goalId) : undefined
   const prefill = existing?.goal.vehicleRuleId ? undefined : route.params?.prefill
 
@@ -62,7 +63,9 @@ export function MetaFormSheet() {
   const [targetDate, setTargetDate] = useState(
     prefill?.targetDateISO ?? existing?.goal.targetDateISO ?? '',
   )
-  const [contribution, setContribution] = useState(0)
+  const [contribution, setContribution] = useState(() =>
+    existing ? (route.params?.contribution ?? 0) : 0,
+  )
   const [errors, setErrors] = useState<GoalErrors>({})
   const [contributionError, setContributionError] = useState<string>()
   const [lastContribution, setLastContribution] = useState(0)
@@ -77,7 +80,9 @@ export function MetaFormSheet() {
   const calendarBack = context === 'calendar' ? returnToForm : undefined
   const close = useSheetBack(navigation, calendarBack, calendarBack)
   const { recovery, clearDraft } = useSheetDraft(
-    `goal:${goalId ?? 'new'}:${JSON.stringify(prefill)}`,
+    contributionOnly
+      ? `goal-contribution:${goalId}`
+      : `goal:${goalId ?? 'new'}:${JSON.stringify(prefill)}`,
     { title, targetAmount, targetDate, contribution },
     (saved) => {
       setTitle(saved.title)
@@ -157,6 +162,11 @@ export function MetaFormSheet() {
       return
     }
     hapticNotification('success')
+    if (contributionOnly) {
+      clearDraft()
+      close()
+      return
+    }
     setContributionError(undefined)
     setLastContribution(contribution)
     setContribution(0)
@@ -218,6 +228,54 @@ export function MetaFormSheet() {
   const urgent = linked ? existing?.paydaysRemaining === 0 : !periods
   const amount =
     linked && !urgent ? (existing?.requiredPerPayday ?? 0) : remaining / Math.max(1, periods)
+  const contributionInput = (
+    <MoneyInput
+      ref={contributionRef}
+      error={contributionError}
+      label="Apartar ahora"
+      value={contribution}
+      onChangeValue={(value) => {
+        setContribution(value)
+        setContributionError(undefined)
+        setLastContribution(0)
+      }}
+      hint={
+        contributionOnly
+          ? 'El dinero saldrá de tu cuenta operativa una sola vez.'
+          : 'Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar.'
+      }
+    />
+  )
+  if (contributionOnly) {
+    return (
+      <SheetFormLayout
+        title="Apartar dinero"
+        onClose={close}
+        recovery={recovery}
+        footer={
+          <Button
+            title="Confirmar aporte"
+            fullWidth
+            disabled={!existing || !contribution}
+            onPress={handleContribute}
+          />
+        }
+      >
+        {existing ? (
+          <View layout={{ gap: spacing.md }}>
+            <PlanAmount
+              label={existing.goal.title}
+              value={formatCOP(balance + contribution)}
+              hint={`Saldo después del aporte · Meta de ${formatCOP(existing.target)}`}
+            />
+            {contributionInput}
+          </View>
+        ) : (
+          <InlineNotice tone="error" message="Esta meta ya no está activa." />
+        )}
+      </SheetFormLayout>
+    )
+  }
   return (
     <SheetFormLayout
       title={context === 'calendar' ? 'Elegir fecha' : existing ? 'Editar meta' : 'Nueva meta'}
@@ -369,18 +427,7 @@ export function MetaFormSheet() {
               </View>
               {adding || contribution > 0 ? (
                 <EnteringView key="contribute-form" layout={{ gap: spacing.lg }}>
-                  <MoneyInput
-                    ref={contributionRef}
-                    error={contributionError}
-                    label="Apartar ahora"
-                    value={contribution}
-                    onChangeValue={(value) => {
-                      setContribution(value)
-                      setContributionError(undefined)
-                      setLastContribution(0)
-                    }}
-                    hint="Sale de tu cuenta operativa al apartar. El aporte se conserva aunque cierres la meta sin guardar."
-                  />
+                  {contributionInput}
                   <Button title="Confirmar aporte" variant="tonal" onPress={handleContribute} />
                 </EnteringView>
               ) : (

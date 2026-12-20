@@ -362,9 +362,15 @@ Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agr
 
 ## 10. Gráficos / data-viz
 
+En Metas, las flechas cambian la meta sin perder el aporte simulado durante la consulta. El saldo y el porcentaje ahorrado permanecen fijos. El slider ajusta la proyección sobre un eje estable. La barra intensa señala la llegada dentro del periodo visible y la línea discontinua marca el límite tras el último cobro disponible hasta la fecha objetivo. Los plazos largos se resumen en hasta 24 columnas futuras. Tocar o arrastrar muestra el acumulado en cada columna. Volver a tocar la seleccionada recupera la fecha de llegada.
+
+La marca opcional de `AmountSlider` permite volver al aporte de referencia con un toque. El slider da respuesta háptica al alcanzar o cruzar la marca. Sin fecha objetivo, la referencia es de seis aportes. Si el calendario no alcanza, se muestra el número de aportes sin inventar una fecha.
+
+«Restablecer» recupera la simulación inicial. «Apartar dinero» abre `MetaFormSheet` con el aporte editable. Solo «Confirmar aporte» mueve dinero y lo hace una vez. «Ver detalle» conserva la edición completa.
+
 En el detalle de Deudas, el saldo actual permanece fijo sobre las cuotas de `generateDebtSchedule`. Cada barra apila capital e intereses cubiertos. La altura compara el pago con el mayor del tramo visible de hasta 24 cuotas. Una cuota única usa la barra horizontal. Al explorar cambian fecha, importe, reparto y saldo restante. Registrar pago siempre vuelve al próximo vencimiento.
 
-Hoy y Deudas usan `ChartColumns` y `ChartColumn` para compartir el arrastre horizontal, la exclusión del menú lateral y el toque accesible en toda la columna.
+Hoy, Deudas y Metas usan `ChartColumns` y `ChartColumn` para compartir el arrastre horizontal, la exclusión del menú lateral y el toque accesible en toda la columna.
 
 En Hoy, «Próximos pagos» muestra el total de salidas pendientes desde hoy hasta el día de pago inclusive, con un máximo de 35 días. Sin fecha confirmada usa siete días y omite la marca de pago. Si no hay salidas o el periodo es de un solo día, se conserva la agenda sin gráfico. Los vencidos siguen en la alerta.
 

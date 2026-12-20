@@ -29,6 +29,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { GoalProjectionHero } from './GoalProjectionHero'
 
 function GoalRow({ item, onPress }: { item: GoalProgress; onPress: () => void }) {
   const { colors, spacing, typography, fonts } = useTheme()
@@ -126,7 +127,6 @@ export function MetasScreen() {
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const { colors, spacing, typography } = useTheme()
   const [completed, setCompleted] = useState(false)
-  const [choosing, setChoosing] = useState(false)
   const { pending, done, urgent, undatedOnly, selected, total, date } = goalContributionPlan(
     goals,
     cycle,
@@ -134,14 +134,13 @@ export function MetasScreen() {
   )
   const completedCount = done.length + finished.length
   const create = () => navigation.navigate('MetaFormSheet')
-  const open = (item: GoalProgress) => {
-    setChoosing(false)
-    navigation.navigate('MetaFormSheet', { goalId: item.goal.id })
+  const open = (item: GoalProgress, contribution?: number) => {
+    navigation.navigate('MetaFormSheet', { goalId: item.goal.id, contribution })
   }
-  const choices = selected.length ? selected : pending
+  const ordered = [...selected, ...pending.filter((item) => !selected.includes(item))]
   const empty = !goals.length && !finished.length
   const split = layout.supportsColumns && !empty
-  const assistant = !choosing && pending.length ? <AssistantLink query="goals" /> : null
+  const assistant = pending.length ? <AssistantLink query="goals" /> : null
   return (
     <View layout={{ flex: 1 }} style={{ background: colors.canvas }}>
       <AdaptiveScrollColumns
@@ -181,58 +180,25 @@ export function MetasScreen() {
                   gap: spacing.md,
                 }}
               >
-                <PlanAmount
-                  hero
-                  icon="target"
-                  label={
-                    urgent.length
-                      ? 'Completa hoy'
-                      : !pending.length && completedCount
-                        ? 'Metas completadas'
-                        : undatedOnly
-                          ? 'Falta por ahorrar'
-                          : 'Próximo aporte'
-                  }
-                  value={
-                    !pending.length
-                      ? String(completedCount)
-                      : formatCOP(
-                          undatedOnly
-                            ? pending.reduce((sum, item) => sum + item.remaining, 0)
-                            : total,
-                        )
-                  }
-                  hint={
-                    selected.length
-                      ? [
-                          urgent.length ? 'Hoy' : formatSpanishDate(date),
-                          selected.length === 1 ? '1 meta' : `${selected.length} metas`,
-                        ].join(' · ')
-                      : pending.length
-                        ? undatedOnly
-                          ? 'Elige una fecha para calcular tu aporte por cobro.'
-                          : 'Consulta el avance de tus metas.'
-                        : 'Ya alcanzaste tus objetivos.'
-                  }
-                />
-                <Button
-                  fullWidth
-                  title={!pending.length ? 'Crear meta' : choosing ? 'Cancelar' : 'Apartar dinero'}
-                  leftIcon={
-                    !choosing ? (
-                      <Icon
-                        name="plus"
-                        layout={{ width: 20, height: 20 }}
-                        style={{ tintColor: colors.onPrimary }}
-                      />
-                    ) : undefined
-                  }
-                  onPress={() => {
-                    if (!choices.length) create()
-                    else if (choices.length === 1) open(choices[0]!)
-                    else setChoosing(!choosing)
-                  }}
-                />
+                {pending.length ? (
+                  <GoalProjectionHero
+                    items={ordered}
+                    cycle={cycle}
+                    today={today}
+                    onContribute={open}
+                  />
+                ) : (
+                  <>
+                    <PlanAmount
+                      hero
+                      icon="target"
+                      label="Metas completadas"
+                      value={String(completedCount)}
+                      hint="Ya alcanzaste tus objetivos."
+                    />
+                    <Button fullWidth title="Crear meta" onPress={create} />
+                  </>
+                )}
               </View>
               {split ? assistant : null}
             </>
@@ -241,23 +207,51 @@ export function MetasScreen() {
         second={
           empty ? null : (
             <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
-              <Text
-                layout={{ paddingVertical: spacing.xs }}
-                {...typography.titleLg}
-                color={colors.onSurface}
-              >
-                {choosing ? 'Elige una meta' : 'Tus metas'}
-              </Text>
-              <EnteringView key={choosing ? 'choosing' : 'goals'}>
-                {(choosing
-                  ? choices
-                  : [...urgent, ...pending.filter((g) => g.paydaysRemaining !== 0)]
-                ).map((item) => (
+              {pending.length > 1 && (undatedOnly || selected.length > 0) ? (
+                <PlanLine
+                  icon="target"
+                  title={
+                    urgent.length
+                      ? 'Completa hoy'
+                      : undatedOnly
+                        ? 'Falta por ahorrar'
+                        : 'Próximo aporte'
+                  }
+                  subtitle={
+                    undatedOnly
+                      ? undefined
+                      : [
+                          selected.length === 1
+                            ? selected[0]?.goal.title
+                            : `${selected.length} metas`,
+                          !urgent.length && formatSpanishDate(date),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                  }
+                  value={formatCOP(
+                    undatedOnly ? pending.reduce((sum, item) => sum + item.remaining, 0) : total,
+                  )}
+                />
+              ) : null}
+              {pending.length ? (
+                <Text
+                  layout={{ paddingVertical: spacing.xs }}
+                  {...typography.titleLg}
+                  color={colors.onSurface}
+                >
+                  {pending.length === 1 && pending[0]?.requiredPerPayday
+                    ? 'Aporte sugerido'
+                    : 'Tus metas'}
+                </Text>
+              ) : null}
+              <EnteringView>
+                {ordered.map((item) => (
                   <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />
                 ))}
               </EnteringView>
               {split ? null : assistant}
-              {!choosing && completedCount ? (
+              {completedCount ? (
                 <PlanLine
                   title="Metas completadas"
                   icon="checkCircle"
@@ -266,7 +260,7 @@ export function MetasScreen() {
                   expanded={completed}
                 />
               ) : null}
-              {!choosing && completed ? (
+              {completed ? (
                 <EnteringView key="completed-goals">
                   {done.map((item) => (
                     <GoalRow key={item.goal.id} item={item} onPress={() => open(item)} />

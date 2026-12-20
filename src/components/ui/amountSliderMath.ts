@@ -5,9 +5,20 @@ export function sliderMaximum(value: number, suggestedMax: number): number {
   return Math.min(999_999_999_999, Math.max(1, Math.round(suggestedMax), Math.round(value)))
 }
 
-export function sliderAmount(x: number, width: number, maximum: number): number | null {
+export function sliderAmount(
+  x: number,
+  width: number,
+  maximum: number,
+  referenceAmount?: number,
+): number | null {
   if (width <= THUMB_SIZE || !Number.isFinite(width) || !Number.isFinite(x)) return null
-  return amountAtRatio((x - THUMB_SIZE / 2) / (width - THUMB_SIZE), maximum)
+  const travel = width - THUMB_SIZE
+  const offset = x - THUMB_SIZE / 2
+  if (referenceAmount !== undefined && offset > 0 && offset < travel) {
+    const marker = (travel * referenceAmount) / maximum
+    if (Math.abs(offset - marker) <= 5) return referenceAmount
+  }
+  return amountAtRatio(offset / travel, maximum)
 }
 
 export function amountAtRatio(ratio: number, maximum: number): number {

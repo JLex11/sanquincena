@@ -32,6 +32,7 @@ export type RootStackParamList = {
   MetaFormSheet:
     | {
         goalId?: string
+        contribution?: number
         prefill?: { title?: string; targetAmount?: number; targetDateISO?: string }
       }
     | undefined
