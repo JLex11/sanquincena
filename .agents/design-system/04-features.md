@@ -335,6 +335,8 @@ Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimiento
 
 Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agrupa la captura al final. Los filtros requieren ambos tipos de movimiento. Los límites del mes muestran el gasto y priorizan cualquier categoría excedida. Sin límites, queda una entrada para crearlos.
 
+En Límites de gasto, cada categoría combina el monto editable y una sola barra. El color intenso representa el gasto real, el círculo ajusta el límite y la marca vertical indica la parte proporcional del límite hasta hoy. El tramo claro llega hasta el límite y el gris deja espacio para aumentarlo. La escala se mantiene al arrastrar. El ámbar indica un ritmo adelantado o un límite alcanzado y el rojo señala un exceso. El texto distingue cada estado y el disponible diario incluye hoy. Solo «Guardar límites» aplica los cambios.
+
 ## 9. Calendario y pickers de movimiento
 
 > `src/screens/movements/MovementPickers.tsx` exporta `MovementDateField`, `BackToMovement`, `MovementContextRow`, `MovementContextCard`, `FrequencyPicker`, `TemplatePicker` y `MovementCalendar`. Las fechas especiales se calculan en `src/domain/calendarEvents.ts` y el rail las combina con los días 1/15 en `src/screens/movements/calendarSuggestions.ts`.

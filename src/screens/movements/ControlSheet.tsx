@@ -1,23 +1,17 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useRef, useState } from 'react'
-import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
+import type { MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   Card,
   FormChapter,
   InlineNotice,
-  ProgressBar,
   SelectField,
   type SelectOption,
   SheetFormLayout,
 } from '../../components/ui'
-import {
-  buildBudgetOverview,
-  monthlyExpensesByCategory,
-  sanitizeBudgets,
-  suggestBudgets,
-} from '../../domain/budgets'
+import { monthlyExpensesByCategory, sanitizeBudgets, suggestBudgets } from '../../domain/budgets'
 import { expenseCategory } from '../../domain/expenseCategory'
 import { formatCOP } from '../../domain/format'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
@@ -36,6 +30,7 @@ import {
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
+import { BudgetLimitRow } from './BudgetLimitRow'
 import { availableBudgetCategories, mergeBudgetSuggestions } from './budgetSuggestions'
 
 export function ControlSheet() {
@@ -57,7 +52,6 @@ export function ControlSheet() {
     [rows, removed],
   )
   const fields = useRef(new Map<string, MoneyInputHandle>())
-  const pendingFocus = useRef<string | null>(null)
   const [newCategory, setNewCategory] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const { recovery, clearDraft } = useSheetDraft(
@@ -84,9 +78,18 @@ export function ControlSheet() {
     () => monthlyExpensesByCategory(state, todayISO),
     [state, todayISO],
   )
-  const overview = useMemo(
-    () => buildBudgetOverview(state, drafts, todayISO),
-    [state, drafts, todayISO],
+  // Changing a limit does not change the month's ledger.
+  const overview = drafts.reduce(
+    (total, row) => {
+      if (row.monthlyLimit > 0) {
+        const spent = spentByCategory[row.category] ?? 0
+        total.totalLimit += row.monthlyLimit
+        total.totalSpent += spent
+        if (spent > row.monthlyLimit) total.overCount++
+      }
+      return total
+    },
+    { totalLimit: 0, totalSpent: 0, overCount: 0 },
   )
   const subscriptions = useMemo(
     () =>
@@ -127,9 +130,8 @@ export function ControlSheet() {
 
   const full = drafts.length >= 20
   const withSuggestions = mergeBudgetSuggestions(rows, removed, history)
-  const addCategory = (category: string, focus = true) => {
+  const addCategory = (category: string) => {
     if (!category || full) return
-    if (focus) pendingFocus.current = category
     setRemoved((prev) => prev.filter((name) => name !== category))
     setRows((prev) =>
       prev.some((item) => item.category === category)
@@ -183,9 +185,6 @@ export function ControlSheet() {
     >
       <View layout={{ gap: spacing.lg }}>
         <View layout={{ gap: spacing.sm }}>
-          {overview.totalLimit > 0 ? (
-            <ProgressBar value={ratio} tone={ratio > 1 ? 'error' : 'primary'} />
-          ) : null}
           {submitted && missing.length > 0 ? (
             <InlineNotice
               tone="error"
@@ -196,15 +195,29 @@ export function ControlSheet() {
               }
             />
           ) : null}
-          {withSuggestions !== rows ? (
-            <Button
-              title="Sugerir desde mi historial"
-              variant="ghost"
-              size="sm"
-              onPress={() => setRows(withSuggestions)}
-            />
-          ) : null}
 
+          {drafts.length ? (
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.xs,
+                flexWrap: 'wrap',
+              }}
+            >
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Arrastra el círculo para ajustar
+              </Text>
+              {overview.overCount > 0 ? (
+                <Text {...typography.labelMd} color={colors.error}>
+                  {overview.overCount === 1
+                    ? '1 límite excedido'
+                    : `${overview.overCount} límites excedidos`}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
           {rows.map((budget) => {
             if (removed.includes(budget.category))
               return (
@@ -221,85 +234,39 @@ export function ControlSheet() {
                     title="Deshacer"
                     variant="ghost"
                     disabled={full}
-                    onPress={() => addCategory(budget.category, false)}
+                    onPress={() => addCategory(budget.category)}
                   />
                 </Card>
               )
-            const progress = overview.items.find((item) => item.category === budget.category)
-            const limit = budget.monthlyLimit
-            const spent = progress?.spent ?? 0
-            const over = limit > 0 && spent > limit
             return (
-              <Card
+              <BudgetLimitRow
                 key={budget.category}
-                variant="surface"
-                padding={spacing.lg}
-                layout={{ gap: spacing.sm }}
-              >
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: spacing.sm,
-                  }}
-                >
-                  <Text
-                    color={colors.onSurface}
-                    fontSize={typography.titleMd.fontSize}
-                    lineHeight={typography.titleMd.lineHeight}
-                    fontWeight={typography.titleMd.fontWeight}
-                    numberOfLines={1}
-                    layout={{ flex: 1 }}
-                  >
-                    {budget.category}
-                  </Text>
-                  <Button
-                    title="Quitar"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => setRemoved((prev) => [...prev, budget.category])}
-                  />
-                </View>
-                {limit > 0 ? (
-                  <ProgressBar
-                    value={Math.min(1, spent / limit)}
-                    tone={over ? 'error' : 'primary'}
-                  />
-                ) : null}
-                <Text
-                  color={over ? colors.error : colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                >
-                  {limit > 0
-                    ? `${formatCOP(spent)} de ${formatCOP(limit)} · ${over ? `excedido por ${formatCOP(spent - limit)}` : `quedan ${formatCOP(Math.max(0, limit - spent))}`}`
-                    : `Gastado ${formatCOP(spent)} · sin límite`}
-                </Text>
-                <MoneyInput
-                  ref={(input) => {
-                    if (!input) {
-                      fields.current.delete(budget.category)
-                      return
-                    }
-                    fields.current.set(budget.category, input)
-                    if (pendingFocus.current === budget.category) {
-                      pendingFocus.current = null
-                      input.focus()
-                    }
-                  }}
-                  label={`Límite de ${budget.category}`}
-                  value={budget.monthlyLimit}
-                  initialEmptyIfZero
-                  error={
-                    submitted && limit <= 0 ? `Ponle un límite a ${budget.category}.` : undefined
+                category={budget.category}
+                todayISO={todayISO}
+                spent={spentByCategory[budget.category] ?? 0}
+                limit={budget.monthlyLimit}
+                submitted={submitted}
+                register={(field) => {
+                  if (!field) {
+                    fields.current.delete(budget.category)
+                    return
                   }
-                  onChangeValue={(value) => updateLimit(budget.category, value)}
-                />
-              </Card>
+                  fields.current.set(budget.category, field)
+                }}
+                onChange={(value) => updateLimit(budget.category, value)}
+                onRemove={() => setRemoved((prev) => [...prev, budget.category])}
+              />
             )
           })}
 
+          {withSuggestions !== rows ? (
+            <Button
+              title="Sugerir desde mi historial"
+              variant="ghost"
+              size="sm"
+              onPress={() => setRows(withSuggestions)}
+            />
+          ) : null}
           {full ? (
             <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
               Puedes tener hasta 20 categorías.

@@ -6,7 +6,15 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon } from '../../assets/icons'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
@@ -29,6 +37,8 @@ export interface AmountSliderProps {
   disabled?: boolean
   /** Reuse an existing amount field and keep the drag range fixed at suggestedMax. */
   externalInput?: RefObject<MoneyInputHandle | null>
+  /** Replace the two rails behind the thumb, aligned to its travel. */
+  renderRail?: (maximum: number) => ReactNode
 }
 
 /**
@@ -44,6 +54,7 @@ export function AmountSlider({
   referenceAmount,
   disabled = false,
   externalInput,
+  renderRail,
 }: AmountSliderProps) {
   const { colors, radii, typography, spacing, fonts, fontScale } = useTheme()
   const inlineInput = useRef<MoneyInputHandle | null>(null)
@@ -242,10 +253,25 @@ export function AmountSlider({
         gestureRecognizers={disabled ? undefined : [pan]}
         layout={{ height: 44, flexDirection: 'row', alignItems: 'center' }}
       >
+        {renderRail ? (
+          <View
+            isUserInteractionEnabled={false}
+            layout={{
+              position: 'absolute',
+              left: THUMB_SIZE / 2,
+              right: THUMB_SIZE / 2,
+              top: 0,
+              bottom: 0,
+              justifyContent: 'center',
+            }}
+          >
+            {renderRail(maximum)}
+          </View>
+        ) : null}
         <View
           isUserInteractionEnabled={false}
           layout={{ flex: percent, height: 5 }}
-          style={{ background: colors.primary, cornerRadius: radii.full }}
+          style={renderRail ? undefined : { background: colors.primary, cornerRadius: radii.full }}
         />
         <View
           isUserInteractionEnabled={false}
@@ -259,7 +285,11 @@ export function AmountSlider({
         <View
           isUserInteractionEnabled={false}
           layout={{ flex: 100 - percent, height: 5 }}
-          style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
+          style={
+            renderRail
+              ? undefined
+              : { background: colors.surfaceContainerHigh, cornerRadius: radii.full }
+          }
         />
         {tap && reference !== undefined ? (
           <View
