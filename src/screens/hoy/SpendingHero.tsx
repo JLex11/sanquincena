@@ -14,6 +14,7 @@ import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
 import type { useSafeToSpend } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { type PaymentChart, PaymentHistogram } from './PaymentHistogram'
 import { spendingSummary } from './spendingSummary'
 
 function Breakdown({
@@ -152,6 +153,7 @@ function Breakdown({
 
 export function SpendingHero({
   safe,
+  chart,
   pocketReview,
   breakdownOpen,
   onBreakdownOpenChange,
@@ -159,6 +161,7 @@ export function SpendingHero({
   onEditPayday,
 }: {
   safe: ReturnType<typeof useSafeToSpend>
+  chart?: PaymentChart
   pocketReview?: ReactNode
   breakdownOpen?: boolean
   onBreakdownOpenChange?: (open: boolean) => void
@@ -226,8 +229,30 @@ export function SpendingHero({
       </View>
     </>
   )
+  const inlinePayday = chart?.model.days.at(-1)?.payday
+  const payday = (
+    <FloatingPill
+      surface={false}
+      layout={{ height: undefined, minHeight: 44, gap: spacing.sm, flexShrink: 1 }}
+      accessibilityLabel={
+        summary.payday ? `${summary.payday}. Editar ingreso o días de pago` : 'Definir días de pago'
+      }
+      onPress={onEditPayday}
+    >
+      <Icon name="calendar" layout={{ width: 16, height: 16 }} style={{ tintColor: tone }} />
+      <Text {...typography.labelLg} color={tone} layout={{ flexShrink: 1 }} textAlign="center">
+        {summary.payday ?? 'Definir días de pago'}
+      </Text>
+      <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
+    </FloatingPill>
+  )
   return (
-    <View layout={{ paddingVertical: compact ? spacing.xs : spacing.lg }}>
+    <View
+      layout={{
+        paddingTop: compact ? spacing.xs : spacing.lg,
+        paddingBottom: compact || inlinePayday ? spacing.xs : spacing.lg,
+      }}
+    >
       {balanceOnly ? (
         <FloatingPill
           surface={false}
@@ -246,22 +271,7 @@ export function SpendingHero({
       ) : (
         <View layout={{ gap: spacing.xs }}>{headline}</View>
       )}
-      <FloatingPill
-        surface={false}
-        layout={{ height: undefined, minHeight: 44, gap: spacing.sm }}
-        accessibilityLabel={
-          summary.payday
-            ? `${summary.payday}. Editar ingreso o días de pago`
-            : 'Definir días de pago'
-        }
-        onPress={onEditPayday}
-      >
-        <Icon name="calendar" layout={{ width: 16, height: 16 }} style={{ tintColor: tone }} />
-        <Text {...typography.labelLg} color={tone} layout={{ flexShrink: 1 }} textAlign="center">
-          {summary.payday ?? 'Definir días de pago'}
-        </Text>
-        <Icon name="arrow" layout={{ width: 14, height: 14 }} style={{ tintColor: tone }} />
-      </FloatingPill>
+      {!inlinePayday ? payday : null}
       {!balanceOnly ? (
         <Breakdown
           rows={summary.rows}
@@ -273,6 +283,7 @@ export function SpendingHero({
           {pocketReview}
         </Breakdown>
       ) : null}
+      {chart ? <PaymentHistogram {...chart} payday={inlinePayday ? payday : undefined} /> : null}
     </View>
   )
 }

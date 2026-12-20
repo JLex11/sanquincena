@@ -87,6 +87,8 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useTheme } from '../../theme/tokens'
+import { PaymentWarning } from './PaymentHistogram'
+import { firstUnfundedPayments, paymentHistogram } from './paymentHistogramModel'
 import {
   canStartPullToExpand,
   PULL_MAX_HERO_OFFSET,
@@ -212,41 +214,123 @@ function ActivityRow({
   )
 }
 
+function usePaymentAgenda(byPocket: ReturnType<typeof usePocketAvailability>) {
+  const commitments = useCommitments()
+  const todayISO = useTodayISO()
+  const cycle = usePayCycle()
+  const projection = useProjection()
+  const unfunded = useMemo(() => firstUnfundedPayments(byPocket), [byPocket])
+  const histogram = useMemo(
+    () =>
+      projection.error
+        ? null
+        : paymentHistogram(commitments, cycle, todayISO, projection.floorBreaches, unfunded),
+    [commitments, cycle, todayISO, projection, unfunded],
+  )
+  const [selectedDate, setSelectedDate] = useState<string>()
+  const selectedIndex = histogram?.days.findIndex((day) => day.dateISO === selectedDate) ?? -1
+  const selected = histogram?.days[selectedIndex]
+  return {
+    commitments,
+    todayISO,
+    cycle,
+    unfunded,
+    histogram,
+    selectedIndex,
+    selected,
+    setSelectedDate,
+  }
+}
+
 function Agenda({
-  byPocket,
+  payments,
   onOpenHistory,
   onOpenPlan,
   onOpenCommitment,
 }: {
-  byPocket: ReturnType<typeof usePocketAvailability>
+  payments: ReturnType<typeof usePaymentAgenda>
   onOpenHistory: () => void
   onOpenPlan: () => void
   onOpenCommitment: (occurrenceKey: string) => void
 }) {
-  const commitments = useCommitments()
-  const todayISO = useTodayISO()
+  const {
+    commitments,
+    todayISO,
+    cycle,
+    unfunded,
+    histogram,
+    selectedIndex,
+    selected,
+    setSelectedDate,
+  } = payments
   const state = useFinancialState()
-  const cycle = usePayCycle()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const recent = useMemo(
     () => todayActivity(state, commitments, todayISO),
     [state, commitments, todayISO],
   )
   const { colors, spacing, typography } = useTheme()
-  const { salary, upcoming, later } = todayAgenda(commitments, cycle, todayISO)
+  const { salary, upcoming, later } = useMemo(
+    () => todayAgenda(commitments, cycle, todayISO),
+    [commitments, cycle, todayISO],
+  )
+  const firstRisk = histogram?.days.find((day) => day.breach || day.pocketShortfall)
+  const rows = selected?.payments ?? upcoming
   const fundingHint = (item: Commitment) => {
-    const row = byPocket.get(item.pocketId)
-    if (byPocket.size < 2 || !row || row.remaining >= 0) return
-    let balance = row.balance
-    for (const bill of row.outflows) {
-      balance -= bill.amount
-      if (balance < 0) {
-        if (bill.key === item.key)
-          return `${commitmentDateLabel(item.scheduledDateISO, todayISO)} · Saldo insuficiente en ${pocketDisplayLabelById(state, item.pocketId)}`
-        return
-      }
-    }
+    if (unfunded.has(item.key))
+      return `${commitmentDateLabel(item.scheduledDateISO, todayISO)} · Saldo insuficiente en ${pocketDisplayLabelById(state, item.pocketId)}`
   }
+  const agendaTitle = selected
+    ? rows.length === 0
+      ? 'Sin pagos pendientes'
+      : rows.length === 1
+        ? '1 pago pendiente'
+        : `${rows.length} pagos pendientes`
+    : histogram || cycle.source === 'estimated'
+      ? 'Próximos movimientos'
+      : cycle.nextPaydayISO === todayISO
+        ? 'Pendiente hoy'
+        : `Hasta el ${formatSpanishDate(cycle.nextPaydayISO, 'short')}`
+  const recentActivity =
+    recent.length > 0 ? (
+      <View layout={{ paddingBottom: spacing.md }}>
+        <Text
+          {...typography.headlineMd}
+          color={colors.onSurface}
+          layout={{ paddingBottom: spacing.xs }}
+        >
+          Actividad de hoy
+        </Text>
+        {recent.map(({ commitment, account, debtorKey }) => (
+          <ActivityRow
+            key={commitment.key}
+            commitment={commitment}
+            todayISO={todayISO}
+            account={account}
+            onOpen={(key) => {
+              if (commitment.source !== 'receivable') return onOpenCommitment(key)
+              if (debtorKey) {
+                markExplicitSubPageNavigation()
+                const target = {
+                  screen: 'PlanTab' as const,
+                  params: {
+                    screen: 'PorCobrarDeudor',
+                    params: { debtorKey },
+                    initial: false,
+                    pop: true,
+                  },
+                }
+                rootNavigation.navigate('MainTabs', target)
+              } else if (commitment.receivableId) {
+                rootNavigation.navigate('PorCobrarCuentaSheet', {
+                  receivableId: commitment.receivableId,
+                })
+              } else onOpenHistory()
+            }}
+          />
+        ))}
+      </View>
+    ) : null
   return (
     <View layout={{ paddingBottom: spacing.md }}>
       {salary ? (
@@ -264,66 +348,56 @@ function Agenda({
           }
         />
       ) : null}
-      {recent.length > 0 ? (
-        <View layout={{ paddingBottom: spacing.md }}>
-          <Text
-            {...typography.headlineMd}
-            color={colors.onSurface}
-            layout={{ paddingBottom: spacing.xs }}
-          >
-            Actividad de hoy
-          </Text>
-          {recent.map(({ commitment, account, debtorKey }) => (
-            <ActivityRow
-              key={commitment.key}
-              commitment={commitment}
-              todayISO={todayISO}
-              account={account}
-              onOpen={(key) => {
-                if (commitment.source !== 'receivable') return onOpenCommitment(key)
-                if (debtorKey) {
-                  markExplicitSubPageNavigation()
-                  const target = {
-                    screen: 'PlanTab' as const,
-                    params: {
-                      screen: 'PorCobrarDeudor',
-                      params: { debtorKey },
-                      initial: false,
-                      pop: true,
-                    },
-                  }
-                  rootNavigation.navigate('MainTabs', target)
-                } else if (commitment.receivableId) {
-                  rootNavigation.navigate('PorCobrarCuentaSheet', {
-                    receivableId: commitment.receivableId,
-                  })
-                } else onOpenHistory()
-              }}
-            />
-          ))}
-        </View>
-      ) : null}
+      {!histogram ? recentActivity : null}
       {upcoming.length > 0 ? (
         <>
           <View
             layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
           >
-            <Text {...typography.headlineMd} layout={{ flex: 1 }} color={colors.onSurface}>
-              {cycle.source === 'estimated'
-                ? 'Próximos movimientos'
-                : cycle.nextPaydayISO === todayISO
-                  ? 'Pendiente hoy'
-                  : `Hasta el ${formatSpanishDate(cycle.nextPaydayISO, 'short')}`}
+            <Text
+              {...(histogram ? typography.titleMd : typography.headlineMd)}
+              layout={{ flex: 1 }}
+              color={colors.onSurface}
+            >
+              {agendaTitle}
             </Text>
+            {selected && histogram
+              ? ([-1, 1] as const).map((step) => {
+                  const target = histogram.days[selectedIndex + step]
+                  return (
+                    <Button
+                      key={step}
+                      variant="ghost"
+                      size="sm"
+                      accessibilityLabel={step < 0 ? 'Día anterior' : 'Día siguiente'}
+                      disabled={!target}
+                      onPress={() => setSelectedDate(target?.dateISO)}
+                      layout={{ width: 44, minHeight: 44, paddingHorizontal: 0 }}
+                      leftIcon={
+                        <Icon
+                          name="arrow"
+                          layout={{ width: spacing.lg, height: spacing.lg }}
+                          style={{ rotate: step < 0 ? 180 : 0, tintColor: colors.primary }}
+                        />
+                      }
+                    />
+                  )
+                })
+              : null}
             <Button
-              title="Ver plan"
+              title={selected ? 'Ver todos' : 'Ver plan'}
               variant="ghost"
               size="sm"
               layout={{ minHeight: 44, paddingHorizontal: 0 }}
-              onPress={onOpenPlan}
+              onPress={selected ? () => setSelectedDate(undefined) : onOpenPlan}
             />
           </View>
-          {upcoming.map((commitment) => (
+          {selected?.breach ? (
+            <PaymentWarning day={selected} />
+          ) : !selected && firstRisk ? (
+            <PaymentWarning day={firstRisk} onSelect={setSelectedDate} />
+          ) : null}
+          {rows.map((commitment) => (
             <ActivityRow
               key={commitment.key}
               account={fundingHint(commitment)}
@@ -342,6 +416,7 @@ function Agenda({
           onPress={() => rootNavigation.navigate('MovimientoFormSheet', {})}
         />
       )}
+      {histogram ? recentActivity : null}
     </View>
   )
 }
@@ -741,6 +816,7 @@ function HoyScreenContent() {
   const cycle = usePayCycle()
   const safe = useSafeToSpend()
   const byPocket = usePocketAvailability()
+  const payments = usePaymentAgenda(byPocket)
   const uncovered = byPocket.size > 1 ? [...byPocket].filter(([, row]) => row.remaining < 0) : []
   const insets = useSafeAreaInsets()
   const header = useScrollingHeader()
@@ -991,6 +1067,15 @@ function HoyScreenContent() {
                 <View ref={heroPullRef}>
                   <SpendingHero
                     safe={safe}
+                    chart={
+                      payments.histogram
+                        ? {
+                            model: payments.histogram,
+                            selected: payments.selected,
+                            onSelect: payments.setSelectedDate,
+                          }
+                        : undefined
+                    }
                     breakdownOpen={breakdownOpen}
                     onBreakdownOpenChange={setBreakdownOpen}
                     pocketReview={
@@ -1039,7 +1124,7 @@ function HoyScreenContent() {
               />
               <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
               <Agenda
-                byPocket={byPocket}
+                payments={payments}
                 onOpenHistory={() => navigation.navigate('Historial')}
                 onOpenPlan={openPlan}
                 onOpenCommitment={openCommitment}

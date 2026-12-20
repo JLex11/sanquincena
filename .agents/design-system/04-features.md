@@ -362,6 +362,12 @@ Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agr
 
 ## 10. Gráficos / data-viz
 
+En Hoy, «Próximos pagos» muestra el total de salidas pendientes desde hoy hasta el día de pago inclusive, con un máximo de 35 días. Sin fecha confirmada usa siete días y omite la marca de pago. Si no hay salidas o el periodo es de un solo día, se conserva la agenda sin gráfico. Los vencidos siguen en la alerta.
+
+Las barras comparten el fondo de la cabecera del disponible. La fecha de pago editable cierra el eje cuando coincide con el último día visible. Los días sin pagos son marcas bajas. Un punto rojo indica riesgo de quedar por debajo del saldo mínimo o el primer pago sin cobertura en un bolsillo.
+
+Tocar o arrastrar sobre las columnas subraya la fecha, cambia el importe de pagos y filtra la agenda sin alterar el disponible. Las flechas permiten avanzar un día a la vez y «Ver todos» o tocar de nuevo la fecha restaura el resumen. La actividad registrada queda aparte.
+
 En Plan, «Con gastos habituales» abre el cálculo por categoría y permite comparar con «Solo movimientos registrados». El monto, el gráfico, la lectura al tocar y el mínimo usan la misma serie. Sin historial suficiente o con una simulación activa se conserva la proyección registrada. La estimación no crea movimientos en la línea temporal ni cambia el disponible de Hoy.
 
 ### Simulaciones de Plan
