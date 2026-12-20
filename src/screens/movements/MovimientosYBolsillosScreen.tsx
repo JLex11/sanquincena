@@ -106,7 +106,9 @@ import { useTheme } from '../../theme/tokens'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
+import { PocketShareBar } from './PocketShareBar'
 import { canFilterMovements, spendingLimitSummary } from './plataSummary'
+import { pocketDistribution } from './pocketDistributionModel'
 import { pocketAmountStyle } from './pocketSizing'
 
 export interface MovimientosYBolsillosScreenProps {
@@ -664,6 +666,10 @@ function MovimientosYBolsillosScreenContent({
   )
 
   const openControl = () => navigation.navigate('ControlSheet')
+  const active = activePockets(state)
+  const [focusedPocket, setFocusedPocket] = useState<{ id: PocketId }>()
+  const distribution = pocketDistribution(active, focusedPocket?.id)
+  const palette = [colors.primary, colors.warning, colors.tertiary, colors.outline, colors.accent]
   const pockets = (
     <View
       layout={{
@@ -677,9 +683,23 @@ function MovimientosYBolsillosScreenContent({
         ...(split ? { cornerRadius: spacing.lg } : {}),
       }}
     >
-      <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+      <View>
+        <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+        {distribution ? (
+          <PocketShareBar
+            segments={distribution.segments.map(({ id, name, balance, share, basis }, index) => ({
+              id,
+              balance,
+              color: palette[index % palette.length],
+              label: `Mostrar ${name}. ${formatCOP(balance)}. ${share} ${basis}.`,
+            }))}
+            selectedId={distribution.selected?.id}
+            onSelect={(id) => setFocusedPocket({ id })}
+          />
+        ) : null}
+      </View>
       <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        {activePockets(state).length > 1 ? (
+        {active.length > 1 ? (
           <Button
             title="Transferir"
             size={fontScale > 1.2 ? 'sm' : 'md'}
@@ -707,6 +727,8 @@ function MovimientosYBolsillosScreenContent({
         />
       </View>
       <PocketCarousel
+        focus={distribution?.selected ? focusedPocket : undefined}
+        focusedShare={distribution?.selected?.share}
         panelWidth={layout.adaptive ? panelWidth : undefined}
         pockets={state.pockets}
         onSelect={openPocketEditor}

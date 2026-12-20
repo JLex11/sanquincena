@@ -323,6 +323,12 @@ En Plata, el límite se elige por categoría con el gasto del mes en el mismo se
 
 ### Plan y Plata
 
+En Plata, la cabecera conserva el saldo neto y la barra reparte solo los saldos positivos de bolsillos activos. Cada segmento anuncia nombre, importe y porcentaje. Tocarlo centra la tarjeta correspondiente en el carrusel cuando hay espacio, la resalta y muestra allí el porcentaje. Tocar la tarjeta abre su detalle.
+
+Transferir muestra «Desde» y «Hacia» en dos tarjetas seleccionables de igual ancho. Con un monto válido, cada tarjeta destaca el saldo proyectado y conserva el saldo actual bajo «Antes». Sin monto o con un importe inválido muestra «Saldo actual». Las tarjetas y la barra comparten el mismo cálculo. El botón circular de intercambio se superpone a los bordes interiores y conserva la etiqueta accesible «Invertir origen y destino». Si falta el destino, se muestra la indicación para crear otro bolsillo y se oculta el intercambio.
+
+Debajo de las tarjetas, `TransferPreview` muestra una sola `PocketShareBar` sin título. El campo de monto va debajo de la barra. Los avisos de fondos reservados aparecen encima de las tarjetas para mantener el control bajo el dedo. Una marca fija indica el reparto inicial y coincide con el control cuando el monto es cero. Arrastrar la división hacia la izquierda reduce el saldo del origen y aumenta el monto del campo. Hacia la derecha vuelve hasta cero. Con destino negativo se conservan las cifras y un deslizador simple, sin dibujar proporciones. Solo confirmar mueve dinero.
+
 Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse; si solo queda una herramienta u opción pendiente, se muestra directamente sin botón «Más herramientas».
 
 Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agrupa la captura al final. Los filtros requieren ambos tipos de movimiento. Los límites del mes muestran el gasto y priorizan cualquier categoría excedida. Sin límites, queda una entrada para crearlos.

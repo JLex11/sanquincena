@@ -21,6 +21,8 @@ import { pocketCardTitle } from './pocketCardTitle'
 import { pocketAmountStyle, pocketAmountWidth, pocketCardWidth } from './pocketSizing'
 
 export interface PocketCarouselProps {
+  focus?: { id: PocketId }
+  focusedShare?: string
   panelWidth?: number
   pockets: readonly Pocket[]
   onSelect: (pocketId: PocketId) => void
@@ -36,6 +38,7 @@ type PocketListTypes = {
     width: number
     height: number
     impact?: string
+    share?: string
   }
 }
 
@@ -52,6 +55,7 @@ function PocketCard({
   pocket,
   title,
   impact,
+  share,
   showRate,
   width,
   height,
@@ -79,6 +83,7 @@ function PocketCard({
   const label = [
     pocket.name,
     amount,
+    share,
     operating ? 'Uso diario' : 'Personal',
     detailText,
     hasQr ? 'Tiene QR para recibir' : undefined,
@@ -104,7 +109,7 @@ function PocketCard({
 
   return (
     <Card
-      padding={spacing.md}
+      padding={share ? spacing.md - spacing.xxs : spacing.md}
       onPress={() => onSelect(pocket.id)}
       accessibilityLabel={label}
       layout={{
@@ -112,12 +117,18 @@ function PocketCard({
         height,
         marginRight: spacing.md,
         justifyContent: 'space-between',
-        borderWidth: 0,
+        borderWidth: share ? spacing.xxs : 0,
       }}
-      style={{ background }}
+      style={{ background, borderColor: operating ? colors.onPrimaryContainer : colors.primary }}
     >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-        <Icon name={icon} layout={{ width: 18, height: 18 }} style={{ tintColor: tint }} />
+        {share ? (
+          <Text {...typography.labelMd} color={foreground} font={fonts.tabularBold}>
+            {share}
+          </Text>
+        ) : (
+          <Icon name={icon} layout={{ width: 18, height: 18 }} style={{ tintColor: tint }} />
+        )}
         <Text {...typography.titleMd} layout={{ flex: 1 }} color={foreground} numberOfLines={2}>
           {title}
         </Text>
@@ -142,6 +153,8 @@ function PocketCard({
 }
 
 export function PocketCarousel({
+  focus,
+  focusedShare,
   panelWidth,
   pockets,
   onSelect,
@@ -149,6 +162,10 @@ export function PocketCarousel({
 }: PocketCarouselProps) {
   const { spacing, typography, fontScale } = useTheme()
   const availability = usePocketAvailability()
+  // A manual swipe releases the native anchor. Clear it for one render so a
+  // second tap on the same segment can request the same key again.
+  const [anchor, setAnchor] = useState(focus)
+  useLayoutEffect(() => setAnchor(focus), [focus])
   const root = useRootContext()
   const [width, setWidth] = useState(() => root.view.getFrame().width)
   useEffect(() => {
@@ -191,12 +208,13 @@ export function PocketCarousel({
         pocket,
         impact,
         title: pocketCardTitle(pocket, visiblePockets),
+        share: pocket.id === focus?.id ? focusedShare : undefined,
         showRate,
         width: cardWidth,
         height: cardHeight,
       },
     }))
-  }, [cardHeight, cardWidth, gap, visiblePockets, showRate, cards])
+  }, [cardHeight, cardWidth, gap, visiblePockets, showRate, cards, focus?.id, focusedShare])
 
   const renderers = useMemo<ListRenderers<PocketListTypes>>(
     () => ({
@@ -215,6 +233,7 @@ export function PocketCarousel({
           a.pocket === b.pocket &&
           a.impact === b.impact &&
           a.title === b.title &&
+          a.share === b.share &&
           a.showRate === b.showRate &&
           a.width === b.width &&
           a.height === b.height,
@@ -246,6 +265,9 @@ export function PocketCarousel({
 
   return (
     <List
+      anchorItem={
+        anchor && anchor === focus ? { type: 'pocket', key: anchor.id, alignment: 0.5 } : undefined
+      }
       dataSource={dataSource}
       renderers={renderers}
       horizontal

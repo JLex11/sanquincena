@@ -1,8 +1,10 @@
+import { Platform } from 'nitro-ui-core'
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
-import { MoneyInput } from '../../components/MoneyInput'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
+  AmountSlider,
   Button,
   EnteringView,
   type FieldQuickAction,
@@ -10,8 +12,7 @@ import {
   SheetBackButton,
   SheetFormLayout,
 } from '../../components/ui'
-import { FormRow } from '../../components/ui/FormRow'
-import { IconTile } from '../../components/ui/TabSurface'
+import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import type { TransferHandoffPrefill } from '../../domain/chat/types'
@@ -41,8 +42,11 @@ import { useTheme } from '../../theme/tokens'
 import { pocketFunding } from '../timeline/pocketFunding'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { FrequencyPicker } from './MovementPickers'
-import { DetailRow, MovementAmount, MovementHeading } from './MovementPresentation'
+import { DetailRow } from './MovementPresentation'
 import { PocketQrViewerButton } from './PocketQrSection'
+import { pocketAmountStyle, pocketAmountWidth } from './pocketSizing'
+import { TransferPreview } from './TransferPreview'
+import { transferPreview } from './TransferPreviewModel'
 
 export interface TransferirBolsillosSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'TransferirBolsillosSheet'>
@@ -74,9 +78,11 @@ function pickInitialTo(
   return pockets.find((pocket) => pocket.id !== from)?.id ?? from
 }
 
-function PocketRow({
+function TransferPocketCard({
   name,
   balance,
+  projected,
+  segmentColor,
   accountLabel,
   source,
   isYield,
@@ -85,15 +91,34 @@ function PocketRow({
 }: {
   name: string
   balance: number
+  projected?: number
+  segmentColor?: string
   accountLabel?: string
   source: boolean
   isYield: boolean
   disabled?: boolean
   onPress: () => void
 }) {
-  const { colors, spacing, typography, fonts } = useTheme()
+  const { colors, spacing, typography, fonts, radii, fontScale } = useTheme()
+  const { contentWidth } = useAdaptiveLayout()
+  const column = Math.min(contentWidth, 560) - spacing.pageMargin * 2
+  const cardSpace = (column - spacing.md) / 2 - spacing.md - spacing.xl
+  // Android also scales the native text when laying out the themed font.
+  const innerWidth = Platform.OS === 'android' ? cardSpace / fontScale : cardSpace
+  const shown = projected ?? balance
+  const amount = formatCOP(shown)
+  const before = formatCOP(balance)
+  const compactBefore =
+    pocketAmountWidth(`Antes ${before}`, typography.bodySm.fontSize) > innerWidth
+  const amountStyle = pocketAmountStyle(amount, innerWidth, [
+    typography.headlineMd,
+    typography.titleLg,
+    typography.titleMd,
+    typography.bodySm,
+  ])
+  const compact = pocketAmountWidth(amount, amountStyle.fontSize) > innerWidth
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, enabled: !disabled })
-  const baseDetail = `Saldo actual ${formatCOP(balance)}`
+  const baseDetail = `Saldo actual ${before}${projected === undefined ? '' : `. Después de transferir, ${amount}`}`
   const detail = accountLabel ? `${baseDetail} · ${accountLabel}` : baseDetail
 
   useAccessibility(
@@ -111,51 +136,56 @@ function PocketRow({
       gestureRecognizers={gestureRecognizers}
       isUserInteractionEnabled={!disabled}
       layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
+        flex: 1,
+        paddingVertical: spacing.md,
+        paddingLeft: source ? spacing.md : spacing.xl,
+        paddingRight: source ? spacing.xl : spacing.md,
         gap: spacing.sm,
-        minHeight: 58,
       }}
+      style={{ background: colors.surfaceContainerLow, cornerRadius: radii.lg }}
     >
-      <IconTile icon={isYield ? 'piggyBank' : 'wallet'} />
-      <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text
-          color={colors.onSurface}
-          fontSize={typography.labelLg.fontSize}
-          lineHeight={typography.labelLg.lineHeight}
-          fontWeight="semibold"
-          numberOfLines={1}
-        >
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+        <Icon
+          name={isYield ? 'piggyBank' : 'wallet'}
+          layout={{ width: spacing.lg, height: spacing.lg }}
+          style={{ tintColor: segmentColor ?? colors.primary }}
+        />
+        <Text {...typography.labelMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
           {source ? 'Desde' : 'Hacia'}
         </Text>
+        {disabled ? null : (
+          <Icon
+            name="arrow"
+            layout={{ width: spacing.md, height: spacing.md }}
+            style={{ tintColor: colors.onSurfaceVariant }}
+          />
+        )}
+      </View>
+      <View layout={{ flexGrow: 1, gap: spacing.xxs }}>
+        <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={2}>
+          {name}
+        </Text>
+        {accountLabel ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={1}>
+            {accountLabel}
+          </Text>
+        ) : null}
+      </View>
+      <View layout={{ gap: spacing.xxs }}>
         <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          fontWeight={typography.bodySm.fontWeight}
-          lineHeight={typography.bodySm.lineHeight}
-          numberOfLines={2}
+          {...amountStyle}
+          color={shown < 0 ? colors.error : colors.onSurface}
+          font={fonts.tabularBold}
+          numberOfLines={1}
         >
-          {accountLabel ? `${name} · ${accountLabel}` : name}
+          {compact ? formatCOP(shown, { compact: true }) : amount}
+        </Text>
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={1}>
+          {projected === undefined
+            ? 'Saldo actual'
+            : `Antes ${compactBefore ? formatCOP(balance, { compact: true }) : before}`}
         </Text>
       </View>
-      <Text
-        color={colors.onSurface}
-        font={fonts.tabularBold}
-        fontSize={typography.titleMd.fontSize}
-        lineHeight={typography.titleMd.lineHeight}
-        textAlign="end"
-        layout={{ maxWidth: '48%' }}
-      >
-        {formatCOP(balance)}
-      </Text>
-      {disabled ? null : (
-        <Icon
-          name="arrow"
-          resizeMode="contain"
-          layout={{ width: 14, height: 14 }}
-          style={{ tintColor: colors.onSurfaceVariant }}
-        />
-      )}
     </View>
   )
 }
@@ -174,6 +204,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const [from, setFrom] = useState<PocketId>(initialPair.from)
   const [to, setTo] = useState<PocketId>(initialPair.to)
   const [amount, setAmount] = useState(prefill?.amount ?? 0)
+  const amountInput = useRef<MoneyInputHandle | null>(null)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(false)
   const [picker, setPicker] = useState<PickerSide | null>(null)
@@ -185,7 +216,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const saving = useRef(false)
   const swapIconRef = useRef<ViewRef | null>(null)
   const firstSwapRenderRef = useRef(true)
-  const [swapRotation, setSwapRotation] = useState(90)
+  const [swapRotation, setSwapRotation] = useState(0)
 
   const fromPocket = getPocket(state, from)
   const toPocket = getPocket(state, to)
@@ -204,6 +235,11 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     sourceBalance > 0 &&
     !exceeds &&
     !uncertain
+
+  const preview =
+    !error && (canTransfer || (amount === 0 && hasDestination && sourceBalance >= 1))
+      ? transferPreview(sourceBalance, destinationBalance, amount)
+      : undefined
 
   const cancelPicker = useCallback(() => setPicker(null), [])
   const leavePicker = picker ? cancelPicker : undefined
@@ -241,6 +277,14 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
       .startAnimation()
   }, [motion.curve, motion.stateChange, swapRotation])
 
+  const changeAmount = useCallback(
+    (value: number) => {
+      setAmount(value)
+      if (!uncertain) setError('')
+    },
+    [uncertain],
+  )
+
   const quickActions: ReadonlyArray<FieldQuickAction> = useMemo(() => {
     if (sourceBalance <= 0) return []
     return (
@@ -250,18 +294,15 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         ['Todo', 1],
       ] as const
     ).map(([label, fraction]) => {
-      const value = Math.round(sourceBalance * fraction)
+      const value = Math.min(Math.floor(sourceBalance), Math.round(sourceBalance * fraction))
       return {
         label,
         active: value > 0 && amount === value,
         disabled: value <= 0,
-        onPress: () => {
-          setAmount(value)
-          if (!uncertain) setError('')
-        },
+        onPress: () => changeAmount(value),
       }
     })
-  }, [amount, sourceBalance, uncertain])
+  }, [amount, sourceBalance, changeAmount])
 
   const pickerOptions: ReadonlyArray<SelectOption<PocketId>> = active
     .filter((pocket) => pocket.id !== (picker === 'from' ? to : from))
@@ -321,8 +362,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     }
   }
 
-  const nextSourceBalance = sourceBalance - amount
-  const nextDestinationBalance = destinationBalance + amount
   const noFundsMessage = !hasDestination
     ? 'Necesitas al menos dos bolsillos activos para transferir.'
     : sourceBalance < 0
@@ -345,7 +384,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
 
   return (
     <SheetFormLayout
-      wide
       recovery={picker || uncertain || completed ? null : recovery}
       title={title}
       subtitle={
@@ -452,94 +490,153 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           />
         </EnteringView>
       ) : (
-        <EnteringView key="form" layout={{ gap: spacing.lg }}>
-          <MovementAmount
-            label="Entre tus bolsillos"
-            amount={formatCOP(amount)}
-            color={colors.onSurface}
-          />
-          <FormRow
-            minimum={304}
-            first={
-              <View layout={{ gap: spacing.xs }}>
-                <PocketRow
-                  name={sourceName}
-                  balance={sourceBalance}
-                  accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
-                  source
-                  isYield={(fromPocket?.rateEA ?? 0) > 0}
-                  disabled={active.length < 2}
-                  onPress={() => setPicker('from')}
+        <EnteringView key="form" layout={{ gap: spacing.sm }}>
+          {canTransfer && warning ? (
+            <Text {...typography.bodySm} color={colors.onSurface}>
+              {warning}
+            </Text>
+          ) : null}
+          <View layout={{ alignItems: 'center', justifyContent: 'center' }}>
+            <View layout={{ width: '100%', flexDirection: 'row', gap: spacing.md }}>
+              <TransferPocketCard
+                name={sourceName}
+                balance={sourceBalance}
+                projected={amount > 0 ? preview?.sourceAfter : undefined}
+                segmentColor={preview?.showBars ? colors.primary : undefined}
+                accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
+                source
+                isYield={(fromPocket?.rateEA ?? 0) > 0}
+                disabled={active.length < 2}
+                onPress={() => setPicker('from')}
+              />
+              {hasDestination ? (
+                <TransferPocketCard
+                  name={destinationName}
+                  balance={destinationBalance}
+                  projected={amount > 0 ? preview?.destinationAfter : undefined}
+                  segmentColor={preview?.showBars ? colors.warning : undefined}
+                  accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
+                  source={false}
+                  isYield={(toPocket?.rateEA ?? 0) > 0}
+                  onPress={() => setPicker('to')}
                 />
+              ) : (
+                <View
+                  layout={{ flex: 1, padding: spacing.md, justifyContent: 'center' }}
+                  style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
+                >
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
+                  >
+                    Crea otro bolsillo para transferir.
+                  </Text>
+                </View>
+              )}
+            </View>
+            {hasDestination ? (
+              <View
+                layout={{ position: 'absolute', padding: spacing.xs }}
+                style={{
+                  background: colors.surfaceContainerLowest,
+                  cornerRadius: radii.full,
+                }}
+              >
                 <Button
-                  variant="tonal"
-                  title="Intercambiar"
-                  fullWidth
+                  variant="primary"
+                  layout={{ width: 44, height: 44, paddingHorizontal: 0, paddingVertical: 0 }}
                   accessibilityLabel="Invertir origen y destino"
-                  disabled={!hasDestination}
                   onPress={swap}
                   leftIcon={
-                    <View ref={swapIconRef} layout={{ width: 18, height: 18 }}>
+                    <View ref={swapIconRef} layout={{ width: spacing.xl, height: spacing.xl }}>
                       <Icon
                         name="transfer"
                         resizeMode="contain"
-                        layout={{ width: 18, height: 18 }}
-                        style={{ tintColor: colors.primary }}
+                        layout={{ width: spacing.xl, height: spacing.xl }}
+                        style={{ tintColor: colors.onPrimary }}
                       />
                     </View>
                   }
                 />
-                {hasDestination ? (
-                  <PocketRow
-                    name={destinationName}
-                    balance={destinationBalance}
-                    accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
-                    source={false}
-                    isYield={(toPocket?.rateEA ?? 0) > 0}
-                    onPress={() => setPicker('to')}
-                  />
-                ) : (
-                  <View
-                    layout={{ minHeight: 58, padding: spacing.md, justifyContent: 'center' }}
-                    style={{ background: colors.surfaceContainerLow, cornerRadius: radii.md }}
-                  >
-                    <Text
-                      color={colors.onSurfaceVariant}
-                      fontSize={typography.bodySm.fontSize}
-                      lineHeight={typography.bodySm.lineHeight}
-                      fontWeight={typography.bodySm.fontWeight}
-                    >
-                      Crea otro bolsillo para transferir.
-                    </Text>
-                  </View>
-                )}
-                {hasDestination && toPocket ? <PocketQrViewerButton pocket={toPocket} /> : null}
               </View>
-            }
-            second={
-              <>
-                <MoneyInput
-                  label="Monto a transferir"
-                  accessibilityIdentifier="transfer-amount"
-                  value={amount}
-                  onChangeValue={(value) => {
-                    setAmount(value)
-                    if (!uncertain) setError('')
+            ) : null}
+          </View>
+          {hasDestination && sourceBalance >= 1 && destinationBalance < 0 ? (
+            // Keep the thumb clear of Android's system back gesture at either edge.
+            <View layout={{ paddingHorizontal: spacing.xl }}>
+              <AmountSlider
+                label="Monto a transferir"
+                externalInput={amountInput}
+                value={amount}
+                onChange={changeAmount}
+                suggestedMax={Math.floor(sourceBalance)}
+              />
+            </View>
+          ) : null}
+          {preview?.showBars ? (
+            <TransferPreview
+              preview={preview}
+              input={amountInput}
+              onChange={changeAmount}
+              destinationName={pocketDisplayLabelById(state, to)}
+              sourceBalance={sourceBalance}
+              destinationBalance={destinationBalance}
+              amount={amount}
+            />
+          ) : null}
+          <View layout={{ gap: spacing.xs }}>
+            <View
+              layout={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: spacing.sm,
+              }}
+            >
+              <Text {...typography.labelMd} color={colors.onSurface}>
+                Monto a transferir
+              </Text>
+              {preview?.showBars ? (
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    flexGrow: 1,
+                    justifyContent: 'flex-end',
+                    alignItems: 'center',
+                    gap: spacing.xs,
                   }}
-                  quickActions={quickActions}
-                  compactQuickActions
-                  quickActionsResetKey={from}
-                  hideClear
-                  error={
-                    exceeds && sourceBalance > 0
-                      ? `Faltan ${formatCOP(amount - sourceBalance)} en ${sourceName}.`
-                      : undefined
-                  }
-                />
-                <DetailRow icon="calendar" label="Fecha" value="Hoy" />
-              </>
-            }
-          />
+                >
+                  <View
+                    layout={{ width: spacing.xxs, height: spacing.md }}
+                    style={{ background: colors.onSurface }}
+                  />
+                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                    Reparto inicial
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <MoneyInput
+              ref={amountInput}
+              accessibilityLabel="Monto a transferir"
+              accessibilityIdentifier="transfer-amount"
+              value={amount}
+              onChangeValue={changeAmount}
+              quickActions={quickActions}
+              compactQuickActions
+              quickActionsResetKey={from}
+              hideClear
+              error={
+                exceeds && sourceBalance > 0
+                  ? `Faltan ${formatCOP(amount - sourceBalance)} en ${sourceName}.`
+                  : undefined
+              }
+            />
+          </View>
+          {hasDestination && toPocket ? <PocketQrViewerButton pocket={toPocket} /> : null}
+          <DetailRow icon="calendar" label="Fecha" value="Hoy" />
           {error ? (
             <View
               layout={{ gap: spacing.xs, padding: spacing.md }}
@@ -562,27 +659,6 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 {error}
               </Text>
             </View>
-          ) : canTransfer ? (
-            <EnteringView key={`summary-${from}-${to}`}>
-              {warning ? (
-                <Text {...typography.bodySm} color={colors.onSurface}>
-                  {warning}
-                </Text>
-              ) : null}
-              <MovementHeading title="Así quedarán tus saldos" />
-              <DetailRow
-                label={pocketDisplayLabelById(state, from)}
-                icon="wallet"
-                value={formatCOP(nextSourceBalance)}
-                tabular
-              />
-              <DetailRow
-                label={pocketDisplayLabelById(state, to)}
-                icon="piggyBank"
-                value={formatCOP(nextDestinationBalance)}
-                tabular
-              />
-            </EnteringView>
           ) : !hasDestination || sourceBalance <= 0 || exceeds ? (
             <Text
               color={colors.onSurfaceVariant}

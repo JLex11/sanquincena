@@ -5,7 +5,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { formatCOP } from '../../domain/format'
 import { useTheme } from '../../theme/tokens'
@@ -23,6 +23,8 @@ export interface AmountSliderProps {
   onChangeEnd?: (value: number) => void
   suggestedMax: number
   disabled?: boolean
+  /** Reuse an existing amount field and keep the drag range fixed at suggestedMax. */
+  externalInput?: RefObject<MoneyInputHandle | null>
 }
 
 /**
@@ -36,13 +38,19 @@ export function AmountSlider({
   onChangeEnd,
   suggestedMax,
   disabled = false,
+  externalInput,
 }: AmountSliderProps) {
   const { colors, radii, typography, spacing, fonts, fontScale } = useTheme()
-  const input = useRef<MoneyInputHandle | null>(null)
+  const inlineInput = useRef<MoneyInputHandle | null>(null)
+  const input = externalInput ?? inlineInput
   const track = useRef<ViewRef | null>(null)
   const [editing, setEditing] = useState(false)
   const [drag, setDrag] = useState<{ amount: number; maximum: number } | null>(null)
-  const maximum = drag?.amount === value ? drag.maximum : sliderMaximum(value, suggestedMax)
+  const maximum = externalInput
+    ? sliderMaximum(0, suggestedMax)
+    : drag?.amount === value
+      ? drag.maximum
+      : sliderMaximum(value, suggestedMax)
   const percent = Math.max(0, Math.min(100, (100 * value) / maximum))
   const latest = useRef({ maximum, value, onChange, onChangeEnd, disabled })
   latest.current = { maximum, value, onChange, onChangeEnd, disabled }
@@ -83,11 +91,11 @@ export function AmountSlider({
       )
       if (amount === null || amount === latest.current.value) return
       // Keep the same scale after release, even if the user dragged below the suggested max.
-      setDrag({ amount, maximum: range })
+      if (!externalInput) setDrag({ amount, maximum: range })
       latest.current.onChange(amount)
     }
     return gesture
-  }, [])
+  }, [input, externalInput])
   useEffect(() => () => pan.dispose(), [pan])
   useEffect(() => {
     if (disabled) return
@@ -96,7 +104,7 @@ export function AmountSlider({
 
   const edit = () => {
     if (disabled) return
-    if (editing) input.current?.focus()
+    if (externalInput || editing) input.current?.focus()
     else setEditing(true)
   }
   const commitEdit = () => {
@@ -109,77 +117,79 @@ export function AmountSlider({
 
   return (
     <View style={{ opacity: disabled ? 0.55 : 1 }}>
-      <View
-        layout={{
-          flexDirection: 'row',
-          flexWrap: editing ? 'nowrap' : 'wrap',
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          gap: spacing.sm,
-        }}
-      >
-        <Text
-          {...typography.labelLg}
-          color={colors.onSurfaceVariant}
-          layout={{ flex: 1, minWidth: 96 }}
-        >
-          {label}
-        </Text>
-        {editing ? (
-          <MoneyInput
-            ref={input}
-            accessibilityLabel={label}
-            value={value}
-            inline
-            hideClear
-            autoFocus
-            layout={{ flex: 1.6 }}
-            onChangeValue={(amount) => {
-              setDrag(null)
-              onChange(amount)
-            }}
-          />
-        ) : null}
-        <Button
-          variant="ghost"
-          disabled={disabled}
-          accessibilityLabel={editing ? 'Listo' : editLabel}
-          onPress={() => {
-            if (!editing) return edit()
-            commitEdit()
-          }}
+      {externalInput ? null : (
+        <View
           layout={{
-            minWidth: 44,
-            paddingHorizontal: 0,
-            paddingVertical: 0,
+            flexDirection: 'row',
+            flexWrap: editing ? 'nowrap' : 'wrap',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
             gap: spacing.sm,
-            flexShrink: 0,
           }}
-          leftIcon={
-            editing ? undefined : (
-              <Text
-                font={fonts.textTabular}
-                fontSize={Math.round(20 * fontScale)}
-                lineHeight={Math.round(26 * fontScale)}
-                fontWeight="semibold"
-                color={colors.onSurface}
-                numberOfLines={1}
-                layout={{ flexShrink: 0 }}
-              >
-                {formatCOP(value)}
-              </Text>
-            )
-          }
-          rightIcon={
-            <Icon
-              name={editing ? 'check' : 'edit'}
-              resizeMode="contain"
-              layout={{ width: 15, height: 15 }}
-              style={{ tintColor: colors.primary }}
+        >
+          <Text
+            {...typography.labelLg}
+            color={colors.onSurfaceVariant}
+            layout={{ flex: 1, minWidth: 96 }}
+          >
+            {label}
+          </Text>
+          {editing ? (
+            <MoneyInput
+              ref={input}
+              accessibilityLabel={label}
+              value={value}
+              inline
+              hideClear
+              autoFocus
+              layout={{ flex: 1.6 }}
+              onChangeValue={(amount) => {
+                setDrag(null)
+                onChange(amount)
+              }}
             />
-          }
-        />
-      </View>
+          ) : null}
+          <Button
+            variant="ghost"
+            disabled={disabled}
+            accessibilityLabel={editing ? 'Listo' : editLabel}
+            onPress={() => {
+              if (!editing) return edit()
+              commitEdit()
+            }}
+            layout={{
+              minWidth: 44,
+              paddingHorizontal: 0,
+              paddingVertical: 0,
+              gap: spacing.sm,
+              flexShrink: 0,
+            }}
+            leftIcon={
+              editing ? undefined : (
+                <Text
+                  font={fonts.textTabular}
+                  fontSize={Math.round(20 * fontScale)}
+                  lineHeight={Math.round(26 * fontScale)}
+                  fontWeight="semibold"
+                  color={colors.onSurface}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 0 }}
+                >
+                  {formatCOP(value)}
+                </Text>
+              )
+            }
+            rightIcon={
+              <Icon
+                name={editing ? 'check' : 'edit'}
+                resizeMode="contain"
+                layout={{ width: 15, height: 15 }}
+                style={{ tintColor: colors.primary }}
+              />
+            }
+          />
+        </View>
+      )}
       <View
         ref={track}
         isUserInteractionEnabled={!disabled}

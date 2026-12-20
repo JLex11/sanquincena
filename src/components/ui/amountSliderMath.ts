@@ -7,7 +7,10 @@ export function sliderMaximum(value: number, suggestedMax: number): number {
 
 export function sliderAmount(x: number, width: number, maximum: number): number | null {
   if (width <= THUMB_SIZE || !Number.isFinite(width) || !Number.isFinite(x)) return null
-  const ratio = (x - THUMB_SIZE / 2) / (width - THUMB_SIZE)
+  return amountAtRatio((x - THUMB_SIZE / 2) / (width - THUMB_SIZE), maximum)
+}
+
+export function amountAtRatio(ratio: number, maximum: number): number {
   if (ratio <= 0) return 0
   if (ratio >= 1) return maximum
   // Round drags to readable increments while leaving exact pesos to the keyboard.

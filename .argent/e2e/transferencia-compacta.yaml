@@ -14,7 +14,7 @@ steps:
   - tap:
       text: 25%
   - await: { visible: { text: '417.250' } }
-  - await: { visible: { text: 'Así quedarán tus saldos' } }
+  - await: { visible: { id: transfer-divider } }
   - tap:
       text: Invertir origen y destino
   - await: { visible: { text: 'Disponible $4.201.201' } }

@@ -253,6 +253,10 @@
 - `quickActions`: sin compactar abre `QuickActionMenu` anclado al disparador; dentro de un sheet lo flota `FieldActionMenuHost` sin cambiar el alto del formulario, fuera cae al panel inline. Con `compactQuickActions`, los atajos son botones `sm` (`tonal` si activo, `subtle` si no) bajo el campo. Los atajos son opcionales: nunca la única vía de entrada.
 - Rol accesible `text` con nombre `accessibilityLabel ?? label`.
 
+### AmountSlider
+
+Para compartir un campo de monto existente, pasa su ref en `externalInput`. El control oculta su editor interno y limita el arrastre a `suggestedMax`. El campo conserva la edición exacta y sus validaciones. Sin esa ref, el deslizador incluye su editor y amplía el rango según el importe.
+
 ### MoneyInput
 
 **Uso:** montos COP. Importar desde `src/components/MoneyInput` (no está en el barrel `ui`).
