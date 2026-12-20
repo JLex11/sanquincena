@@ -24,11 +24,22 @@ export function chartStripTargets(
   pointCount: number,
   stripCount: number,
   markerAt: (strip: number) => { index: number; label: string } | undefined,
+  plot?: { width: number; padding: number },
 ) {
   const owner = new Map<number, number>()
   const targets = Array.from({ length: stripCount }, (_, strip) => {
     const marker = markerAt(strip)
-    const index = marker?.index ?? chartStripIndex(strip, pointCount, stripCount)
+    // In Plan the minimum has its own target. Align other interior taps with the drag axis.
+    const index =
+      marker?.index ??
+      (plot && strip > 0 && strip < stripCount - 1
+        ? chartScrubIndex(
+            ((strip + 0.5) * plot.width) / stripCount,
+            plot.padding,
+            plot.width - 2 * plot.padding,
+            pointCount,
+          )
+        : chartStripIndex(strip, pointCount, stripCount))
     if (index < pointCount && (marker || !owner.has(index))) owner.set(index, strip)
     return { index, annotation: marker?.label }
   })

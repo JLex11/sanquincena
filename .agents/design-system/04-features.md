@@ -333,6 +333,8 @@ Si el origen representa menos del 15 % del total, un deslizador adicional da rec
 
 Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse; si solo queda una herramienta u opción pendiente, se muestra directamente sin botón «Más herramientas».
 
+La línea de Plan comparte la cabecera del saldo. Un círculo identifica el mínimo y la parte de la línea por debajo del colchón se dibuja en rojo. Tocar la fila del mínimo lleva a ese día. Tocar o arrastrar la línea actualiza la fecha y el saldo de cierre. Bajo el eje, la misma fila muestra el cambio neto diario con flechas para recorrer días contiguos. Tocar el centro de la fila devuelve el cierre del periodo.
+
 Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agrupa la captura al final. Los filtros requieren ambos tipos de movimiento. Los límites del mes muestran el gasto y priorizan cualquier categoría excedida. Sin límites, queda una entrada para crearlos.
 
 En Límites de gasto, cada categoría combina el monto editable y una sola barra. El color intenso representa el gasto real, el círculo ajusta el límite y la marca vertical indica la parte proporcional del límite hasta hoy. El tramo claro llega hasta el límite y el gris deja espacio para aumentarlo. La escala se mantiene al arrastrar. El ámbar indica un ritmo adelantado o un límite alcanzado y el rojo señala un exceso. El texto distingue cada estado y el disponible diario incluye hoy. Solo «Guardar límites» aplica los cambios.

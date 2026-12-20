@@ -19,8 +19,10 @@ import {
 } from 'nitro-ui-tgfx'
 import {
   memo,
+  type Ref,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -41,6 +43,7 @@ import {
 } from './chartGeometry'
 import { chartScrubIndex, chartStripTargets } from './chartScrub'
 import { useAdaptiveLayout } from './ui/Adaptive'
+import { registerSidebarExclusion } from './ui/sidebarGestureExclusion'
 import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
@@ -50,7 +53,13 @@ export interface ChartScrubReadout {
   readonly simulatedTotal?: number
 }
 
+export interface ProjectionChartHandle {
+  select: (index: number | null) => void
+}
+
 export interface ProjectionChartProps {
+  ref?: Ref<ProjectionChartHandle>
+  minimumIndex?: number
   backdropColor?: string
   scenarioOverlay?: ScenarioOverlay
   points: readonly DailyProjectionPoint[]
@@ -229,6 +238,8 @@ function useContainerHostWidth(): number {
 }
 
 export const ProjectionChart = memo(function ProjectionChart({
+  ref,
+  minimumIndex,
   backdropColor,
   points,
   simulatedPoints = null,
@@ -248,6 +259,7 @@ export const ProjectionChart = memo(function ProjectionChart({
   const hostWidth = useContainerHostWidth()
   const { contentWidth, supportsColumns } = useAdaptiveLayout()
   const containerRef = useRef<ViewRef | null>(null)
+  useEffect(() => registerSidebarExclusion(() => containerRef.current), [])
   const [measuredWidth, setMeasuredWidth] = useState<number>(0)
   // The native layout is committed after React. A panel's size may change even
   // when the hosting controller stays the same (e.g. collapsing the sidebar).
@@ -364,7 +376,14 @@ export const ProjectionChart = memo(function ProjectionChart({
       areaCoords.length >= 2
         ? `${foregroundPath} L ${areaCoords[areaCoords.length - 1]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} L ${areaCoords[0]!.x.toFixed(1)} ${areaBaselineY.toFixed(1)} Z`
         : ''
-    const showZeroLine = !capital && minVal < 0 && maxVal > 0
+    // Range padding alone can cross zero on a long horizon, crowding the floor label.
+    const showZeroLine =
+      !capital &&
+      minVal < 0 &&
+      maxVal > 0 &&
+      (minimumIndex === undefined ||
+        viewPoints.some((point) => point.total < 0) ||
+        viewSimulatedPoints?.some((point) => point.total < 0))
     const zeroY = showZeroLine ? yAt(0) : 0
 
     const showFloorLine = Number.isFinite(liquidityFloor) && liquidityFloor > 0
@@ -380,9 +399,11 @@ export const ProjectionChart = memo(function ProjectionChart({
       referencePath,
       areaPath,
       riskY:
-        foregroundSimulation &&
+        (foregroundSimulation || minimumIndex !== undefined) &&
         !capital &&
-        viewSimulatedPoints?.some((p) => p.total < Math.max(0, liquidityFloor))
+        (foregroundSimulation ? viewSimulatedPoints : viewPoints)?.some(
+          (p) => p.total < Math.max(0, liquidityFloor),
+        )
           ? clampNumber(yAt(Math.max(0, liquidityFloor)), 0, PAD_TOP + plotH)
           : null,
       simCoords,
@@ -401,6 +422,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     targetRange,
     zoomFrame,
     foregroundSimulation,
+    minimumIndex,
     capital,
   ])
 
@@ -424,10 +446,27 @@ export const ProjectionChart = memo(function ProjectionChart({
   }, [scenarioOverlay, zoomFrame, geometry, points, chartWidth, chartHeight, floorLabelTop])
   const annotationsRef = useRef(annotations)
   annotationsRef.current = annotations
+  const minimum =
+    !zoomFrame && minimumIndex !== undefined ? geometry.realCoords[minimumIndex] : undefined
+  const minimumColor =
+    minimum && geometry.riskY !== null && minimum.y > geometry.riskY ? colors.error : colors.primary
   const stripTargets = useMemo(
     () =>
-      chartStripTargets(points.length, STRIP_COUNT, (i) => stripMarker(annotations, i, chartWidth)),
-    [points.length, annotations, chartWidth],
+      chartStripTargets(
+        points.length,
+        STRIP_COUNT,
+        (i) => {
+          if (
+            minimum &&
+            minimumIndex !== undefined &&
+            Math.floor((minimum.x * STRIP_COUNT) / chartWidth) === i
+          )
+            return { index: minimumIndex, label: 'Mínimo proyectado' }
+          return stripMarker(annotations, i, chartWidth)
+        },
+        minimumIndex !== undefined ? { width: chartWidth, padding: PAD_X } : undefined,
+      ),
+    [points.length, annotations, chartWidth, minimum, minimumIndex],
   )
   const stripTargetsRef = useRef(stripTargets)
   stripTargetsRef.current = stripTargets
@@ -509,6 +548,8 @@ export const ProjectionChart = memo(function ProjectionChart({
       else if (previousIndex !== clamped) hapticSelection()
     }
   }, [])
+
+  useImperativeHandle(ref, () => ({ select: applyScrubIndex }), [applyScrubIndex])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these deps are deliberate reset triggers for the scrub state
   useEffect(() => {
@@ -843,7 +884,11 @@ export const ProjectionChart = memo(function ProjectionChart({
               {!scenarioOverlay ? (
                 <TgfxText
                   x={PAD_X + 4}
-                  y={Math.max(12, geometry.floorY - 5)}
+                  y={
+                    minimumIndex !== undefined && geometry.floorY > chartHeight / 2
+                      ? geometry.floorY + 14
+                      : Math.max(12, geometry.floorY - 5)
+                  }
                   text={`Colchón ${formatCOP(liquidityFloor, { compact: true })}`}
                   color={colors.onWarningContainer}
                   fontSize={10}
@@ -899,6 +944,12 @@ export const ProjectionChart = memo(function ProjectionChart({
                 strokeJoin="round"
                 color={colors.error}
               />
+            </Group>
+          ) : null}
+          {minimum ? (
+            <Group>
+              <Circle cx={minimum.x} cy={minimum.y} r={6} color={minimumColor} />
+              <Circle cx={minimum.x} cy={minimum.y} r={3} color={backdropColor ?? colors.surface} />
             </Group>
           ) : null}
           {annotations?.markers.map(({ x, y, tone, base, dateISO }) => {

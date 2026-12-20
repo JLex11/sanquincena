@@ -2,6 +2,19 @@ import { describe, expect, test } from 'bun:test'
 import { chartScrubIndex, chartStripIndex, chartStripTargets } from '../src/components/chartScrub'
 
 describe('chart scrub position', () => {
+  test('Plan aligns taps and drags while keeping the minimum and endpoints reachable', () => {
+    const targets = chartStripTargets(
+      365,
+      16,
+      (i) => (i === 3 ? { index: 70, label: 'Mínimo proyectado' } : undefined),
+      { width: 320, padding: 6 },
+    )
+    expect(targets[0]?.index).toBe(0)
+    expect(targets[1]?.index).toBe(chartScrubIndex(30, 6, 308, 365))
+    expect(targets[3]?.index).toBe(70)
+    expect(targets[8]?.index).toBe(chartScrubIndex(170, 6, 308, 365))
+    expect(targets[15]?.index).toBe(364)
+  })
   test('selects the nearest point at the current touch position', () => {
     expect(chartScrubIndex(6, 6, 300, 101)).toBe(0)
     expect(chartScrubIndex(81, 6, 300, 101)).toBe(25)

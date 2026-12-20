@@ -3,7 +3,11 @@ import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
-import { type ChartScrubReadout, ProjectionChart } from '../../components/ProjectionChart'
+import {
+  type ChartScrubReadout,
+  ProjectionChart,
+  type ProjectionChartHandle,
+} from '../../components/ProjectionChart'
 import {
   Button,
   FloatingHeader,
@@ -70,7 +74,9 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { indexTimelineEventsByDate } from '../resumen/dayMovements'
 import { planDebtSummary } from './debtSummary'
+import { planDay } from './planDay'
 import { planOverview, projectionCaption } from './planOverview'
 
 type HorizonOption = '90' | '365'
@@ -339,6 +345,11 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
   const todayISO = useTodayISO()
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const [scrub, setScrub] = useState<ChartScrubReadout | null>(null)
+  const chart = useRef<ProjectionChartHandle | null>(null)
+  const eventsByDay = useMemo(
+    () => indexTimelineEventsByDate(projection.timelineEvents),
+    [projection.timelineEvents],
+  )
   const [includeHabits, setIncludeHabits] = useState(true)
   const forecast = useMemo(
     () =>
@@ -348,19 +359,62 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
     [state, projection, todayISO, simulation.enabled],
   )
   const displayed = forecast && includeHabits ? forecast : projection
-  const showChart = hasCashFlow || simulation.enabled || Boolean(forecast)
-  const selected = showChart ? scrub : null
+  const minimum = displayed.lowestPoint
+  const atRisk = minimum && minimum.total < Math.max(0, liquidityFloor)
+  const showChart =
+    displayed.points.length > 0 &&
+    (hasCashFlow || simulation.enabled || Boolean(forecast) || atRisk)
+  const selected =
+    showChart &&
+    !projection.error &&
+    scrub &&
+    displayed.points[scrub.index]?.dateISO === scrub.dateISO
+      ? scrub
+      : null
   const total = selected?.total ?? displayed.projectedEndTotal
   const value = formatCOP(total)
   const scaledLength = value.length * fontScale
-  const minimum = displayed.lowestPoint
+  const minimumIndex = useMemo(
+    () => displayed.points.findIndex((point) => point.dateISO === minimum?.dateISO),
+    [displayed.points, minimum],
+  )
+  const currentBalance = useMemo(() => totalPocketBalance(state), [state])
+  const day = selected
+    ? planDay(
+        displayed.points,
+        selected.index,
+        currentBalance,
+        eventsByDay.get(selected.dateISO) ?? [],
+        displayed === forecast,
+        projection.points,
+      )
+    : null
+  const step = (offset: number) => {
+    const target = (selected?.index ?? 0) + offset
+    return (
+      <Button
+        variant="ghost"
+        accessibilityLabel={offset < 0 ? 'Día anterior' : 'Día siguiente'}
+        disabled={target < 0 || target >= displayed.points.length}
+        layout={{ width: 44, paddingHorizontal: 0 }}
+        onPress={() => chart.current?.select(target)}
+        leftIcon={
+          <Icon
+            name="arrow"
+            layout={{ width: 16, height: 16 }}
+            style={{ rotate: offset < 0 ? 180 : 0, tintColor: colors.primary }}
+          />
+        }
+      />
+    )
+  }
   const scenarioTotal = selected ? selected.simulatedTotal : simulated?.projectedEndTotal
   const date = selected?.dateISO ?? displayed.points[displayed.points.length - 1]?.dateISO
   const caption = projectionCaption(
     date,
     todayISO,
     hasCashFlow,
-    selected ? totalPocketBalance(state) : undefined,
+    selected ? currentBalance : undefined,
   )
   return (
     <View>
@@ -397,7 +451,9 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
             />
           ) : (
             <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-              {caption.detail}
+              {showChart && !selected
+                ? 'Desliza sobre la línea para consultar cada día'
+                : caption.detail}
             </Text>
           )}
           {simulation.enabled ? (
@@ -421,6 +477,8 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
       />
       {showChart && !projection.error ? (
         <ProjectionChart
+          ref={chart}
+          minimumIndex={minimumIndex >= 0 ? minimumIndex : undefined}
           points={displayed.points}
           simulatedPoints={
             simulation.enabled && !simulated?.error ? (simulated?.points ?? null) : null
@@ -433,34 +491,73 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
           hapticCues
         />
       ) : null}
-      {minimum && !projection.error && (showChart || minimum.total < liquidityFloor) ? (
-        <View
-          layout={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
-            paddingTop: spacing.lg,
-            paddingBottom: spacing.xs,
-          }}
-        >
-          <Icon
-            name={minimum.total < liquidityFloor ? 'alert' : 'trendDown'}
-            layout={{ width: 18, height: 18 }}
-            style={{ tintColor: minimum.total < liquidityFloor ? colors.error : colors.primary }}
+      {selected && day ? (
+        <View layout={{ flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm }}>
+          {step(-1)}
+          <Button
+            variant="ghost"
+            layout={{ flex: 1, paddingHorizontal: spacing.xs, paddingVertical: 0, gap: spacing.sm }}
+            accessibilityLabel={`${day.label}. Cambio del día ${formatCOP(day.change, { signed: true })}. Volver al cierre del periodo`}
+            onPress={() => chart.current?.select(null)}
+            leftIcon={
+              <View layout={{ flexShrink: 1, alignItems: 'center' }}>
+                <Text {...typography.bodySm} numberOfLines={1} color={colors.onSurfaceVariant}>
+                  {day.label}
+                </Text>
+                <Text
+                  {...typography.titleMd}
+                  font={fonts.tabularBold}
+                  color={day.change > 0 ? colors.primary : colors.onSurface}
+                >
+                  {formatCOP(day.change, { signed: true })}
+                </Text>
+              </View>
+            }
+            rightIcon={
+              <Icon
+                name="close"
+                layout={{ width: 14, height: 14 }}
+                style={{ tintColor: colors.primary }}
+              />
+            }
           />
-          <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
-            {`Mínimo proyectado · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
-          </Text>
-          <Text
-            {...typography.titleMd}
-            font={fonts.tabularBold}
-            textAlign="end"
-            layout={{ maxWidth: '50%' }}
-            color={minimum.total < liquidityFloor ? colors.error : colors.onSurface}
-          >
-            {formatCOP(minimum.total)}
-          </Text>
+          {step(1)}
         </View>
+      ) : minimum && !projection.error && showChart && minimumIndex >= 0 ? (
+        <Button
+          variant="ghost"
+          layout={{ marginTop: spacing.sm, paddingHorizontal: 0, gap: spacing.sm }}
+          accessibilityLabel={`Mínimo proyectado del ${formatSpanishDate(minimum.dateISO)}, ${formatCOP(minimum.total)}. Consultar día`}
+          onPress={() => chart.current?.select(minimumIndex)}
+          leftIcon={
+            <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <Icon
+                name={atRisk ? 'alert' : 'trendDown'}
+                layout={{ width: 18, height: 18 }}
+                style={{ tintColor: atRisk ? colors.error : colors.primary }}
+              />
+              <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+                {`Mínimo proyectado · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
+              </Text>
+              <Text
+                {...typography.titleMd}
+                font={fonts.tabularBold}
+                textAlign="end"
+                layout={{ maxWidth: '50%' }}
+                color={atRisk ? colors.error : colors.onSurface}
+              >
+                {formatCOP(minimum.total)}
+              </Text>
+            </View>
+          }
+          rightIcon={
+            <Icon
+              name="arrow"
+              layout={{ width: 14, height: 14 }}
+              style={{ tintColor: colors.primary }}
+            />
+          }
+        />
       ) : null}
     </View>
   )
