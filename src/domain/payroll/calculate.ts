@@ -177,11 +177,12 @@ function payoutFor(
   concept: PayrollPayoutConcept,
   year: number,
   inputs: PayrollInputs,
+  cutoffISO = inputs.asOfISO,
 ): PayrollPayout {
   const periodInfo = payoutPeriodFor(concept, year)
   const { parameters } = resolvePayrollParameters(year, inputs.parametersOverrides)
   const projected = accrueWithin(inputs, periodInfo.accrual, periodInfo.accrual.endISO, parameters)
-  const accrued = accrueWithin(inputs, periodInfo.accrual, inputs.asOfISO, parameters)
+  const accrued = accrueWithin(inputs, periodInfo.accrual, cutoffISO, parameters)
   const base = projected.weightedBase
   const projectedDays = projected.days
   const rate = parameters.cesantiasInterestRate
@@ -382,6 +383,16 @@ function warning(code: PayrollWarningCode, message: string): PayrollWarning {
   return { code, message }
 }
 
+export function currentPayrollPayouts(inputs: PayrollInputs, cutoffISO = inputs.asOfISO) {
+  const year = yearFromISO(inputs.asOfISO)
+  return {
+    primaJunio: payoutFor('prima_junio', year, inputs, cutoffISO),
+    primaDiciembre: payoutFor('prima_diciembre', year, inputs, cutoffISO),
+    cesantias: payoutFor('cesantias', year, inputs, cutoffISO),
+    intereses: payoutFor('intereses', year, inputs, cutoffISO),
+  }
+}
+
 export function calculatePayroll(inputs: PayrollInputs): PayrollCalculation {
   const currentYear = yearFromISO(inputs.asOfISO)
   const resolved = resolvePayrollParameters(currentYear, inputs.parametersOverrides)
@@ -395,12 +406,7 @@ export function calculatePayroll(inputs: PayrollInputs): PayrollCalculation {
     parameters.smmlv * parameters.maxIbcSmmlv,
   )
 
-  const current = {
-    primaJunio: payoutFor('prima_junio', currentYear, inputs),
-    primaDiciembre: payoutFor('prima_diciembre', currentYear, inputs),
-    cesantias: payoutFor('cesantias', currentYear, inputs),
-    intereses: payoutFor('intereses', currentYear, inputs),
-  }
+  const current = currentPayrollPayouts(inputs)
 
   const endISO = addDaysISO(inputs.asOfISO, UPCOMING_HORIZON_DAYS)
   const upcoming = payoutsBetween(inputs, inputs.asOfISO, endISO)

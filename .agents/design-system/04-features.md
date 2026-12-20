@@ -272,7 +272,7 @@ En «Ajustar saldo actual», `balanceTargets` limita la conciliación a los bols
 
 ## 7. Prestaciones / payroll
 
-> 9 archivos en `src/screens/payroll/*.tsx`: `PrestacionesScreen` + `PayrollSummaryCard` + 7 sheets (`PayrollConfigSheet`, `PrestacionDetalleSheet`, `SalarioNetoSheet`, `HorasExtraSheet`, `VacacionesSheet`, `LiquidacionSheet`, `HistorialSalarialSheet`). Consumen tokens del tema sin hex propios; lo propio es el mapa concepto→tono y las filas locales.
+La cabecera de `PrestacionesScreen` usa `PayrollTimelineHero` para explorar el acumulado del año. El deslizador marca hoy y permite tocar el inicio y los cierres de trimestre. Las flechas avanzan un día y «Hoy» recupera la fecha actual.
 
 ### Anatomía y mapa concepto→tono (`statusTone`/`statusLabel`, `PrestacionesScreen.tsx`)
 
@@ -286,13 +286,7 @@ En «Ajustar saldo actual», `balanceTargets` limita la conciliación a los bols
 | Agendado | «Agendado» | `primary` |
 | Sin agendar | «Sin agendar» | `neutral` |
 
-El tipo admite `error` pero `statusTone` **nunca lo devuelve**. La card «Próximo pago» (`variant="container"`) re-deriva la misma lógica inline en vez de llamar a `statusTone`.
-
-Filas locales de la pantalla principal:
-
-- `ConceptRow`: `titleMd` período + fila `Badge` sm + `labelSm` «Pago:/Consignación: fecha»; derecha: monto `titleMd` `tabularBold`, «Monto editado» `labelSm` si aplica y «Ver» `subtle` sm. Divider hairline `outlineVariant` con margen `lg`, local a la pantalla.
-- `OtherCalculationRow`: `titleMd` + detalle `bodySm` (2 líneas) + «Abrir» `subtle` sm (Salario neto, Horas extra, Vacaciones, Liquidación final, Historial de salario).
-- Resumen superior: saldos en `labelMd`/`titleLg` `primary` (días de vacaciones, sin tabular por no ser monto) y avisos en `Card warning`.
+Las filas de `AccrualRow` muestran lo causado al corte elegido y el total estimado del periodo. Las barras responden directamente al arrastre. Tocar la fila abre el detalle real. El estado y la fecha corresponden a la agenda, incluso cuando el pago ocurre el año siguiente. El próximo ingreso y «Actualizar agenda» quedan debajo del desglose y los avisos. Las calculadoras usan `PayrollRow`.
 
 ### Excepciones y deuda
 

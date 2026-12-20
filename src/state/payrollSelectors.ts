@@ -7,7 +7,12 @@ import {
   sumSalarySources,
 } from '../domain/payroll/detect'
 import { buildPayrollInputs, type PayrollSalaryResolution } from '../domain/payroll/resolve'
-import type { PayrollCalculation, PayrollPayout, PayrollWarning } from '../domain/payroll/types'
+import type {
+  PayrollCalculation,
+  PayrollInputs,
+  PayrollPayout,
+  PayrollWarning,
+} from '../domain/payroll/types'
 import type {
   FinancialState,
   MovementRule,
@@ -37,6 +42,7 @@ export interface PayrollPayoutStatus {
 }
 
 export interface PayrollView {
+  inputs: PayrollInputs | null
   profile: PayrollProfile | undefined
   resolution: PayrollSalaryResolution | null
   calculation: PayrollCalculation | null
@@ -120,6 +126,7 @@ function buildStatuses(input: {
 }
 
 interface PayrollBaseView {
+  inputs: PayrollInputs | null
   profile: PayrollProfile | undefined
   resolution: PayrollSalaryResolution | null
   calculation: PayrollCalculation | null
@@ -149,6 +156,7 @@ export function usePayrollView(): PayrollView {
     if (!profile) {
       return {
         profile: undefined,
+        inputs: null,
         resolution: null,
         calculation: null,
         detectedSources,
@@ -178,6 +186,7 @@ export function usePayrollView(): PayrollView {
     ]
     return {
       profile,
+      inputs,
       resolution,
       calculation,
       detectedSources,
@@ -208,6 +217,7 @@ export function usePayrollView(): PayrollView {
   return useMemo<PayrollView>(
     () => ({
       profile: base.profile,
+      inputs: base.inputs,
       resolution: base.resolution,
       calculation: base.calculation,
       detectedSources: base.detectedSources,

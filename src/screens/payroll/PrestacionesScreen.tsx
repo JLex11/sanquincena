@@ -17,6 +17,7 @@ import {
   FloatingHeader,
   getFloatingHeaderContentOffset,
   InlineNotice,
+  ProgressBar,
   ToggleSwitch,
   useScrollingHeader,
 } from '../../components/ui'
@@ -30,6 +31,73 @@ import type { RootStackParamList, StackNavigationProp } from '../../navigation/t
 import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
+import { PayrollTimelineHero } from './PayrollTimelineHero'
+import { payrollTimeline } from './payrollTimeline'
+
+function AccrualRow({
+  payout,
+  detail,
+  warning,
+  onPress,
+}: {
+  payout: PayrollPayout
+  detail: string
+  warning: boolean
+  onPress: () => void
+}) {
+  const { colors, spacing, fonts, typography } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
+  const title = payout.periodLabel.replace(/ \d{4}$/, '')
+  const accrued = formatCOP(payout.accruedToDate)
+  const total = formatCOP(payout.amount)
+  useAccessibility(
+    viewRef,
+    `${title}. Acumulado ${accrued} de ${total}. ${detail}. Ver detalle`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
+  return (
+    <View
+      ref={viewRef}
+      isUserInteractionEnabled
+      gestureRecognizers={gestureRecognizers}
+      layout={{ gap: spacing.xs, paddingVertical: spacing.sm }}
+    >
+      <View
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
+      >
+        <Text {...typography.titleMd} color={colors.onSurface} layout={{ flex: 1, minWidth: 120 }}>
+          {title}
+        </Text>
+        <Text {...typography.titleMd} font={fonts.tabularBold} color={colors.onSurface}>
+          {accrued}
+        </Text>
+        <Icon
+          name="arrow"
+          layout={{ width: 14, height: 14 }}
+          style={{ tintColor: colors.onSurfaceVariant }}
+        />
+      </View>
+      <ProgressBar value={payout.accruedToDate / payout.amount} animated={false} />
+      <View
+        layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
+      >
+        <Text
+          {...typography.bodySm}
+          layout={{ flex: 1, minWidth: 120 }}
+          color={warning ? colors.onWarningContainer : colors.onSurfaceVariant}
+        >
+          {detail}
+        </Text>
+        <Text {...typography.bodySm} font={fonts.tabularRegular} color={colors.onSurfaceVariant}>
+          {`de ${total}`}
+        </Text>
+      </View>
+    </View>
+  )
+}
 
 function statusLabel(
   payout: PayrollPayout,
@@ -180,8 +248,9 @@ export function PrestacionesScreen() {
   const rightEdge = layout.adaptive ? insets.right + gutter : 0
   const { patchPayrollSchedule, syncPayrollSchedule } = useFinancialActions()
   const [message, setMessage] = useState<{ scope: 'sync' | 'schedule'; text: string } | undefined>()
+  const [selection, setSelection] = useState<{ year: number; day: number }>()
 
-  if (!view.isConfigured || !view.calculation) {
+  if (!view.isConfigured || !view.calculation || !view.inputs) {
     return (
       <View layout={frame} style={{ background: colors.canvas }}>
         <View ref={contentRef} layout={{ flex: 1 }}>
@@ -235,12 +304,13 @@ export function PrestacionesScreen() {
       ? 'Sin registrar'
       : `${historyEntries.length} ${historyEntries.length === 1 ? 'salario' : 'salarios'} · último desde ${formatSpanishDate(lastHistoryChange.effectiveFromISO, 'short')}`
   const schedule = profile.schedule
-  const currentPayments = [
-    calculation.current.primaJunio,
-    calculation.current.primaDiciembre,
-    calculation.current.cesantias,
-    calculation.current.intereses,
-  ].filter((payout) => payout.amount > 0)
+  const timeline = payrollTimeline(
+    view.inputs,
+    selection?.year === calculation.currentYear ? selection.day : undefined,
+  )
+  const currentPayments = timeline.payouts.filter((payout) => payout.amount > 0)
+  const selectDay = (day: number) =>
+    setSelection(day === timeline.today ? undefined : { year: calculation.currentYear, day })
   const statusFor = (payout: PayrollPayout) =>
     view.statuses.find((status) => status.payout.periodKey === payout.periodKey)
   const isPartial = (status: (typeof view.statuses)[number]) =>
@@ -337,68 +407,7 @@ export function PrestacionesScreen() {
                 gap: spacing.lg,
               }}
             >
-              {next ? (
-                <View layout={{ alignItems: 'center', gap: spacing.xs }}>
-                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-                    <Icon
-                      name="calendarCheck"
-                      layout={{ width: 20, height: 20 }}
-                      style={{ tintColor: colors.primary }}
-                    />
-                    <Text
-                      {...typography.titleMd}
-                      color={colors.onSurface}
-                      layout={{ flexShrink: 1 }}
-                    >
-                      {isPartial(next)
-                        ? 'Pendiente de recibir'
-                        : next.payout.concept === 'intereses'
-                          ? 'Próximos intereses'
-                          : 'Próxima prima'}
-                    </Text>
-                  </View>
-                  <Text
-                    {...typography.displayLg}
-                    font={fonts.tabularBold}
-                    textAlign="center"
-                    color={colors.onSurface}
-                  >
-                    {formatCOP(
-                      isPartial(next)
-                        ? next.missingAmount
-                        : next.scheduled?.manualOverride
-                          ? next.scheduled.amount
-                          : next.payout.amount,
-                    )}
-                  </Text>
-                  <Text {...typography.bodyMd} color={colors.onSurfaceVariant} textAlign="center">
-                    {[
-                      formatSpanishDate(nextDateFor(next), 'medium'),
-                      statusLabel(next.payout, next),
-                      next.scheduled?.manualOverride ? 'Monto editado' : 'Estimado',
-                    ].join(' · ')}
-                  </Text>
-                </View>
-              ) : (
-                <Text {...typography.titleLg} textAlign="center" color={colors.onSurface}>
-                  Sin pagos próximos
-                </Text>
-              )}
-              <Button
-                title="Actualizar agenda"
-                fullWidth
-                onPress={sync}
-                leftIcon={
-                  <Icon
-                    name="calendar"
-                    layout={{ width: 20, height: 20 }}
-                    style={{ tintColor: colors.onPrimary }}
-                  />
-                }
-              />
-              {message?.scope === 'sync' ? (
-                <InlineNotice message={message.text} layout={{ alignItems: 'center' }} />
-              ) : null}
+              <PayrollTimelineHero timeline={timeline} onSelect={selectDay} />
             </View>
             <ConnectedSurface backdropColor={colors.primaryContainer}>
               <View
@@ -410,6 +419,61 @@ export function PrestacionesScreen() {
                 }}
               >
                 <View layout={{ gap: spacing.sm, ...(split ? { flex: 1 } : {}) }}>
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Text {...typography.headlineMd} color={colors.onSurface}>
+                      Tus prestaciones
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="Hoy"
+                      disabled={timeline.today === timeline.day}
+                      accessibilityLabel="Volver a hoy"
+                      onPress={() => setSelection(undefined)}
+                    />
+                  </View>
+                  <View>
+                    {currentPayments.map((payout) => {
+                      const status = statusFor(payout)
+                      const date = status?.scheduled?.dateISO ?? payout.payDateISO
+                      const detail = [
+                        statusLabel(payout, status),
+                        formatSpanishDate(
+                          date,
+                          date.slice(0, 4) === timeline.dateISO.slice(0, 4) ? 'short' : 'medium',
+                        ),
+                        status?.manualOverride && status.scheduled
+                          ? `Editado a ${formatCOP(status.scheduled.amount)}`
+                          : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                      return (
+                        <AccrualRow
+                          key={payout.periodKey}
+                          payout={payout}
+                          detail={detail}
+                          warning={statusTone(payout, status) === 'warning'}
+                          onPress={() =>
+                            navigation.navigate('PrestacionDetalleSheet', {
+                              periodKey: payout.periodKey,
+                            })
+                          }
+                        />
+                      )
+                    })}
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                      {currentPayments.length === 0
+                        ? 'Aún no hay periodos causados con este salario y esta fecha de ingreso.'
+                        : 'El acumulado incluye lo ya recibido y las cesantías destinadas al fondo.'}
+                    </Text>
+                  </View>
                   {view.warnings
                     .filter(
                       (warning) =>
@@ -439,66 +503,45 @@ export function PrestacionesScreen() {
                       El salario bruto es una estimación a partir del valor neto que recibes.
                     </Text>
                   ) : null}
-
-                  <View
-                    layout={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <Text {...typography.headlineMd} color={colors.onSurface}>
-                      Tus prestaciones
+                  <Divider />
+                  {next ? (
+                    <PayrollRow
+                      icon="calendarCheck"
+                      title={
+                        isPartial(next)
+                          ? 'Pendiente de recibir'
+                          : next.payout.concept === 'intereses'
+                            ? 'Próximos intereses'
+                            : 'Próxima prima'
+                      }
+                      detail={[
+                        formatSpanishDate(nextDateFor(next)),
+                        statusLabel(next.payout, next),
+                        next.scheduled?.manualOverride ? 'Monto editado' : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      amount={
+                        isPartial(next)
+                          ? next.missingAmount
+                          : next.scheduled?.manualOverride
+                            ? next.scheduled.amount
+                            : next.payout.amount
+                      }
+                      highlight
+                      onPress={() =>
+                        navigation.navigate('PrestacionDetalleSheet', {
+                          periodKey: next.payout.periodKey,
+                        })
+                      }
+                    />
+                  ) : (
+                    <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+                      Sin pagos próximos
                     </Text>
-                    <Text {...typography.labelMd} color={colors.primary}>
-                      {String(calculation.currentYear)}
-                    </Text>
-                  </View>
-                  <View>
-                    {currentPayments.map((payout) => {
-                      const status = statusFor(payout)
-                      const amount =
-                        status?.manualOverride && status.scheduled
-                          ? status.scheduled.amount
-                          : payout.amount
-                      return (
-                        <PayrollRow
-                          key={payout.periodKey}
-                          icon={
-                            payout.concept === 'intereses'
-                              ? 'percent'
-                              : payout.concept === 'cesantias'
-                                ? 'bank'
-                                : 'receivable'
-                          }
-                          title={payout.periodLabel}
-                          detail={[
-                            statusLabel(payout, status),
-                            formatSpanishDate(
-                              status?.scheduled?.dateISO ?? payout.payDateISO,
-                              'short',
-                            ),
-                            status?.manualOverride ? 'Monto editado' : undefined,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                          warning={statusTone(payout, status) === 'warning'}
-                          highlight={next?.payout.periodKey === payout.periodKey}
-                          amount={amount}
-                          onPress={() =>
-                            navigation.navigate('PrestacionDetalleSheet', {
-                              periodKey: payout.periodKey,
-                            })
-                          }
-                        />
-                      )
-                    })}
-                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                      {currentPayments.length === 0
-                        ? 'Aún no hay periodos causados con este salario y esta fecha de ingreso.'
-                        : 'Montos estimados si trabajas el periodo completo.'}
-                    </Text>
-                  </View>
+                  )}
+                  <Button title="Actualizar agenda" fullWidth onPress={sync} />
+                  {message?.scope === 'sync' ? <InlineNotice message={message.text} /> : null}
                 </View>
                 <View layout={{ gap: spacing.sm, ...(split ? { flex: 1 } : {}) }}>
                   {split ? null : <Divider />}
