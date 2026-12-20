@@ -117,6 +117,8 @@ En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuente
 
 ### Cuentas por cobrar («Me deben»)
 
+«Total por recibir» suma lo pendiente y lo vencido. La barra de reparto muestra lo recuperado, lo pendiente hasta la fecha de pago inclusive y lo vencido. Cada abono se cuenta una sola vez. Tocar una etiqueta o recorrer la barra filtra los importes de cada persona. Repetir el toque o pulsar «Ver todas» recupera el resumen. El detalle de la persona conserva todas sus cuentas.
+
 Al anotar una cuenta, «Ya me debía» mantiene el saldo y «Presté hoy» descuenta el importe. Una transferencia coincidente pide elegir entre cobro e ingreso aparte. Al revisar el cobro en Analizar mensaje, el pie conserva el saldo posterior y la confirmación. «Ocultar reparto» solo pliega los importes.
 
 Hoy e Historial muestran el dinero prestado y recuperado. El resumen de ingresos, gastos, límites y cierre excluye el capital prestado o recuperado. Solo el excedente aceptado cuenta como ingreso. El cobro agrupado conserva una fila por transferencia y permite consultar las cuentas que saldó.

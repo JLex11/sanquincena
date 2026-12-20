@@ -10,11 +10,13 @@ import { receivableShortDate } from './receivablePresentation'
 
 export interface ReceivableGroupCardProps {
   group: ReceivableGroup
+  recovered?: boolean
   onOpen: (debtorKey: string) => void
 }
 
 export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   group,
+  recovered = false,
   onOpen,
 }: ReceivableGroupCardProps) {
   const { colors, radii, spacing, typography, fonts } = useTheme()
@@ -23,9 +25,19 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   const pillText =
     group.receivables.length === 1 ? '1 cuenta' : `${group.receivables.length} cuentas`
 
-  const metaColor = group.hasOverduePending ? colors.error : colors.onSurfaceVariant
+  const amount = recovered ? group.collectedTotal : group.heroTotal
+  const showingBalance = !recovered && group.heroKind === 'pending'
+  const metaColor = recovered
+    ? colors.primary
+    : group.hasOverduePending
+      ? colors.error
+      : colors.onSurfaceVariant
   let metaText: string
-  if (group.nextCollectionDateISO !== null) {
+  if (recovered) {
+    metaText = group.pendingReceivables.length
+      ? 'Incluye abonos parciales'
+      : 'Cobrado en su totalidad'
+  } else if (group.nextCollectionDateISO !== null) {
     metaText = `${group.hasOverduePending ? 'Cobro vencido' : 'Próximo cobro'} · ${receivableShortDate(group.nextCollectionDateISO)}`
   } else if (group.lastCollectionDateISO !== null) {
     metaText = `Último cobro · ${receivableShortDate(group.lastCollectionDateISO)}`
@@ -34,7 +46,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
   }
 
   const subtitle =
-    group.heroKind === 'collected'
+    group.heroKind === 'collected' && !recovered
       ? 'Cobrado'
       : group.receivables.length === 1
         ? (group.receivables[0]?.title ?? '')
@@ -45,7 +57,7 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
       variant="surface"
       padding={spacing.md}
       onPress={() => onOpen(group.key)}
-      accessibilityLabel={`${displayName}, ${formatCOP(group.heroTotal)} ${group.heroKind === 'pending' ? 'por cobrar' : 'cobrado'}, ${pillText}, ${metaText}. Abrir detalle`}
+      accessibilityLabel={`${displayName}, ${formatCOP(amount)} ${showingBalance ? 'por cobrar' : 'cobrado'}, ${pillText}, ${metaText}. Abrir detalle`}
     >
       <View layout={{ gap: spacing.sm }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -96,19 +108,25 @@ export const ReceivableGroupCard = memo(function ReceivableGroupCard({
 
         <SharedElement id={`receivable-${encodeURIComponent(group.key)}`}>
           <Text
-            color={group.heroKind === 'pending' ? colors.onSurface : colors.onSurfaceVariant}
+            color={
+              recovered
+                ? colors.primary
+                : showingBalance
+                  ? colors.onSurface
+                  : colors.onSurfaceVariant
+            }
             font={fonts.tabularBold}
             fontSize={typography.headlineMd.fontSize}
             lineHeight={typography.headlineMd.lineHeight}
             numberOfLines={1}
           >
-            {formatCOP(group.heroTotal)}
+            {formatCOP(amount)}
           </Text>
         </SharedElement>
 
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
           <Icon
-            name="calendar"
+            name={recovered ? 'checkCircle' : 'calendar'}
             resizeMode="contain"
             layout={{ width: 14, height: 14 }}
             style={{ tintColor: metaColor }}

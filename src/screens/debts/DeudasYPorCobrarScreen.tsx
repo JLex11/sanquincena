@@ -19,11 +19,7 @@ import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import { generateDebtSchedule } from '../../domain/amortization'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
-import {
-  groupReceivablesByDebtor,
-  normalizeDebtorKey,
-  receivableRemainingAmount,
-} from '../../domain/receivable'
+import { normalizeDebtorKey } from '../../domain/receivable'
 import type {
   DebtsStackParamList,
   PlanStackParamList,
@@ -36,6 +32,8 @@ import { useTheme } from '../../theme/tokens'
 import { groupUpcomingDebts } from './creditorGroups'
 import { DebtCardPager } from './DebtCardPager'
 import { ReceivableGroupCard } from './ReceivableGroupCard'
+import { ReceivableSummary } from './ReceivableSummary'
+import { type CollectionBucket, receivableBreakdown } from './receivableBreakdown'
 
 export interface DeudasYPorCobrarScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudasHome'>
@@ -66,10 +64,13 @@ export function DeudasYPorCobrarScreen({
   const [paid, setPaid] = useState(false)
   const [active, setActive] = useState(0)
   const debts = segment === 'debts'
-  const groups = useMemo(
-    () => groupReceivablesByDebtor(state.receivables, todayISO),
+  const [bucket, setBucket] = useState<CollectionBucket>()
+  const breakdown = useMemo(
+    () => receivableBreakdown(state.receivables, todayISO),
     [state.receivables, todayISO],
   )
+  const selected = !debts && bucket && breakdown.totals[bucket] > 0 ? bucket : undefined
+  const groups = useMemo(() => breakdown.groupsFor(selected), [breakdown, selected])
   const unpaid = useMemo(
     () =>
       state.debts
@@ -88,9 +89,7 @@ export function DeudasYPorCobrarScreen({
   const receivables = state.receivables.filter((r) => !r.collected)
   const empty = debts ? !state.debts.length : !groups.length
   const pending = debts ? unpaid.length : receivables.length
-  const balance = debts
-    ? unpaid.reduce((sum, d) => sum + d.debt.balance, 0)
-    : receivables.reduce((sum, r) => sum + receivableRemainingAmount(r), 0)
+  const balance = unpaid.reduce((sum, d) => sum + d.debt.balance, 0)
   const create = () =>
     debts ? root.navigate('DeudaFormSheet', {}) : root.navigate('PorCobrarFormSheet', {})
   const open = (debtId: string) =>
@@ -127,14 +126,15 @@ export function DeudasYPorCobrarScreen({
           { value: 'receivables', label: 'Me deben' },
         ]}
         value={segment}
-        onChange={setSegment}
+        onChange={(value) => {
+          setBucket(undefined)
+          setSegment(value)
+        }}
       />
-      {pending > 0 ? (
-        <PlanAmount
-          hero
-          label={debts ? 'Total por pagar' : 'Total por recibir'}
-          value={formatCOP(balance)}
-        />
+      {!debts && !empty ? (
+        <ReceivableSummary breakdown={breakdown} selected={selected} onChange={setBucket} />
+      ) : debts && pending > 0 ? (
+        <PlanAmount hero label="Total por pagar" value={formatCOP(balance)} />
       ) : null}
     </View>
   )
@@ -155,13 +155,29 @@ export function DeudasYPorCobrarScreen({
         />
       ) : (
         <>
-          <Text
-            layout={{ paddingTop: spacing.xs, paddingBottom: spacing.xs }}
-            {...typography.titleLg}
-            color={colors.onSurface}
+          <View
+            layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
           >
-            {debts ? (unpaid.length ? 'Próximas cuotas' : 'Sin cuotas pendientes') : 'Personas'}
-          </Text>
+            <Text
+              layout={{ paddingTop: spacing.xs, paddingBottom: spacing.xs }}
+              {...typography.titleLg}
+              color={colors.onSurface}
+            >
+              {debts
+                ? unpaid.length
+                  ? 'Próximas cuotas'
+                  : 'Sin cuotas pendientes'
+                : `Personas (${groups.length})`}
+            </Text>
+            {selected ? (
+              <Button
+                title="Ver todas"
+                size="sm"
+                variant="ghost"
+                onPress={() => setBucket(undefined)}
+              />
+            ) : null}
+          </View>
           {debts ? (
             <>
               {creditors.map(({ key, creditor, total, rows }) => {
@@ -239,7 +255,12 @@ export function DeudasYPorCobrarScreen({
             </>
           ) : (
             groups.map((group) => (
-              <ReceivableGroupCard key={group.key} group={group} onOpen={openDebtor} />
+              <ReceivableGroupCard
+                key={group.key}
+                group={group}
+                recovered={selected === 'recovered'}
+                onOpen={openDebtor}
+              />
             ))
           )}
         </>
