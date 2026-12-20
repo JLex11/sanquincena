@@ -1,3 +1,9 @@
+/** Equal-width columns, including the two outer half-columns. */
+export function columnIndexAt(x: number, width: number, count: number) {
+  if (!Number.isFinite(x) || !Number.isFinite(width) || width <= 0 || count < 1) return null
+  return Math.min(count - 1, Math.max(0, Math.floor((x * count) / width)))
+}
+
 /**
  * Maps one of the fixed tap strips to a plotted point.
  *

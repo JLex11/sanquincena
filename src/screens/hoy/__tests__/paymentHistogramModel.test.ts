@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { columnIndexAt as paymentIndexAt } from '../../../components/chartScrub'
 import type { Commitment } from '../../../domain/commitments'
-import { firstUnfundedPayments, paymentHistogram, paymentIndexAt } from '../paymentHistogramModel'
+import { firstUnfundedPayments, paymentHistogram } from '../paymentHistogramModel'
 
 const today = '2026-12-30'
 const cycle = { source: 'detected', nextPaydayISO: '2027-01-02' } as const

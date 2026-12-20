@@ -69,8 +69,3 @@ export function paymentHistogram(
   }
   return { days, total, peak }
 }
-
-export function paymentIndexAt(x: number, width: number, count: number) {
-  if (!Number.isFinite(x) || !Number.isFinite(width) || width <= 0 || count < 1) return null
-  return Math.min(count - 1, Math.max(0, Math.floor((x * count) / width)))
-}

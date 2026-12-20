@@ -1,19 +1,12 @@
-import {
-  GestureRecognizerState,
-  PanGestureRecognizer,
-  TapGestureRecognizer,
-  Text,
-  View,
-  type ViewRef,
-} from 'nitro-ui-renderer'
-import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Text, View } from 'nitro-ui-renderer'
+import { memo, type ReactNode } from 'react'
 import { Icon } from '../../assets/icons'
-import { registerSidebarExclusion } from '../../components/ui/sidebarGestureExclusion'
+import { ChartColumn, ChartColumns } from '../../components/ChartColumns'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { useTheme } from '../../theme/tokens'
-import { type PaymentDay, type paymentHistogram, paymentIndexAt } from './paymentHistogramModel'
+import type { PaymentDay, paymentHistogram } from './paymentHistogramModel'
 
 type Histogram = NonNullable<ReturnType<typeof paymentHistogram>>
 type SelectDate = (dateISO: string | undefined) => void
@@ -32,16 +25,7 @@ const DayColumn = memo(function DayColumn({
   onSelect: SelectDate
 }) {
   const { colors, spacing, radii } = useTheme()
-  const ref = useRef<ViewRef | null>(null)
-  const [tap] = useState(() => new TapGestureRecognizer())
-  const gestures = useMemo(() => [tap], [tap])
   const toggle = () => onSelect(selected ? undefined : day.dateISO)
-  const action = useRef(toggle)
-  action.current = toggle
-  useEffect(() => {
-    tap.onTap = () => action.current()
-    return () => tap.dispose()
-  }, [tap])
   const label = [
     formatSpanishDate(day.dateISO),
     day.payday && 'Día de pago',
@@ -52,22 +36,16 @@ const DayColumn = memo(function DayColumn({
   ]
     .filter(Boolean)
     .join('. ')
-  useAccessibility(ref, label, 'button', true, false, toggle, `payment-day-${day.dateISO}`)
   const height = spacing.xl * 2
   const risk = day.breach || day.pocketShortfall
   const tint = risk ? colors.error : colors.primary
   return (
-    <View
-      ref={ref}
-      isUserInteractionEnabled
-      gestureRecognizers={gestures}
-      layout={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'flex-end',
-        height: height + spacing.sm,
-        gap: spacing.xs,
-      }}
+    <ChartColumn
+      label={label}
+      id={`payment-day-${day.dateISO}`}
+      onPress={toggle}
+      height={height + spacing.sm}
+      gap={spacing.xs}
     >
       <View
         layout={{
@@ -90,7 +68,7 @@ const DayColumn = memo(function DayColumn({
           cornerRadius: radii.full,
         }}
       />
-    </View>
+    </ChartColumn>
   )
 })
 
@@ -157,33 +135,6 @@ export function PaymentHistogram({
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const { days, peak, total } = model
   const last = days[days.length - 1]
-  const track = useRef<ViewRef | null>(null)
-  const latest = useRef({ days, onSelect })
-  latest.current = { days, onSelect }
-  const pan = useMemo(() => {
-    const gesture = new PanGestureRecognizer()
-    gesture.gestureRecognizerShouldBegin = (recognizer, view) => {
-      const { x, y } = recognizer.translation(view)
-      return Math.abs(x) > Math.abs(y)
-    }
-    gesture.onPan = (recognizer, view) => {
-      if (
-        recognizer.state !== GestureRecognizerState.Began &&
-        recognizer.state !== GestureRecognizerState.Changed
-      )
-        return
-      const current = latest.current
-      const index = paymentIndexAt(
-        recognizer.locationInAttachedView().x,
-        view.getFrame().width,
-        current.days.length,
-      )
-      if (index !== null) current.onSelect(current.days[index].dateISO)
-    }
-    return gesture
-  }, [])
-  useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => registerSidebarExclusion(() => track.current), [])
   const caption = selected
     ? selected.dateISO === days[0].dateISO
       ? 'Pagos de hoy'
@@ -207,12 +158,7 @@ export function PaymentHistogram({
           {formatCOP(selected?.amount ?? total)}
         </Text>
       </View>
-      <View
-        ref={track}
-        isUserInteractionEnabled
-        gestureRecognizers={[pan]}
-        layout={{ flexDirection: 'row', width: '100%' }}
-      >
+      <ChartColumns count={days.length} onSelect={(i) => onSelect(days[i].dateISO)}>
         {days.map((day) => (
           <DayColumn
             key={day.dateISO}
@@ -223,7 +169,7 @@ export function PaymentHistogram({
             onSelect={onSelect}
           />
         ))}
-      </View>
+      </ChartColumns>
       <View
         layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
       >

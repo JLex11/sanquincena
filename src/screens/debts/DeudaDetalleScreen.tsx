@@ -57,6 +57,7 @@ import {
   useFinancialState,
 } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { InstallmentChart } from './InstallmentChart'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -283,11 +284,12 @@ function DebtDetail({
   const showPicker = fromCollection && layout.supportsTwoPanes
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
   const bottom = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
+  const showInterestTotal = !!schedule.payoffMonths
   const terms = (
     <>
       <View layout={{ gap: spacing.md, paddingBottom: spacing.md }}>
         <Text {...typography.titleLg} color={colors.onSurface}>
-          Saldo pendiente
+          {showInterestTotal ? 'Intereses estimados por pagar' : 'Saldo pendiente'}
         </Text>
         <View
           layout={{
@@ -299,7 +301,7 @@ function DebtDetail({
           }}
         >
           <Text {...typography.headlineMd} font={fonts.tabularBold} color={colors.onSurface}>
-            {formatCOP(debt.balance)}
+            {formatCOP(showInterestTotal ? schedule.totalInterest : debt.balance)}
           </Text>
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
             {isSettled
@@ -376,7 +378,7 @@ function DebtDetail({
                   label={isSettled ? 'Deuda pagada' : 'Saldo actual'}
                   value={formatCOP(debt.balance)}
                   hint={
-                    nextInstallment
+                    paymentOpen && nextInstallment
                       ? [
                           openInstallment
                             ? `Falta para completar cuota · ${formatCOP(nextInstallment.payment)}`
@@ -394,6 +396,14 @@ function DebtDetail({
                   }
                 />
               </SharedElement>
+              {!paymentOpen && nextInstallment ? (
+                <InstallmentChart
+                  rows={schedule.rows}
+                  completed={completed}
+                  partial={!!openInstallment}
+                  statement={hasStatementOverride}
+                />
+              ) : null}
               {nextInstallment || lastPayment ? (
                 <Button
                   fullWidth
@@ -401,7 +411,9 @@ function DebtDetail({
                     paymentOpen
                       ? 'Cerrar opciones de pago'
                       : nextInstallment
-                        ? 'Registrar pago'
+                        ? schedule.rows.length > 1 && !openInstallment
+                          ? 'Registrar próxima cuota'
+                          : 'Registrar pago'
                         : 'Revisar último pago'
                   }
                   leftIcon={
@@ -956,9 +968,6 @@ function DebtDetail({
                         {[
                           isCreditCard ? `Corte el día ${debt.cutoffDay}` : '',
                           `Pago el día ${debt.paymentDay}`,
-                          schedule.totalInterest > 0
-                            ? `Intereses estimados de ${formatCOP(schedule.totalInterest)}`
-                            : '',
                         ]
                           .filter(Boolean)
                           .join(' · ')}

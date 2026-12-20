@@ -362,6 +362,10 @@ Plata muestra los pendientes antes de los ingresos y gastos. Sin pendientes, agr
 
 ## 10. Gráficos / data-viz
 
+En el detalle de Deudas, el saldo actual permanece fijo sobre las cuotas de `generateDebtSchedule`. Cada barra apila capital e intereses cubiertos. La altura compara el pago con el mayor del tramo visible de hasta 24 cuotas. Una cuota única usa la barra horizontal. Al explorar cambian fecha, importe, reparto y saldo restante. Registrar pago siempre vuelve al próximo vencimiento.
+
+Hoy y Deudas usan `ChartColumns` y `ChartColumn` para compartir el arrastre horizontal, la exclusión del menú lateral y el toque accesible en toda la columna.
+
 En Hoy, «Próximos pagos» muestra el total de salidas pendientes desde hoy hasta el día de pago inclusive, con un máximo de 35 días. Sin fecha confirmada usa siete días y omite la marca de pago. Si no hay salidas o el periodo es de un solo día, se conserva la agenda sin gráfico. Los vencidos siguen en la alerta.
 
 Las barras comparten el fondo de la cabecera del disponible. La fecha de pago editable cierra el eje cuando coincide con el último día visible. Los días sin pagos son marcas bajas. Un punto rojo indica riesgo de quedar por debajo del saldo mínimo o el primer pago sin cobertura en un bolsillo.
