@@ -1,16 +1,26 @@
 import { View } from 'nitro-ui-renderer'
-import { ChartColumn, ChartColumns } from '../../components/ChartColumns'
-import { POCKET_BAR_HEIGHT } from '../../components/ui/sidebarGesture'
-import { useTheme } from '../../theme/tokens'
-import { shareIndexAt } from './pocketDistributionModel'
+import { useTheme } from '../theme/tokens'
+import { ChartColumn, ChartColumns } from './ChartColumns'
+import { shareIndexAt } from './shareMath'
+import { SHARE_BAR_HEIGHT } from './ui/sidebarGesture'
 
-export interface PocketShareBarProps {
+interface ShareBarProps {
+  idPrefix: string
+  resetLabel?: string
   segments: readonly { id: string; balance: number; color: string; label?: string }[]
   selectedId?: string
   onSelect?: (id: string | undefined) => void
+  onScrub?: (id: string) => void
 }
 
-export function PocketShareBar({ segments, selectedId, onSelect }: PocketShareBarProps) {
+export function ShareBar({
+  segments,
+  selectedId,
+  onSelect,
+  onScrub,
+  idPrefix,
+  resetLabel = 'Ver total',
+}: ShareBarProps) {
   const { spacing, radii } = useTheme()
   const visible = segments.filter((s) => s.balance > 0)
   const total = visible.reduce((sum, s) => sum + s.balance, 0)
@@ -34,7 +44,7 @@ export function PocketShareBar({ segments, selectedId, onSelect }: PocketShareBa
     <ChartColumns
       count={visible.length}
       indexAt={(x, width) => shareIndexAt(x, width, visible)}
-      onSelect={(index) => onSelect(visible[index]!.id)}
+      onSelect={(index) => (onScrub ?? onSelect)(visible[index]!.id)}
     >
       {visible.map(({ id, balance, color, label }) => {
         const selected = selectedId === id
@@ -42,14 +52,14 @@ export function PocketShareBar({ segments, selectedId, onSelect }: PocketShareBa
         return (
           <ChartColumn
             key={id}
-            id={`pocket-share-${id}`}
-            label={selected ? `${label} Seleccionado. Ver saldo total.` : (label ?? id)}
+            id={`${idPrefix}-${id}`}
+            label={selected ? `${label ?? id} Seleccionado. ${resetLabel}.` : (label ?? id)}
             onPress={() => onSelect(selected ? undefined : id)}
             weight={(100 * balance) / total}
-            height={POCKET_BAR_HEIGHT}
+            height={SHARE_BAR_HEIGHT}
             gap={0}
           >
-            <View layout={{ height: POCKET_BAR_HEIGHT, width: '100%', justifyContent: 'center' }}>
+            <View layout={{ height: SHARE_BAR_HEIGHT, width: '100%', justifyContent: 'center' }}>
               <View
                 layout={{
                   height: selected ? spacing.xl + spacing.sm : dimmed ? spacing.lg : spacing.xl,

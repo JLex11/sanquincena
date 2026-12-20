@@ -40,6 +40,8 @@ export function MotoDivider() {
 
 export function MotoListRow({
   icon,
+  iconColor,
+  highlighted = false,
   title,
   detail,
   detailTone = 'neutral',
@@ -50,6 +52,8 @@ export function MotoListRow({
   onPress,
 }: {
   icon: IconName
+  iconColor?: string
+  highlighted?: boolean
   title: string
   detail: string
   detailTone?: 'neutral' | 'warning' | 'error'
@@ -71,7 +75,9 @@ export function MotoListRow({
   })
   useAccessibility(
     viewRef,
-    [title, detail, value].filter(Boolean).join('. '),
+    [title, detail, value, highlighted ? 'Categoría seleccionada' : undefined]
+      .filter(Boolean)
+      .join('. '),
     onPress ? 'button' : 'text',
     true,
     isDisclosure ? expanded : false,
@@ -96,13 +102,13 @@ export function MotoListRow({
       }}
     >
       <Icon
-        name={icon}
+        name={highlighted ? 'check' : icon}
         layout={{ width: 22, height: 22 }}
         resizeMode="contain"
-        style={{ tintColor: toneColor ?? colors.primary }}
+        style={{ tintColor: iconColor ?? toneColor ?? colors.primary }}
       />
       <View layout={{ flex: 1, gap: spacing.xxs }}>
-        <Text {...typography.titleMd} color={colors.onSurface}>
+        <Text {...typography.titleMd} color={highlighted ? colors.primary : colors.onSurface}>
           {title}
         </Text>
         <Text {...typography.bodySm} color={toneColor ?? colors.onSurfaceVariant}>
@@ -114,7 +120,7 @@ export function MotoListRow({
           {...typography.titleMd}
           layout={{ maxWidth: '46%' }}
           font={amount !== undefined ? fonts.tabularBold : undefined}
-          color={colors.primary}
+          color={iconColor && !highlighted ? colors.onSurface : colors.primary}
         >
           {value}
         </Text>

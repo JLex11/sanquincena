@@ -121,7 +121,7 @@ export interface CarouselZoneSpacing {
 }
 
 export const POCKET_ACTION_HEIGHT = 48
-export const POCKET_BAR_HEIGHT = 44
+export const SHARE_BAR_HEIGHT = 44
 
 /** Shared with PocketCarousel so large type doesn't move the last cards out of the swipe zone. */
 export function pocketCardHeight(
@@ -145,7 +145,7 @@ export function movimientosCarouselExclusionBottom(
     spacing.sm + typography.labelLg.lineHeight + spacing.xs + typography.displayXl.lineHeight
   const actionsHeight = spacing.lg * 2 + POCKET_ACTION_HEIGHT
   const carouselHeight = pocketCardHeight(typography, spacing) + spacing.sm * 2
-  return heroHeight + POCKET_BAR_HEIGHT + actionsHeight + carouselHeight + spacing.lg
+  return heroHeight + SHARE_BAR_HEIGHT + actionsHeight + carouselHeight + spacing.lg
 }
 
 /**

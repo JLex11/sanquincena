@@ -1,12 +1,14 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo } from 'react'
-import { EnteringView } from '../../components/ui'
+import { useMemo, useState } from 'react'
+import { Icon } from '../../assets/icons'
+import { ShareBar } from '../../components/ShareBar'
+import { Button, EnteringView, SegmentedControl } from '../../components/ui'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { describeRuleSchedule } from '../../domain/frequency'
-import type { VehicleExpenseKind } from '../../domain/types'
-import { VEHICLE_CATEGORY, VEHICLE_EXPENSE_KIND_LABELS } from '../../domain/vehiclePresets'
+import type { LedgerEntry, VehicleExpenseKind } from '../../domain/types'
 import type { VehicleSummary } from '../../domain/vehicles'
+import { hapticSelection } from '../../native/haptics'
 import type {
   PlanStackParamList,
   RootStackParamList,
@@ -17,111 +19,306 @@ import { useTheme } from '../../theme/tokens'
 import { MotoDivider, MotoListRow, MotoSectionTitle } from './MotoListRow'
 import { MotoAmount } from './MotoSavingsCards'
 import { VEHICLE_KIND_ICONS } from './motoIcons'
+import { motoBudgetComparison, motoSpending } from './motoSpending'
+
+const periods = [
+  { value: 'month', label: 'Este mes' },
+  { value: 'year', label: '12 meses' },
+] as const
+
+function paymentDate(entry: LedgerEntry, period: 'month' | 'year') {
+  const date = formatSpanishDate(entry.effectiveDateISO, period === 'month' ? 'short' : 'medium')
+  return `${date}${entry.estimatedDate ? ' · Fecha estimada' : ''}${entry.amount > 0 ? ' · Abono' : ''}`
+}
 
 function MotoSpending({ summary }: { summary: VehicleSummary }) {
   const plan = useNavigation<StackNavigationProp<PlanStackParamList, 'MiMotoHome'>>()
   const todayISO = useTodayISO()
   const ledger = useLedger()
-  const { colors, spacing, typography, fonts, radii } = useTheme()
-  const spending = useMemo(() => {
-    const start = `${todayISO.slice(0, 7)}-01`
-    const buckets = new Map<
-      string,
-      { net: number; count: number; kind?: VehicleExpenseKind; categories: Set<string> }
-    >()
-    for (const entry of ledger) {
-      if (
-        entry.vehicleId !== summary.vehicle.id ||
-        entry.effectiveDateISO < start ||
-        entry.effectiveDateISO > todayISO ||
-        !entry.amount
-      )
-        continue
-      const label = entry.vehicleExpenseKind
-        ? VEHICLE_EXPENSE_KIND_LABELS[entry.vehicleExpenseKind]
-        : entry.category || VEHICLE_CATEGORY
-      const existing = buckets.get(label)
-      if (existing) {
-        existing.net -= entry.amount
-        existing.count += 1
-        existing.categories.add(entry.category)
-        if (!existing.kind && entry.vehicleExpenseKind) existing.kind = entry.vehicleExpenseKind
-      } else {
-        buckets.set(label, {
-          net: -entry.amount,
-          count: 1,
-          kind: entry.vehicleExpenseKind,
-          categories: new Set([entry.category]),
-        })
-      }
-    }
-    return [...buckets.entries()]
-      .filter(([, bucket]) => bucket.net !== 0)
-      .sort((a, b) => b[1].net - a[1].net)
-      .map(([label, bucket]) => {
-        const [onlyCategory] = bucket.categories
-        return {
-          label,
-          net: bucket.net,
-          count: bucket.count,
-          kind: bucket.kind,
-          singleCategory: bucket.categories.size === 1 && onlyCategory ? onlyCategory : undefined,
-        }
-      })
-  }, [ledger, summary.vehicle.id, todayISO])
-  const palette = [colors.primary, colors.secondaryContainer, colors.accent, colors.secondary]
-  const amount = formatCOP(summary.spentThisMonth)
+  const { colors, spacing, typography, fonts, fontScale } = useTheme()
+  const [period, setPeriod] = useState<'month' | 'year'>('month')
+  const [label, setLabel] = useState<string>()
+  const [expanded, setExpanded] = useState(false)
+  const [shown, setShown] = useState(3)
+  const { rows, credits, positiveTotal } = useMemo(
+    () => motoSpending(ledger, summary.vehicle.id, todayISO, period),
+    [ledger, summary.vehicle.id, todayISO, period],
+  )
+  const selected = rows.find((row) => row.label === label)
+  const comparison = useMemo(
+    () =>
+      period === 'month'
+        ? motoBudgetComparison(rows, summary.savingsPlan.budgetItems, summary.rules)
+        : undefined,
+    [rows, period, summary],
+  )
+  const select = (next?: string, open = true) => {
+    if (next === selected?.label && expanded === open) return
+    hapticSelection()
+    setLabel(next)
+    setExpanded(!!next && open)
+    setShown(3)
+  }
+  const total = period === 'month' ? summary.spentThisMonth : summary.spentLast12Months
+  const amount = formatCOP(selected?.net ?? total)
+  const palette = {
+    gasolina: colors.primary,
+    mantenimiento: colors.warning,
+    parqueadero: colors.accent,
+    soat: colors.tertiary,
+    seguro: colors.secondary,
+    impuesto: colors.onWarningContainer,
+    tecno: colors.outline,
+    otro: colors.onSurfaceVariant,
+  }
+  const colorFor = (kind?: VehicleExpenseKind) => palette[kind ?? 'otro']
+  const segments = rows
+    .filter((row) => row.net > 0)
+    .map((row) => ({
+      id: row.label,
+      balance: row.net,
+      color: colorFor(row.kind),
+      label: `${row.label}. ${formatCOP(row.net)}. ${row.share}.`,
+    }))
+  const subtitle = selected
+    ? selected.share
+      ? `${selected.label} · ${selected.share} ${credits ? 'del reparto' : 'del gasto'}`
+      : `${selected.label} · Saldo a favor`
+    : period === 'month'
+      ? formatSpanishDate(todayISO, 'monthYear')
+      : 'Últimos 12 meses'
+  const count = rows.reduce((sum, row) => sum + row.entries.length, 0)
   return (
     <>
-      <MotoSectionTitle title="Gasto real" label={formatSpanishDate(todayISO, 'monthYear')} />
-      <Text
-        {...(amount.length > 12 ? typography.headlineLg : typography.displayLg)}
-        font={fonts.tabularBold}
-        color={colors.onSurface}
-      >
-        {amount}
-      </Text>
-      {spending.length === 0 ? (
-        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-          Sin gastos registrados este mes.
-        </Text>
-      ) : null}
-      {summary.spentThisMonth > 0 ? (
+      <View layout={{ gap: spacing.xs }}>
         <View
-          layout={{ flexDirection: 'row', height: spacing.sm, overflow: 'hidden' }}
-          style={{ cornerRadius: radii.full }}
+          layout={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.sm,
+          }}
         >
-          {spending.map(({ label, net }, index) =>
-            net > 0 ? (
-              <View
-                key={label}
-                layout={{ flex: net }}
-                style={{ background: palette[index % palette.length] }}
-              />
-            ) : null,
+          <Text {...typography.headlineMd} color={colors.onSurface}>
+            Gasto real
+          </Text>
+          <SegmentedControl
+            options={periods}
+            value={period}
+            variant="inset"
+            onChange={(next) => {
+              if (next === period) return
+              setPeriod(next)
+              setLabel(undefined)
+              setExpanded(false)
+              setShown(3)
+            }}
+          />
+        </View>
+        <View layout={{ alignItems: 'center', paddingTop: spacing.sm }}>
+          <Text
+            {...(amount.length * fontScale > 16
+              ? typography.headlineMd
+              : amount.length * fontScale > 12
+                ? typography.headlineLg
+                : typography.displayLg)}
+            font={fonts.tabularBold}
+            color={colors.onSurface}
+            textAlign="center"
+            layout={{ minHeight: typography.displayLg.lineHeight }}
+          >
+            {amount}
+          </Text>
+          {selected ? (
+            <Button
+              accessibilityLabel={`${subtitle}. Ver total`}
+              variant="ghost"
+              size="sm"
+              leftIcon={
+                <View
+                  layout={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                    flexShrink: 1,
+                  }}
+                >
+                  <View
+                    layout={{ width: spacing.sm, height: spacing.sm }}
+                    style={{ background: colorFor(selected.kind), cornerRadius: spacing.sm }}
+                  />
+                  <Text {...typography.bodyMd} layout={{ flexShrink: 1 }} color={colors.onSurface}>
+                    {subtitle}
+                  </Text>
+                  <Icon
+                    name="close"
+                    layout={{ width: 14, height: 14 }}
+                    style={{ tintColor: colors.primary }}
+                  />
+                </View>
+              }
+              layout={{ paddingHorizontal: 0, paddingVertical: 0 }}
+              onPress={() => select()}
+            />
+          ) : (
+            <View layout={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text {...typography.bodyMd} textAlign="center" color={colors.onSurfaceVariant}>
+                {count
+                  ? `${subtitle} · ${count === 1 ? '1 movimiento' : `${count} movimientos`}`
+                  : subtitle}
+              </Text>
+            </View>
           )}
         </View>
+        {segments.length ? (
+          <ShareBar
+            idPrefix="moto-share"
+            segments={segments}
+            selectedId={selected?.share ? selected.label : undefined}
+            onSelect={(next) => select(next)}
+            onScrub={(next) => select(next, false)}
+          />
+        ) : null}
+        {credits > 0 && positiveTotal > 0 ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            {`La barra reparte ${formatCOP(positiveTotal)} antes de descontar ${formatCOP(credits)} a favor en otras categorías.`}
+          </Text>
+        ) : null}
+        {!rows.length ? (
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            {period === 'month'
+              ? 'Sin gastos netos este mes.'
+              : 'Sin gastos netos en los últimos 12 meses.'}
+          </Text>
+        ) : null}
+      </View>
+      {rows.length ? (
+        <View>
+          {rows.map((row) => {
+            const { label, net, kind, entries, share, singleCategory } = row
+            const active = selected === row && expanded
+            const monthly = comparison?.get(label)
+            const only = entries.length === 1 ? entries[0] : undefined
+            const detail =
+              monthly?.spent === net
+                ? monthly.budget === net
+                  ? 'Según lo previsto'
+                  : `Previsto ${formatCOP(monthly.budget)}`
+                : only
+                  ? '1 movimiento'
+                  : `${entries.length} movimientos`
+            return (
+              <View key={label}>
+                <MotoListRow
+                  icon={kind ? VEHICLE_KIND_ICONS[kind] : 'receipt'}
+                  iconColor={net > 0 ? colorFor(kind) : colors.onSurfaceVariant}
+                  highlighted={selected === row}
+                  title={label}
+                  detail={`${share ?? 'A favor'} · ${detail}`}
+                  amount={net}
+                  expanded={active}
+                  onPress={() => select(active ? undefined : label)}
+                />
+                {active ? (
+                  <View
+                    layout={{
+                      paddingLeft: 22 + spacing.md,
+                      gap: spacing.sm,
+                      paddingBottom: spacing.sm,
+                    }}
+                  >
+                    {only
+                      ? null
+                      : entries.slice(0, shown).map((entry) => (
+                          <View
+                            key={entry.id}
+                            layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+                          >
+                            <View layout={{ flex: 1 }}>
+                              <Text {...typography.bodyMd} color={colors.onSurface}>
+                                {entry.title}
+                              </Text>
+                              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                                {paymentDate(entry, period)}
+                              </Text>
+                            </View>
+                            <Text
+                              {...typography.bodyMd}
+                              font={fonts.tabularRegular}
+                              color={colors.onSurface}
+                              layout={{ maxWidth: '50%' }}
+                            >
+                              {formatCOP(-entry.amount)}
+                            </Text>
+                          </View>
+                        ))}
+                    <View
+                      layout={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: spacing.sm,
+                      }}
+                    >
+                      {only ? (
+                        <Text
+                          {...typography.bodyMd}
+                          color={colors.onSurfaceVariant}
+                          layout={{ flex: 1 }}
+                        >
+                          {only.title !== label ? `${only.title} · ` : ''}
+                          {paymentDate(only, period)}
+                        </Text>
+                      ) : null}
+                      {monthly && monthly.spent !== net ? (
+                        <Text
+                          {...typography.bodySm}
+                          color={
+                            monthly.spent > monthly.budget
+                              ? colors.onWarningContainer
+                              : colors.onSurfaceVariant
+                          }
+                        >
+                          {`Habitual ${formatCOP(monthly.spent)} de ${formatCOP(monthly.budget)}`}
+                        </Text>
+                      ) : null}
+                      {entries.length > shown ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title="Ver más"
+                          onPress={() => setShown(shown + 10)}
+                        />
+                      ) : null}
+                      {period === 'month' ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          layout={{ paddingHorizontal: 0 }}
+                          title={
+                            singleCategory ? `Historial de ${singleCategory}` : 'Historial del mes'
+                          }
+                          onPress={() =>
+                            plan.navigate('LineaTemporalHome', {
+                              linkId: `moto-${label}-${todayISO}`,
+                              initialFilter: 'expense',
+                              initialRecordStatus: 'paid',
+                              initialMonthKey: todayISO.slice(0, 7),
+                              ...(singleCategory ? { initialCategory: singleCategory } : {}),
+                            })
+                          }
+                        />
+                      ) : null}
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+            )
+          })}
+        </View>
       ) : null}
-      {spending.map(({ label, net, kind, count, singleCategory }) => (
-        <MotoListRow
-          key={label}
-          icon={kind ? VEHICLE_KIND_ICONS[kind] : 'receipt'}
-          title={label}
-          detail={count === 1 ? '1 movimiento' : `${count} movimientos`}
-          amount={net}
-          onPress={() =>
-            plan.navigate('LineaTemporalHome', {
-              linkId: `moto-${label}-${todayISO}`,
-              initialFilter: 'expense',
-              initialRecordStatus: 'paid',
-              initialMonthKey: todayISO.slice(0, 7),
-              ...(singleCategory ? { initialCategory: singleCategory } : {}),
-            })
-          }
-        />
-      ))}
-      <MotoDivider />
-      <MotoAmount strong label="Últimos 12 meses" amount={summary.spentLast12Months} />
       <MotoDivider />
     </>
   )
@@ -154,31 +351,21 @@ export function MotoGastos({
           Puedes añadir estimados de gasolina, parqueadero o mantenimiento.
         </Text>
       ) : null}
-      {budgetItems.map((item) => {
-        const kind = summary.rules.find((rule) => rule.id === item.ruleId)?.vehicleExpenseKind
-        return (
-          <MotoListRow
-            key={item.ruleId}
-            icon={VEHICLE_KIND_ICONS[kind ?? 'otro']}
-            title={item.title}
-            detail="Estimado mensual"
-            amount={item.amount}
-            onPress={() => edit(item.ruleId)}
-          />
-        )
-      })}
-      <MotoAmount strong label="Total habitual" amount={monthlyBudget} />
-      <MotoDivider />
-      <MotoAmount strong label="Costo mensual promedio" amount={summary.monthlyProvision} />
-      <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-        Incluye los gastos habituales y los pagos recurrentes repartidos por mes. Excluye los pagos
-        únicos.
-      </Text>
+      {budgetItems.length ? <MotoAmount label="Gastos habituales" amount={monthlyBudget} /> : null}
+      {summary.monthlyProvision !== monthlyBudget && (
+        <>
+          <MotoAmount strong label="Costo mensual promedio" amount={summary.monthlyProvision} />
+          <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+            Incluye los gastos habituales y los pagos recurrentes repartidos por mes. Excluye los
+            pagos únicos.
+          </Text>
+        </>
+      )}
       {summary.rules.length > 0 ? (
         <MotoListRow
           icon="edit"
           title="Administrar gastos"
-          detail="Editar montos, fechas y anticipación"
+          detail={`${summary.rules.length === 1 ? '1 gasto' : `${summary.rules.length} gastos`} · Montos y fechas`}
           action={expanded ? 'Ocultar' : 'Editar'}
           expanded={expanded}
           onPress={onToggle}
@@ -186,16 +373,23 @@ export function MotoGastos({
       ) : null}
       {expanded ? (
         <EnteringView layout={{ gap: spacing.md }}>
-          {summary.rules.map((rule) => (
-            <MotoListRow
-              key={rule.id}
-              icon={VEHICLE_KIND_ICONS[rule.vehicleExpenseKind ?? 'otro']}
-              title={rule.title}
-              detail={describeRuleSchedule(rule)}
-              amount={rule.amount}
-              onPress={() => edit(rule.id)}
-            />
-          ))}
+          {summary.rules.map((rule) => {
+            const budget = budgetItems.find((item) => item.ruleId === rule.id)
+            return (
+              <MotoListRow
+                key={rule.id}
+                icon={VEHICLE_KIND_ICONS[rule.vehicleExpenseKind ?? 'otro']}
+                title={rule.title}
+                detail={
+                  budget && budget.amount !== rule.amount
+                    ? `Estimado mensual · ${formatCOP(budget.amount)}`
+                    : describeRuleSchedule(rule)
+                }
+                amount={rule.amount}
+                onPress={() => edit(rule.id)}
+              />
+            )
+          })}
         </EnteringView>
       ) : null}
     </View>

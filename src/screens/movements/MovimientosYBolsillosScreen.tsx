@@ -26,6 +26,7 @@ import {
 } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
+import { ShareBar } from '../../components/ShareBar'
 import {
   Button,
   Card,
@@ -107,7 +108,6 @@ import { useTheme } from '../../theme/tokens'
 import { CaptureSection } from './CaptureSection'
 import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
-import { PocketShareBar } from './PocketShareBar'
 import { canFilterMovements, spendingLimitSummary } from './plataSummary'
 import { pocketColor } from './pocketColor'
 import { pocketDistribution } from './pocketDistributionModel'
@@ -737,7 +737,9 @@ function MovimientosYBolsillosScreenContent({
           </Text>
         ) : null}
         {distribution ? (
-          <PocketShareBar
+          <ShareBar
+            idPrefix="pocket-share"
+            resetLabel="Ver saldo total"
             segments={distribution.segments.map(({ id, name, balance, share, basis }) => ({
               id,
               balance,

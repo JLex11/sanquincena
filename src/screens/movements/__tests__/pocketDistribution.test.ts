@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
+import { shareIndexAt } from '../../../components/shareMath'
 import { createDefaultPockets } from '../../../domain/pockets'
-import { carouselIndexAt, pocketDistribution, shareIndexAt } from '../pocketDistributionModel'
+import { carouselIndexAt, pocketDistribution } from '../pocketDistributionModel'
 
 const defaults = createDefaultPockets('2026-12-20')
 const pockets = (...balances: number[]) =>

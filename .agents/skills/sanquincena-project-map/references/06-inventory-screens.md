@@ -4,7 +4,9 @@
 
 En `hoy/`, `usePaymentAgenda` de `HoyScreen` comparte la selección entre `PaymentHistogram` de `SpendingHero` y las filas de `Agenda`. `paymentHistogramModel` agrupa `committedOutflows` pendientes por fecha y detecta el primer faltante por bolsillo. El gesto horizontal se excluye del sidebar.
 
-En `movements/`, `MovimientosYBolsillosScreen` sincroniza por ID la barra ponderada `PocketShareBar` y `PocketCarousel` con `pocketDistributionModel`. La selección se pasa como `prefill.from` a `TransferirBolsillosSheet`. Ambas pantallas comparten `pocketColor` y la barra. `TransferPreviewModel` resuelve el divisor, los pasos táctiles y la reserva. `AmountSlider` permite ajustes finos con un origen pequeño y sustituye la barra con destino negativo.
+En `movements/`, `MovimientosYBolsillosScreen` sincroniza por ID la barra ponderada `ShareBar` y `PocketCarousel` con `pocketDistributionModel`. La selección se pasa como `prefill.from` a `TransferirBolsillosSheet`. Ambas pantallas comparten `pocketColor` y la barra. `TransferPreviewModel` resuelve el divisor, los pasos táctiles y la reserva. `AmountSlider` permite ajustes finos con un origen pequeño y sustituye la barra con destino negativo.
+
+`components/ShareBar` comparte la barra proporcional de Plata, Transferir y Mi moto. `components/shareMath` resuelve porcentajes y posición del dedo. En `vehicle/`, `motoSpending` agrupa los movimientos por categoría para el periodo elegido en `MotoGastos`, con los mismos intervalos de `buildVehicleSummary`.
 
 `ControlSheet` mantiene los borradores de límites y reutiliza el gasto mensual por categoría. `BudgetLimitRow` conecta `MoneyInput` con `AmountSlider.renderRail` para dibujar el gasto y la referencia mensual en la misma escala del gesto. `budgetPace.ts` calcula el ritmo, el disponible diario y el rango del control.
 

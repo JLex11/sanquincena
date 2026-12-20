@@ -7,6 +7,7 @@ import {
 } from 'nitro-ui-renderer'
 import { type RefObject, useEffect, useMemo, useRef } from 'react'
 import type { MoneyInputHandle } from '../../components/MoneyInput'
+import { ShareBar } from '../../components/ShareBar'
 import { AmountSlider } from '../../components/ui'
 import { THUMB_SIZE } from '../../components/ui/amountSliderMath'
 import { registerSidebarExclusion } from '../../components/ui/sidebarGestureExclusion'
@@ -14,7 +15,6 @@ import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
-import { PocketShareBar } from './PocketShareBar'
 import {
   needsFineTransfer,
   stepTransfer,
@@ -123,7 +123,7 @@ function BalanceDivider(props: TransferPreviewProps) {
       layout={{ height: 44, justifyContent: 'center' }}
     >
       <View isUserInteractionEnabled={false} layout={{ paddingHorizontal: THUMB_SIZE / 2 }}>
-        <PocketShareBar segments={segments} />
+        <ShareBar idPrefix="transfer-share" segments={segments} />
       </View>
       {props.reserve.reserved > 0 ? (
         <View
