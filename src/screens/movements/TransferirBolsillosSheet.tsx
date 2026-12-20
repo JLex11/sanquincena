@@ -44,9 +44,10 @@ import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { FrequencyPicker } from './MovementPickers'
 import { DetailRow } from './MovementPresentation'
 import { PocketQrViewerButton } from './PocketQrSection'
+import { pocketColor } from './pocketColor'
 import { pocketAmountStyle, pocketAmountWidth } from './pocketSizing'
 import { TransferPreview } from './TransferPreview'
-import { transferPreview } from './TransferPreviewModel'
+import { transferPreview, transferReserve } from './TransferPreviewModel'
 
 export interface TransferirBolsillosSheetProps {
   navigation: StackNavigationProp<RootStackParamList, 'TransferirBolsillosSheet'>
@@ -223,7 +224,11 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
   const hasDestination = to !== from && toPocket !== undefined
   const sourceBalance = pocketBalance(state, from)
   const availability = usePocketAvailability()
-  const { warning } = pocketFunding(availability.get(from), amount)
+  const funding = availability.get(from)
+  const { warning } = pocketFunding(funding, amount)
+  const reserve = transferReserve(sourceBalance, funding?.remaining ?? sourceBalance, amount)
+  const sourceColor = pocketColor(colors, state.pockets, from)
+  const destinationColor = pocketColor(colors, state.pockets, to)
   const destinationBalance = pocketBalance(state, to)
   const sourceName = pocketName(state, from)
   const destinationName = pocketName(state, to)
@@ -491,10 +496,25 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
         </EnteringView>
       ) : (
         <EnteringView key="form" layout={{ gap: spacing.sm }}>
-          {canTransfer && warning ? (
-            <Text {...typography.bodySm} color={colors.onSurface}>
-              {warning}
-            </Text>
+          {hasDestination && reserve.reserved > 0 ? (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              <View
+                layout={{ height: spacing.xs, width: spacing.md }}
+                style={{
+                  background: canTransfer && warning ? colors.error : colors.onSurfaceVariant,
+                  cornerRadius: radii.full,
+                }}
+              />
+              <Text
+                {...typography.bodySm}
+                layout={{ flex: 1 }}
+                color={canTransfer && warning ? colors.error : colors.onSurfaceVariant}
+              >
+                {canTransfer && warning
+                  ? warning
+                  : `${formatCOP(reserve.reserved)} reservados · ${formatCOP(Math.max(0, (preview?.sourceAfter ?? sourceBalance) - reserve.reserved))} libres`}
+              </Text>
+            </View>
           ) : null}
           <View layout={{ alignItems: 'center', justifyContent: 'center' }}>
             <View layout={{ width: '100%', flexDirection: 'row', gap: spacing.md }}>
@@ -502,7 +522,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 name={sourceName}
                 balance={sourceBalance}
                 projected={amount > 0 ? preview?.sourceAfter : undefined}
-                segmentColor={preview?.showBars ? colors.primary : undefined}
+                segmentColor={sourceColor}
                 accountLabel={fromPocket ? maskedPocketAccountRef(fromPocket) : undefined}
                 source
                 isYield={(fromPocket?.rateEA ?? 0) > 0}
@@ -514,7 +534,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                   name={destinationName}
                   balance={destinationBalance}
                   projected={amount > 0 ? preview?.destinationAfter : undefined}
-                  segmentColor={preview?.showBars ? colors.warning : undefined}
+                  segmentColor={destinationColor}
                   accountLabel={toPocket ? maskedPocketAccountRef(toPocket) : undefined}
                   source={false}
                   isYield={(toPocket?.rateEA ?? 0) > 0}
@@ -578,6 +598,9 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
           {preview?.showBars ? (
             <TransferPreview
               preview={preview}
+              sourceColor={sourceColor}
+              destinationColor={destinationColor}
+              reserve={reserve}
               input={amountInput}
               onChange={changeAmount}
               destinationName={pocketDisplayLabelById(state, to)}
@@ -599,22 +622,26 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
                 Monto a transferir
               </Text>
               {preview?.showBars ? (
-                <View
-                  layout={{
-                    flexDirection: 'row',
-                    flexGrow: 1,
-                    justifyContent: 'flex-end',
-                    alignItems: 'center',
-                    gap: spacing.xs,
-                  }}
-                >
-                  <View
-                    layout={{ width: spacing.xxs, height: spacing.md }}
-                    style={{ background: colors.onSurface }}
+                <View layout={{ flexGrow: 1, alignItems: 'flex-end' }}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    layout={{ minHeight: 44, paddingHorizontal: 0 }}
+                    disabled={!amount}
+                    accessibilityLabel="Restablecer reparto inicial"
+                    title="Reparto inicial"
+                    onPress={() => {
+                      amountInput.current?.blur()
+                      hapticSelection()
+                      changeAmount(0)
+                    }}
+                    leftIcon={
+                      <View
+                        layout={{ width: spacing.xxs, height: spacing.md }}
+                        style={{ background: colors.onSurface }}
+                      />
+                    }
                   />
-                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    Reparto inicial
-                  </Text>
                 </View>
               ) : null}
             </View>

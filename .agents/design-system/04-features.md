@@ -323,11 +323,13 @@ En Plata, el límite se elige por categoría con el gasto del mes en el mismo se
 
 ### Plan y Plata
 
-En Plata, la cabecera conserva el saldo neto y la barra reparte solo los saldos positivos de bolsillos activos. Cada segmento anuncia nombre, importe y porcentaje. Tocarlo centra la tarjeta correspondiente en el carrusel cuando hay espacio, la resalta y muestra allí el porcentaje. Tocar la tarjeta abre su detalle.
+En Plata, la cabecera parte del saldo neto. La barra reparte solo los saldos positivos de bolsillos activos. Tocar o recorrer un segmento muestra su nombre, saldo y porcentaje, y centra la tarjeta correspondiente cuando hay espacio. Desplazar el carrusel actualiza la selección y tocar una tarjeta abre su detalle. Tocar de nuevo el segmento o la cabecera seleccionada recupera el total. Transferir toma como origen el bolsillo seleccionado. Cada bolsillo conserva su color entre la barra, el carrusel y el formulario.
 
 Transferir muestra «Desde» y «Hacia» en dos tarjetas seleccionables de igual ancho. Con un monto válido, cada tarjeta destaca el saldo proyectado y conserva el saldo actual bajo «Antes». Sin monto o con un importe inválido muestra «Saldo actual». Las tarjetas y la barra comparten el mismo cálculo. El botón circular de intercambio se superpone a los bordes interiores y conserva la etiqueta accesible «Invertir origen y destino». Si falta el destino, se muestra la indicación para crear otro bolsillo y se oculta el intercambio.
 
-Debajo de las tarjetas, `TransferPreview` muestra una sola `PocketShareBar` sin título. El campo de monto va debajo de la barra. Los avisos de fondos reservados aparecen encima de las tarjetas para mantener el control bajo el dedo. Una marca fija indica el reparto inicial y coincide con el control cuando el monto es cero. Arrastrar la división hacia la izquierda reduce el saldo del origen y aumenta el monto del campo. Hacia la derecha vuelve hasta cero. Con destino negativo se conservan las cifras y un deslizador simple, sin dibujar proporciones. Solo confirmar mueve dinero.
+Debajo de las tarjetas, `TransferPreview` muestra el reparto y luego el campo de monto. La franja bajo el origen identifica los fondos reservados y señala en rojo cuánto se usaría. El aviso aparece encima de las tarjetas. Arrastrar la división hacia la izquierda aumenta el monto. Cada toque sobre origen o destino suma o resta un 10 % del saldo inicial del origen, limitado a los pesos disponibles. Tocar la marca fija o «Reparto inicial» vuelve a cero.
+
+Si el origen representa menos del 15 % del total, un deslizador adicional da recorrido para ajustar el monto sin distorsionar la proporción real. Con destino negativo se conservan las cifras y un deslizador simple, sin dibujar proporciones. Solo confirmar mueve dinero.
 
 Plan destaca el saldo estimado con fecha y periodo. Los dos próximos movimientos omiten rendimientos diarios, vencidos, pagos hechos y omitidos. Deudas y metas conservan su acceso inicial. Colchón, Mi moto y Prestaciones salen de «Más herramientas» al configurarse; si solo queda una herramienta u opción pendiente, se muestra directamente sin botón «Más herramientas».
 

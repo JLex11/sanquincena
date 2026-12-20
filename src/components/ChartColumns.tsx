@@ -12,16 +12,18 @@ import { useAccessibility } from './ui/useAccessibility'
 
 export function ChartColumns({
   count,
+  indexAt = columnIndexAt,
   onSelect,
   children,
 }: {
   count: number
+  indexAt?: typeof columnIndexAt
   onSelect: (index: number) => void
   children: ReactNode
 }) {
   const track = useRef<ViewRef | null>(null)
-  const latest = useRef({ count, onSelect })
-  latest.current = { count, onSelect }
+  const latest = useRef({ count, onSelect, indexAt })
+  latest.current = { count, onSelect, indexAt }
   const pan = useMemo(() => {
     const gesture = new PanGestureRecognizer()
     gesture.gestureRecognizerShouldBegin = (recognizer, view) => {
@@ -35,7 +37,7 @@ export function ChartColumns({
       )
         return
       const current = latest.current
-      const index = columnIndexAt(
+      const index = current.indexAt(
         recognizer.locationInAttachedView().x,
         view.getFrame().width,
         current.count,
@@ -59,6 +61,7 @@ export function ChartColumns({
 }
 
 export function ChartColumn({
+  weight = 1,
   label,
   id,
   onPress,
@@ -66,6 +69,7 @@ export function ChartColumn({
   height,
   gap,
 }: {
+  weight?: number
   label: string
   id: string
   onPress: () => void
@@ -88,7 +92,7 @@ export function ChartColumn({
       ref={ref}
       isUserInteractionEnabled
       gestureRecognizers={gestures}
-      layout={{ flex: 1, alignItems: 'center', justifyContent: 'flex-end', height, gap }}
+      layout={{ flex: weight, alignItems: 'center', justifyContent: 'flex-end', height, gap }}
     >
       {children}
     </View>

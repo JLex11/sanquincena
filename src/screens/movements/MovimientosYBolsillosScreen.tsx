@@ -57,6 +57,7 @@ import {
 } from '../../domain/pockets'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import type { MovementRule, PocketId } from '../../domain/types'
+import { hapticSelection } from '../../native/haptics'
 import type {
   MovementsStackParamList,
   RootStackParamList,
@@ -108,6 +109,7 @@ import { PendingTransfersCard } from './PendingTransfersCard'
 import { PocketCarousel } from './PocketCarousel'
 import { PocketShareBar } from './PocketShareBar'
 import { canFilterMovements, spendingLimitSummary } from './plataSummary'
+import { pocketColor } from './pocketColor'
 import { pocketDistribution } from './pocketDistributionModel'
 import { pocketAmountStyle } from './pocketSizing'
 
@@ -348,9 +350,11 @@ function pocketPanelWidth(layout: ReturnType<typeof useAdaptiveLayout>) {
 // the amount (pencil affordance included) opens the balance adjustment sheet.
 function LiquidityHero({
   totalLiquidity,
+  pocket,
   onPress,
 }: {
   totalLiquidity: number
+  pocket?: { name: string; color: string }
   onPress: () => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
@@ -360,7 +364,14 @@ function LiquidityHero({
   const amountRef = useRef<ViewRef | null>(null)
   useValuePulse(amountRef, { value: totalLiquidity, peakScale: 1.025 })
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  useAccessibility(viewRef, `Saldo actual ${amount}. Ajustar saldo`, 'button', true, false, onPress)
+  useAccessibility(
+    viewRef,
+    pocket ? `${pocket.name}. ${amount}. Ver saldo total` : `Saldo actual ${amount}. Ajustar saldo`,
+    'button',
+    true,
+    false,
+    onPress,
+  )
   return (
     <View
       ref={viewRef}
@@ -369,16 +380,34 @@ function LiquidityHero({
       layout={{ alignItems: 'center', gap: spacing.xs, paddingTop: spacing.sm }}
     >
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-        <Text {...typography.labelLg} color={colors.onSurfaceVariant}>
-          Saldo actual
+        {pocket ? (
+          <View
+            layout={{ width: spacing.sm, height: spacing.sm }}
+            style={{ background: pocket.color, cornerRadius: spacing.sm }}
+          />
+        ) : null}
+        <Text
+          {...typography.labelLg}
+          color={colors.onSurfaceVariant}
+          layout={{ flexShrink: 1 }}
+          numberOfLines={1}
+        >
+          {pocket?.name ?? 'Saldo actual'}
         </Text>
         <Icon
-          name="edit"
+          name={pocket ? 'close' : 'edit'}
           layout={{ width: 14, height: 14 }}
           style={{ tintColor: colors.primary }}
         />
       </View>
-      <View ref={amountRef} layout={{ alignItems: 'center' }}>
+      <View
+        ref={amountRef}
+        layout={{
+          alignItems: 'center',
+          minHeight: typography.displayXl.lineHeight,
+          justifyContent: 'center',
+        }}
+      >
         <Text
           {...pocketAmountStyle(amount, panelWidth - (spacing.lg + spacing.xs) * 2, [
             typography.displayXl,
@@ -667,13 +696,18 @@ function MovimientosYBolsillosScreenContent({
 
   const openControl = () => navigation.navigate('ControlSheet')
   const active = activePockets(state)
-  const [focusedPocket, setFocusedPocket] = useState<{ id: PocketId }>()
+  const [focusedPocket, setFocusedPocket] = useState<{ id: PocketId; fromCarousel: boolean }>()
   const distribution = pocketDistribution(active, focusedPocket?.id)
-  const palette = [colors.primary, colors.warning, colors.tertiary, colors.outline, colors.accent]
+  const selected = distribution?.selected
+  const focusPocket = (id?: PocketId, fromCarousel = false) => {
+    if (selected?.id === id) return
+    hapticSelection()
+    setFocusedPocket(id ? { id, fromCarousel } : undefined)
+  }
   const pockets = (
     <View
       layout={{
-        gap: spacing.lg,
+        gap: distribution ? spacing.sm : spacing.lg,
         paddingTop: split ? spacing.lg : topOffset,
         paddingHorizontal: inset,
         paddingBottom: spacing.md,
@@ -684,17 +718,34 @@ function MovimientosYBolsillosScreenContent({
       }}
     >
       <View>
-        <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+        {selected ? (
+          <LiquidityHero
+            totalLiquidity={selected.balance}
+            pocket={{ name: selected.name, color: pocketColor(colors, state.pockets, selected.id) }}
+            onPress={() => focusPocket()}
+          />
+        ) : (
+          <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+        )}
+        {distribution ? (
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+            {selected
+              ? `${selected.share} ${selected.basis}`
+              : active.some((p) => p.balance < 0)
+                ? 'Reparto de saldos positivos'
+                : `${active.length} bolsillos`}
+          </Text>
+        ) : null}
         {distribution ? (
           <PocketShareBar
-            segments={distribution.segments.map(({ id, name, balance, share, basis }, index) => ({
+            segments={distribution.segments.map(({ id, name, balance, share, basis }) => ({
               id,
               balance,
-              color: palette[index % palette.length],
+              color: pocketColor(colors, state.pockets, id),
               label: `Mostrar ${name}. ${formatCOP(balance)}. ${share} ${basis}.`,
             }))}
             selectedId={distribution.selected?.id}
-            onSelect={(id) => setFocusedPocket({ id })}
+            onSelect={focusPocket}
           />
         ) : null}
       </View>
@@ -709,7 +760,13 @@ function MovimientosYBolsillosScreenContent({
               minHeight: POCKET_ACTION_HEIGHT,
               paddingHorizontal: spacing.sm,
             }}
-            onPress={() => rootNavigation.navigate('TransferirBolsillosSheet')}
+            onPress={() =>
+              selected
+                ? rootNavigation.navigate('TransferirBolsillosSheet', {
+                    prefill: { from: selected.id },
+                  })
+                : rootNavigation.navigate('TransferirBolsillosSheet')
+            }
           />
         ) : null}
         <Button
@@ -727,8 +784,9 @@ function MovimientosYBolsillosScreenContent({
         />
       </View>
       <PocketCarousel
-        focus={distribution?.selected ? focusedPocket : undefined}
-        focusedShare={distribution?.selected?.share}
+        focus={selected && !focusedPocket?.fromCarousel ? focusedPocket : undefined}
+        selectedId={selected?.id}
+        onFocus={distribution ? (id) => focusPocket(id, true) : undefined}
         panelWidth={layout.adaptive ? panelWidth : undefined}
         pockets={state.pockets}
         onSelect={openPocketEditor}

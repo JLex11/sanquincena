@@ -1,5 +1,39 @@
 import { describe, expect, test } from 'bun:test'
-import { transferAmountAt, transferPreview } from '../TransferPreviewModel'
+import { sliderAmount } from '../../../components/ui/amountSliderMath'
+import {
+  needsFineTransfer,
+  stepTransfer,
+  transferAmountAt,
+  transferPreview,
+  transferReserve,
+} from '../TransferPreviewModel'
+
+describe('fine transfer and segment controls', () => {
+  test('small sources have the full slider travel without distorting the actual balances', () => {
+    expect(needsFineTransfer(50_000, 4_950_000)).toBe(true)
+    expect(sliderAmount(161, 322, 50_000)).toBe(25_000)
+    expect(transferPreview(50_000, 4_950_000, 25_000)).toMatchObject({
+      sourceAfter: 25_000,
+      destinationAfter: 4_975_000,
+    })
+    expect(needsFineTransfer(150_000, 850_000)).toBe(false)
+    expect(needsFineTransfer(4_950_000, 50_000)).toBe(false)
+    expect(needsFineTransfer(0, 500)).toBe(false)
+  })
+  test('steps by a tenth of the original source, clamping to available whole pesos', () => {
+    expect(stepTransfer(150_000, 500_000, 1)).toBe(200_000)
+    expect(stepTransfer(150_000, 500_000, -1)).toBe(100_000)
+    expect(stepTransfer(0, 1.2, 1)).toBe(1)
+    expect(stepTransfer(24, 25.9, 1)).toBe(25)
+    expect(stepTransfer(5, 100, -1)).toBe(0)
+  })
+  test('highlights only transferred pesos that were reserved, including underfunded pockets', () => {
+    expect(transferReserve(500, 300, 300)).toEqual({ reserved: 200, used: 0 })
+    expect(transferReserve(500, 300, 350)).toEqual({ reserved: 200, used: 50 })
+    expect(transferReserve(500, -120, 80)).toEqual({ reserved: 500, used: 80 })
+    expect(transferReserve(500, 500, 80)).toEqual({ reserved: 0, used: 0 })
+  })
+})
 
 describe('dragging the projected balance divider', () => {
   test('tracks the same scale as both shares and clamps in both directions', () => {
