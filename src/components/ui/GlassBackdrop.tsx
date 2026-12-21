@@ -6,9 +6,9 @@ import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from '
 import { attachLiveBlur } from '../../native/backdropBlur'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
-const GLASS_TINT_ALPHA = { light: '80', dark: '99' } as const
-const BLUR_TINT = { light: '99', dark: 'B8' } as const
-const DEFAULT_FALLBACK_ALPHA = { light: 'D9', dark: 'E6' } as const
+const GLASS_TINT_ALPHA = { light: '66', dark: '99' } as const
+const BLUR_TINT = { light: '73', dark: 'B8' } as const
+const DEFAULT_FALLBACK_ALPHA = { light: 'CC', dark: 'E6' } as const
 const DEFAULT_BLUR_RADIUS = 18
 const backgroundLayout = {
   position: 'absolute' as const,
@@ -30,11 +30,11 @@ export interface GlassBackdropProps {
   snapshotBackdrop?: LoadedImage
   /** View whose frame aligns a snapshot backdrop; defaults to the backdrop's own frame. */
   snapshotMeasureRef?: RefObject<ViewRef | null>
-  /** Alpha suffix for the opaque-ish fallback surface; defaults to D9 light / E6 dark. */
+  /** Alpha suffix for the opaque-ish fallback surface; defaults to CC light / E6 dark. */
   fallbackAlpha?: string
   /** Makes iOS 26 Liquid Glass respond to touches. Defaults to false. */
   glassInteractive?: boolean
-  /** Liquid Glass tint alpha suffix; defaults to 80 light / 99 dark. */
+  /** Liquid Glass tint alpha suffix; defaults to 66 light / 99 dark. */
   glassTintAlpha?: string
   /** Hairline color for non-glass fallbacks. Omit to paint no border. */
   borderColor?: string
