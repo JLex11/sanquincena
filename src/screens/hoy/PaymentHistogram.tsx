@@ -38,7 +38,7 @@ const DayColumn = memo(function DayColumn({
     .join('. ')
   const height = spacing.xl * 2
   const risk = day.breach || day.pocketShortfall
-  const tint = risk ? colors.error : colors.primary
+  const tint = risk ? colors.error : colors.onSurfaceVariant
   return (
     <ChartColumn
       label={label}
@@ -64,7 +64,7 @@ const DayColumn = memo(function DayColumn({
       <View
         layout={{ height: spacing.xs, width: selected ? '72%' : spacing.xs, maxWidth: spacing.xl }}
         style={{
-          background: selected || risk ? tint : undefined,
+          background: selected ? colors.onSurface : risk ? tint : undefined,
           cornerRadius: radii.full,
         }}
       />

@@ -35,7 +35,7 @@ import { previousCycleLabel } from '../../domain/payCycle'
 import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { Reminder } from '../../domain/reminders'
 import { createHapticRamp } from '../../native/hapticRamp'
-import { hapticImpact } from '../../native/haptics'
+import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   HoyStackParamList,
@@ -228,6 +228,14 @@ function usePaymentAgenda(byPocket: ReturnType<typeof usePocketAvailability>) {
     [commitments, cycle, todayISO, projection, unfunded],
   )
   const [selectedDate, setSelectedDate] = useState<string>()
+  const selectDay = useCallback(
+    (next?: string) => {
+      if ((next ?? undefined) === (selectedDate ?? undefined)) return
+      hapticSelection()
+      setSelectedDate(next)
+    },
+    [selectedDate],
+  )
   const selectedIndex = histogram?.days.findIndex((day) => day.dateISO === selectedDate) ?? -1
   const selected = histogram?.days[selectedIndex]
   return {
@@ -238,7 +246,7 @@ function usePaymentAgenda(byPocket: ReturnType<typeof usePocketAvailability>) {
     histogram,
     selectedIndex,
     selected,
-    setSelectedDate,
+    selectDay,
   }
 }
 
@@ -253,16 +261,8 @@ function Agenda({
   onOpenPlan: () => void
   onOpenCommitment: (occurrenceKey: string) => void
 }) {
-  const {
-    commitments,
-    todayISO,
-    cycle,
-    unfunded,
-    histogram,
-    selectedIndex,
-    selected,
-    setSelectedDate,
-  } = payments
+  const { commitments, todayISO, cycle, unfunded, histogram, selectedIndex, selected, selectDay } =
+    payments
   const state = useFinancialState()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const recent = useMemo(
@@ -280,17 +280,20 @@ function Agenda({
     if (unfunded.has(item.key))
       return `${commitmentDateLabel(item.scheduledDateISO, todayISO)} · Saldo insuficiente en ${pocketDisplayLabelById(state, item.pocketId)}`
   }
-  const agendaTitle = selected
-    ? rows.length === 0
+  const paymentCount =
+    rows.length === 0
       ? 'Sin pagos pendientes'
       : rows.length === 1
         ? '1 pago pendiente'
         : `${rows.length} pagos pendientes`
-    : histogram || cycle.source === 'estimated'
-      ? 'Próximos movimientos'
-      : cycle.nextPaydayISO === todayISO
-        ? 'Pendiente hoy'
-        : `Hasta el ${formatSpanishDate(cycle.nextPaydayISO, 'short')}`
+  const agendaTitle =
+    selected || histogram
+      ? paymentCount
+      : cycle.source === 'estimated'
+        ? 'Próximos movimientos'
+        : cycle.nextPaydayISO === todayISO
+          ? 'Pendiente hoy'
+          : `Hasta el ${formatSpanishDate(cycle.nextPaydayISO, 'short')}`
   const recentActivity =
     recent.length > 0 ? (
       <View layout={{ paddingBottom: spacing.md }}>
@@ -371,7 +374,7 @@ function Agenda({
                       size="sm"
                       accessibilityLabel={step < 0 ? 'Día anterior' : 'Día siguiente'}
                       disabled={!target}
-                      onPress={() => setSelectedDate(target?.dateISO)}
+                      onPress={() => selectDay(target?.dateISO)}
                       layout={{ width: 44, minHeight: 44, paddingHorizontal: 0 }}
                       leftIcon={
                         <Icon
@@ -389,13 +392,13 @@ function Agenda({
               variant="ghost"
               size="sm"
               layout={{ minHeight: 44, paddingHorizontal: 0 }}
-              onPress={selected ? () => setSelectedDate(undefined) : onOpenPlan}
+              onPress={selected ? () => selectDay(undefined) : onOpenPlan}
             />
           </View>
           {selected?.breach ? (
             <PaymentWarning day={selected} />
           ) : !selected && firstRisk ? (
-            <PaymentWarning day={firstRisk} onSelect={setSelectedDate} />
+            <PaymentWarning day={firstRisk} onSelect={selectDay} />
           ) : null}
           {rows.map((commitment) => (
             <ActivityRow
@@ -1072,7 +1075,7 @@ function HoyScreenContent() {
                         ? {
                             model: payments.histogram,
                             selected: payments.selected,
-                            onSelect: payments.setSelectedDate,
+                            onSelect: payments.selectDay,
                           }
                         : undefined
                     }
