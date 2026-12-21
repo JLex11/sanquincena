@@ -443,12 +443,19 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
             {value}
           </Text>
           {forecast ? (
-            <ForecastDetail
-              forecast={forecast}
-              included={includeHabits}
-              onChange={setIncludeHabits}
-              through={forecast.points[forecast.points.length - 1]!.dateISO}
-            />
+            <>
+              <ForecastDetail
+                forecast={forecast}
+                included={includeHabits}
+                onChange={setIncludeHabits}
+                through={forecast.points[forecast.points.length - 1]!.dateISO}
+              />
+              {showChart && !selected ? (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+                  Desliza sobre la línea para consultar cada día
+                </Text>
+              ) : null}
+            </>
           ) : (
             <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
               {showChart && !selected

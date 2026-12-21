@@ -37,7 +37,7 @@ export function AbonoSlider({
   onChange: (value: number) => void
   hintEnd?: string
 }) {
-  const { colors, radii, spacing, typography, fonts } = useTheme()
+  const { colors, radii, spacing, typography, fonts, fontScale } = useTheme()
   const track = useRef<ViewRef | null>(null)
   const percent = maximum > 0 ? Math.max(0, Math.min(100, (100 * value) / maximum)) : 0
   const latest = useRef({ maximum, value, onChange, milestones })
@@ -100,7 +100,13 @@ export function AbonoSlider({
         <Text {...typography.labelLg} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
           {label}
         </Text>
-        <Text {...typography.titleMd} font={fonts.tabularBold} color={colors.onSurface}>
+        <Text
+          font={fonts.textTabular}
+          fontSize={Math.round(20 * fontScale)}
+          lineHeight={Math.round(26 * fontScale)}
+          fontWeight="semibold"
+          color={colors.onSurface}
+        >
           {formatCOP(value)}
         </Text>
       </View>

@@ -203,7 +203,7 @@ function GoalProjection({
                       <View
                         key={dash}
                         layout={{ width: 2, height: spacing.xs }}
-                        style={{ background: colors.onPrimaryContainer, cornerRadius: radii.full }}
+                        style={{ background: colors.outline, cornerRadius: radii.full }}
                       />
                     ))}
                   </View>
@@ -216,7 +216,7 @@ function GoalProjection({
                   }}
                   style={{
                     cornerRadius: radii.sm,
-                    background: i === 0 ? colors.onPrimaryContainer : colors.primary,
+                    background: colors.primary,
                     opacity: active
                       ? active === point
                         ? 1

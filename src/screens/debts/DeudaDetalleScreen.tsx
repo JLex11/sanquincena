@@ -7,7 +7,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -33,7 +33,7 @@ import {
 } from '../../components/ui/Adaptive'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
-import { generateDebtSchedule } from '../../domain/amortization'
+import { generateDebtSchedule, hasOverdueDebtInstallment } from '../../domain/amortization'
 import {
   activeCardPlans,
   computePlanInstallmentStep,
@@ -58,7 +58,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
-import { InstallmentChart } from './InstallmentChart'
+import { InstallmentChart, type InstallmentChartSelection } from './InstallmentChart'
 
 export interface DeudaDetalleScreenProps {
   navigation?: StackNavigationProp<DebtsStackParamList, 'DeudaDetalle'>
@@ -82,6 +82,85 @@ function safeFormatSpanishDate(dateISO: string): string {
   } catch {
     return dateISO
   }
+}
+
+const EXIT_MOUNT_GRACE_MS = 30
+
+/**
+ * Exit-mount per motion.md ("la superficie sobrevive a su salida"), with
+ * PopupMenu as the reference: the children stay mounted while they fade
+ * out and unmount only after surfaceExit + grace, so a surface never
+ * disappears in the same render that replaces it. Reopening during the exit
+ * cancels the timer and animates back from the current state. Re-entry fades
+ * and lifts like EnteringView; animateFirstMount=false keeps the initial
+ * mount silent (the shared-element flight already covers entry).
+ */
+function ExitMountView({
+  visible,
+  animateFirstMount = true,
+  children,
+}: {
+  visible: boolean
+  animateFirstMount?: boolean
+  children: ReactNode
+}) {
+  const { motion } = useTheme()
+  const [mounted, setMounted] = useState(visible)
+  const surfaceRef = useRef<ViewRef | null>(null)
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const enteredRef = useRef(false)
+
+  useEffect(() => {
+    if (!visible) return
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+    setMounted(true)
+  }, [visible])
+
+  useEffect(
+    () => () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
+    },
+    [],
+  )
+
+  useLayoutEffect(() => {
+    if (!mounted) return
+    const view = surfaceRef.current
+    if (!view) return
+    if (visible) {
+      if (enteredRef.current || animateFirstMount) {
+        view.opacity = 0
+        view.setTranslation(0, 6, 0)
+        view
+          .animate(motion.surfaceEnter, motion.curve, () => {
+            view.opacity = 1
+            view.setTranslation(0, 0, 0)
+          })
+          .startAnimation()
+      }
+      enteredRef.current = true
+      return
+    }
+    view
+      .animate(motion.surfaceExit, motion.curve, () => {
+        view.opacity = 0
+        view.setTranslation(0, 6, 0)
+      })
+      .startAnimation()
+    closeTimerRef.current = setTimeout(
+      () => {
+        closeTimerRef.current = null
+        setMounted(false)
+      },
+      motion.surfaceExit * 1000 + EXIT_MOUNT_GRACE_MS,
+    )
+  }, [animateFirstMount, mounted, motion.curve, motion.surfaceEnter, motion.surfaceExit, visible])
+
+  if (!mounted) return null
+  return <View ref={surfaceRef}>{children}</View>
 }
 
 export function DeudaDetalleScreen({
@@ -141,6 +220,13 @@ function DebtDetail({
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [tableOpen, setTableOpen] = useState(false)
+  // Elevated so the chart exploration (index, simulated abono) survives the
+  // payment panel open/close instead of resetting on remount.
+  const [chartSelection, setChartSelection] = useState<InstallmentChartSelection>({
+    index: 0,
+    simOpen: false,
+    extra: 0,
+  })
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
 
@@ -174,6 +260,12 @@ function DebtDetail({
       onRegister: () => openAbonoSheet.current(),
     }
   }, [debt, schedule, todayISO])
+  // "Registrar pago siempre vuelve al próximo vencimiento": the elevated
+  // selection survives the panel, so any schedule change starts it over.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the schedule identity is the reset trigger
+  useEffect(() => {
+    setChartSelection({ index: 0, simOpen: false, extra: 0 })
+  }, [schedule])
 
   if (!debt || !schedule) {
     return (
@@ -232,6 +324,11 @@ function DebtDetail({
     isCreditCard &&
     nextInstallment !== undefined &&
     debt.currentStatementOverride?.dueDateISO === nextInstallment.dateISO
+  const overdueInstallment = hasOverdueDebtInstallment(
+    debt,
+    debt.scheduleStartDateISO ?? state.anchorDateISO,
+    todayISO,
+  )
 
   const resolvedCustomPayAmount =
     isCreditCard && payMode === 'full'
@@ -297,6 +394,24 @@ function DebtDetail({
   const completed = payments.filter((payment) => !payment.remainingInstallment).length
   const total = schedule.payoffMonths === null ? null : completed + schedule.payoffMonths
   const finalDate = schedule.payoffMonths ? schedule.rows.at(-1)?.dateISO : undefined
+  const heroHint =
+    paymentOpen && nextInstallment
+      ? [
+          openInstallment
+            ? `Falta para completar cuota · ${formatCOP(nextInstallment.payment)}`
+            : overdueInstallment
+              ? `Cuota vencida ${formatCOP(nextInstallment.payment)}`
+              : `Próxima cuota ${formatCOP(nextInstallment.payment)}`,
+          safeFormatSpanishDate(nextInstallment.dateISO),
+          hasStatementOverride
+            ? 'Según tu extracto'
+            : total && !simple
+              ? `Cuota ${completed + 1} de ${total}`
+              : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : undefined
   const icon = isCreditCard ? 'debts' : /moto/i.test(debt.name) ? 'moto' : 'bank'
   const split = layout.supportsColumns
   const showPicker = fromCollection && layout.supportsTwoPanes
@@ -395,33 +510,27 @@ function DebtDetail({
                   icon={icon}
                   label={isSettled ? 'Deuda pagada' : 'Saldo actual'}
                   value={formatCOP(debt.balance)}
-                  hint={
-                    paymentOpen && nextInstallment
-                      ? [
-                          openInstallment
-                            ? `Falta para completar cuota · ${formatCOP(nextInstallment.payment)}`
-                            : `Próxima cuota ${formatCOP(nextInstallment.payment)}`,
-                          safeFormatSpanishDate(nextInstallment.dateISO),
-                          hasStatementOverride
-                            ? 'Según tu extracto'
-                            : total && !simple
-                              ? `Cuota ${completed + 1} de ${total}`
-                              : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : undefined
-                  }
+                  hint={overdueInstallment ? undefined : heroHint}
                 />
               </SharedElement>
-              {!paymentOpen && nextInstallment ? (
-                <InstallmentChart
-                  rows={schedule.rows}
-                  completed={completed}
-                  partial={!!openInstallment}
-                  statement={hasStatementOverride}
-                  abono={abono}
-                />
+              {overdueInstallment && heroHint ? (
+                <Text {...typography.bodyMd} color={colors.error} textAlign="center">
+                  {heroHint}
+                </Text>
+              ) : null}
+              {nextInstallment ? (
+                <ExitMountView visible={!paymentOpen} animateFirstMount={false}>
+                  <InstallmentChart
+                    rows={schedule.rows}
+                    completed={completed}
+                    partial={!!openInstallment}
+                    statement={hasStatementOverride}
+                    overdue={overdueInstallment}
+                    abono={abono}
+                    selection={chartSelection}
+                    onSelectionChange={setChartSelection}
+                  />
+                </ExitMountView>
               ) : null}
               {nextInstallment || lastPayment ? (
                 <Button

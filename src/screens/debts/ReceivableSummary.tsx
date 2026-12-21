@@ -40,6 +40,10 @@ export function ReceivableSummary({
   const amount = active?.balance ?? recovered
   const percent = amount > 0 ? sharePercent(amount, total, amount < total) : '0 %'
   const stacked = fontScale > 1.15 || segments.some((s) => formatCOP(s.balance).length > 10)
+  const resetLabel = 'Ver todas las personas'
+  // With a bucket active the legend collapses to the chosen segment; the
+  // three amounts only live here at rest.
+  const legendSegments = active ? segments.filter((s) => s.id === active.id) : segments
   return (
     <View>
       <PlanAmount
@@ -57,10 +61,10 @@ export function ReceivableSummary({
         idPrefix="receivable-share"
         selectedId={selected}
         onSelect={select}
-        resetLabel="Ver todas las personas"
+        resetLabel={resetLabel}
       />
       <View layout={{ flexDirection: stacked ? 'column' : 'row' }}>
-        {segments.map(({ id, name, color, balance, label }) => {
+        {legendSegments.map(({ id, name, color, balance, label }) => {
           const chosen = id === selected
           return (
             <Button
@@ -110,6 +114,16 @@ export function ReceivableSummary({
           )
         })}
       </View>
+      {active ? (
+        <Button
+          title={resetLabel}
+          variant="ghost"
+          size="sm"
+          accessibilityLabel={`${active.label}. ${resetLabel}`}
+          layout={{ minHeight: 44, paddingHorizontal: 0, alignSelf: 'flex-start' }}
+          onPress={() => select(undefined)}
+        />
+      ) : null}
     </View>
   )
 }

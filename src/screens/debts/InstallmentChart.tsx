@@ -21,7 +21,18 @@ function month(row: DebtScheduleRow) {
   return formatSpanishDate(row.dateISO, 'short').slice(3)
 }
 
-function MetricBlock({ label, value, color }: { label: string; value: string; color?: string }) {
+function MetricBlock({
+  label,
+  value,
+  color,
+  tabular = true,
+}: {
+  label: string
+  value: string
+  color?: string
+  /** Amounts keep the tabular mono; dates and prose values opt out. */
+  tabular?: boolean
+}) {
   const { colors, spacing, radii, typography, fonts } = useTheme()
   return (
     <View layout={{ gap: spacing.xxs }}>
@@ -36,7 +47,11 @@ function MetricBlock({ label, value, color }: { label: string; value: string; co
           {label}
         </Text>
       </View>
-      <Text {...typography.titleMd} font={fonts.tabularBold} color={colors.onSurface}>
+      <Text
+        {...typography.titleMd}
+        color={colors.onSurface}
+        {...(tabular ? { font: fonts.tabularBold } : {})}
+      >
         {value}
       </Text>
     </View>
@@ -70,6 +85,7 @@ function AbonoSummary({ simulation }: { simulation: AbonoSimulation }) {
       />
       <MetricBlock
         label="Nueva fecha de fin"
+        tabular={false}
         value={
           simulation.simulatedMonths === 0
             ? 'Hoy'
@@ -95,6 +111,7 @@ function InstallmentColumn({
   row,
   peak,
   selected,
+  dimmed,
   showMonth,
   onPress,
   sim,
@@ -102,6 +119,8 @@ function InstallmentColumn({
   row: DebtScheduleRow
   peak: number
   selected: boolean
+  /** Selection language shared with Hoy/Metas: non-selected columns recede. */
+  dimmed: boolean
   showMonth: boolean
   onPress: () => void
   /** undefined: normal chart. null: the installment disappears with the extra payment. */
@@ -174,7 +193,7 @@ function InstallmentColumn({
       >
         <View
           layout={{ width: '100%', height: paidHeight, overflow: 'hidden' }}
-          style={{ cornerRadius: radii.sm, opacity: sim !== undefined ? 0.3 : 1 }}
+          style={{ cornerRadius: radii.sm, opacity: sim !== undefined ? 0.3 : dimmed ? 0.38 : 1 }}
         >
           <View
             layout={{ height: interestHeight }}
@@ -230,7 +249,7 @@ function InstallmentColumn({
         layout={{ height: spacing.xs, width: selected ? '72%' : spacing.xs, maxWidth: spacing.xl }}
         style={{
           cornerRadius: radii.full,
-          background: selected ? colors.primary : unpaid ? colors.error : undefined,
+          background: unpaid ? colors.error : selected ? colors.primary : undefined,
         }}
       />
       {showMonth ? (
@@ -250,23 +269,48 @@ export interface InstallmentChartAbono {
   onRegister: () => void
 }
 
+/** Chart exploration state, elevated to the parent so it survives remounts. */
+export interface InstallmentChartSelection {
+  index: number
+  simOpen: boolean
+  extra: number
+}
+
 export function InstallmentChart({
   rows,
   completed,
   partial,
   statement,
+  overdue = false,
   abono,
+  selection,
+  onSelectionChange,
 }: {
   rows: readonly DebtScheduleRow[]
   completed: number
   partial: boolean
   statement: boolean
+  /** The first installment fell due before today: the default view reads as overdue. */
+  overdue?: boolean
   abono?: InstallmentChartAbono
+  /** When provided, index/simOpen/extra live in the parent and survive remounts. */
+  selection?: InstallmentChartSelection
+  onSelectionChange?: (selection: InstallmentChartSelection) => void
 }) {
   const { colors, typography, fonts, spacing, fontScale } = useTheme()
-  const [index, setIndex] = useState(0)
-  const [simOpen, setSimOpen] = useState(false)
-  const [extra, setExtra] = useState(0)
+  const [internal, setInternal] = useState<InstallmentChartSelection>({
+    index: 0,
+    simOpen: false,
+    extra: 0,
+  })
+  const current = selection ?? internal
+  const update = (patch: Partial<InstallmentChartSelection>) => {
+    if (selection) onSelectionChange?.({ ...selection, ...patch })
+    else setInternal((prev) => ({ ...prev, ...patch }))
+  }
+  const index = current.index
+  const simOpen = current.simOpen
+  const extra = current.extra
   const simCap = abono ? abonoSliderMaximum(abono.debt) : 0
   const simulation = useMemo(
     () =>
@@ -288,7 +332,11 @@ export function InstallmentChart({
       ? 'Por completar'
       : statement
         ? 'Según tu extracto'
-        : 'Próxima cuota'
+        : overdue
+          ? 'Cuota vencida'
+          : 'Próxima cuota'
+  const titleColor =
+    overdue && !selected && !partial && !statement ? colors.error : colors.onSurface
   const pageButton = (back: boolean) => {
     const target = back ? previous : next
     return (
@@ -299,7 +347,7 @@ export function InstallmentChart({
         accessibilityLabel={back ? 'Cuotas anteriores' : 'Cuotas siguientes'}
         layout={{ width: 44, minHeight: 44, paddingHorizontal: 0 }}
         onPress={() => {
-          if (target !== undefined) setIndex(target)
+          if (target !== undefined) update({ index: target })
         }}
         leftIcon={
           <Icon
@@ -328,22 +376,23 @@ export function InstallmentChart({
       >
         <Text
           {...typography.titleMd}
-          color={colors.onSurface}
+          color={titleColor}
         >{`${title} · ${formatSpanishDate(row.dateISO)}`}</Text>
-        <Text {...typography.titleLg} font={fonts.tabularBold} color={colors.onSurface}>
+        <Text {...typography.titleLg} font={fonts.tabularBold} color={titleColor}>
           {formatCOP(row.payment)}
         </Text>
       </View>
       {visible.length > 1 ? (
-        <ChartColumns count={visible.length} onSelect={(i) => setIndex(start + i)}>
+        <ChartColumns count={visible.length} onSelect={(i) => update({ index: start + i })}>
           {visible.map((item, i) => (
             <InstallmentColumn
               key={item.dateISO}
               row={item}
               peak={peak}
               selected={item === row}
+              dimmed={!!selected && item !== row}
               showMonth={showMonths}
-              onPress={() => setIndex(start + i)}
+              onPress={() => update({ index: start + i })}
               sim={simulation ? (simulation.byDate.get(item.dateISO) ?? null) : undefined}
             />
           ))}
@@ -357,11 +406,11 @@ export function InstallmentChart({
         >
           {paged ? pageButton(true) : null}
           <Text
-            {...typography.bodySm}
+            {...typography.labelMd}
             color={colors.onSurfaceVariant}
           >{`${month(visible[0])} ${visible[0].dateISO.slice(0, 4)}`}</Text>
           {last !== visible[0] ? (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            <Text {...typography.labelMd} color={colors.onSurfaceVariant}>
               {`${month(last)} ${last.dateISO.slice(0, 4)}`}
             </Text>
           ) : null}
@@ -422,7 +471,7 @@ export function InstallmentChart({
                 simOpen ? 'Cerrar simulación de abono extra' : 'Abrir simulación de abono extra'
               }
               layout={{ minHeight: 44, paddingHorizontal: 0 }}
-              onPress={() => setSimOpen(!simOpen)}
+              onPress={() => update({ simOpen: !simOpen })}
               leftIcon={
                 <Icon
                   name="compare"
@@ -446,7 +495,7 @@ export function InstallmentChart({
                 value={extra}
                 maximum={simCap}
                 milestones={milestones}
-                onChange={setExtra}
+                onChange={(value) => update({ extra: value })}
                 hintEnd={`Liquidar todo · ${formatCOP(simCap)}`}
               />
               <View layout={{ flexDirection: 'row' }}>

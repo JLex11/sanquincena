@@ -224,7 +224,7 @@ export function DebtCard({
             <View
               layout={{ width: 6, height: 6 }}
               style={{
-                background: status === 'no_amortiza' ? '#F59E0B' : onColor,
+                background: status === 'no_amortiza' ? colors.warning : onColor,
                 cornerRadius: radii.full,
               }}
             />

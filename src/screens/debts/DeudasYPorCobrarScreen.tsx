@@ -52,7 +52,7 @@ export function DeudasYPorCobrarScreen({
   const layout = useAdaptiveLayout()
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
-  const { colors, spacing, typography } = useTheme()
+  const { colors, radii, spacing, typography } = useTheme()
   const advanced = useExperience() === 'advanced'
   const [segment, setSegment] = useState<'debts' | 'receivables'>(() =>
     !state.debts.some((debt) => debt.balance > 0) &&
@@ -327,10 +327,25 @@ export function DeudasYPorCobrarScreen({
                 {state.debts.map((debt, i) => (
                   <Button
                     key={debt.id}
-                    title={String(i + 1)}
-                    variant={active === i ? 'tonal' : 'ghost'}
+                    variant="ghost"
                     accessibilityLabel={debt.name}
+                    layout={{
+                      width: 44,
+                      minHeight: 44,
+                      paddingHorizontal: 0,
+                      paddingVertical: 0,
+                    }}
                     onPress={() => setActive(i)}
+                    leftIcon={
+                      <View
+                        isUserInteractionEnabled={false}
+                        layout={{ width: 7, height: 7 }}
+                        style={{
+                          background: active === i ? colors.primary : colors.outlineVariant,
+                          cornerRadius: radii.full,
+                        }}
+                      />
+                    }
                   />
                 ))}
               </View>
