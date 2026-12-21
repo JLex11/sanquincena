@@ -83,8 +83,14 @@ final class HybridBackdropBlur: HybridBackdropBlurSpec {
     let ciImage = CIImage(cgImage: cgImage)
     filter.setValue(ciImage, forKey: kCIInputImageKey)
     filter.setValue(max(1.5, CGFloat(radius) * scale), forKey: kCIInputRadiusKey)
-    guard let output = filter.outputImage,
-          let smallCg = Self.sharedContext.createCGImage(output, from: ciImage.extent),
+    guard let blurred = filter.outputImage else { return "" }
+    // Match the Android backdrop tone boost: more saturated and brighter.
+    let tone = CIFilter(name: "CIColorControls")
+    tone?.setValue(blurred, forKey: kCIInputImageKey)
+    tone?.setValue(1.4, forKey: kCIInputSaturationKey)
+    tone?.setValue(0.04, forKey: kCIInputBrightnessKey)
+    let output = tone?.outputImage ?? blurred
+    guard let smallCg = Self.sharedContext.createCGImage(output, from: ciImage.extent),
           let data = UIImage(cgImage: smallCg).jpegData(compressionQuality: 0.85)
     else { return "" }
     do {

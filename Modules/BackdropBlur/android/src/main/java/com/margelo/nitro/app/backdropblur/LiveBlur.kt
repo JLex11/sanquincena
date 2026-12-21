@@ -25,10 +25,15 @@ private object LiveBlurEffects {
     val quantized = (radius * 2f).roundToInt()
     effects.get(quantized)?.let { return it }
     val effectiveRadius = quantized / 2f
-    val effect = RenderEffect.createBlurEffect(
+    val blur = RenderEffect.createBlurEffect(
       effectiveRadius,
       effectiveRadius,
       Shader.TileMode.CLAMP,
+    )
+    // Blur first, then lift saturation/brightness like system glass.
+    val effect = RenderEffect.createChainEffect(
+      RenderEffect.createColorFilterEffect(BackdropTone.colorFilter()),
+      blur,
     )
     effects.put(quantized, effect)
     return effect

@@ -151,6 +151,7 @@ class HybridBackdropBlur : HybridBackdropBlurSpec() {
       horizontalPass(pixels, scratch, width, height, radius, window)
       verticalPass(scratch, pixels, width, height, radius, window)
     }
+    BackdropTone.applyToPixels(pixels)
     val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     out.setPixels(pixels, 0, width, 0, 0, width, height)
     return out

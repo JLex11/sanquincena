@@ -54,6 +54,10 @@ Cómo leer: **DEUDA** = la feature diverge del sistema y queda registrada tal cu
 |---|---|---|
 | Fundidos de borde `BatchSuggestionCard` | Bordes del carrusel horizontal de sugerencias | Los degradados laterales `backgroundFade E6 → 00` aparecen solo si queda contenido en esa dirección. El carrusel mide los bordes con `getFrameInWindow` y reintentos de medición en el siguiente fotograma. |
 
+### Gráficas de respuesta con el lenguaje del resto de la app
+
+Las gráficas del asistente comparten el lenguaje de las gráficas del resto de la app: las columnas de tendencia viven en `ChartColumns` (arrastre horizontal que cede al scroll del chat, toque por columna) y muestran la selección con el subrayado y la atenuación 0.38 de Historial y Pagos, con `hapticSelection` al cambiar de elemento. El color codifica concepto, no selección: ingreso `primary`, gasto `onSurfaceVariant`, y la minigráfica de proyección marca negativo en `error` y bajo el piso en `warning`. Los sliders de simulación no usan marca de referencia (`referenceAmount` de `AmountSlider` queda disponible para cuando se defina un monto semántico).
+
 ### Historial: pull y solo lectura
 
 - Al tirar hacia abajo desde el inicio, la lista incorpora una conversación anterior y mantiene visible su `ChatHistoryDivider`. Si hay espacio, se ve el final de esa conversación encima del divisor y el inicio de la que se estaba leyendo debajo.
@@ -76,7 +80,7 @@ En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuente
 |---|---|
 | Registro rápido en la barra | `QuickAddFab docked` de 50 dp, centrado y sin fondo al cerrar. Al abrir, el panel envuelve el botón y el «+» se convierte en la «×» del pie del menú sin cambiar de posición. |
 | Burbuja (fuera de la app) | Lado nativo en `Modules/QuickAddOverlay/` (56 dp, `primary`/`onPrimary`). En JS (`QuickAddOverlayApp.tsx`): al abrir, la burbuja se oculta y el botón de cierre ocupa su lugar exacto — círculo `surfaceContainer` con `onSurface` en la esquina anclada (`CORNER_SIZE = 56`, spacer reservado en el menú) |
-| Menú de la burbuja | Anclado a la burbuja (arriba/abajo según el 45 % de pantalla, izquierda/derecha según borde), `radii['2xl']` (24), `QuickAddMenuSurface`: fallback translúcido `${colors.surface}F2` (casi opaco, porque queda sobre otras apps), hairline `outlineVariant`, **sin sombra**; en la app el mismo componente usa cristal en iOS 26, blur vivo en Android 12+ o fallback `E6`. Gasté, Recibí, transferencia y Programar son comunes a la barra y la burbuja. La barra añade escaneo y la burbuja conserva deuda y Me deben. |
+| Menú de la burbuja | Anclado a la burbuja (arriba/abajo según el 45 % de pantalla, izquierda/derecha según borde), `radii['2xl']` (24), `QuickAddMenuSurface`: fallback translúcido `${colors.surface}F2` (casi opaco, porque queda sobre otras apps), hairline `outlineVariant`, **sin sombra**; en la app el mismo componente usa cristal en iOS 26, blur vivo en Android 12+ o fallback por esquema (`D9` claro / `E6` oscuro). Gasté, Recibí, transferencia y Programar son comunes a la barra y la burbuja. La barra añade escaneo y la burbuja conserva deuda y Me deben. |
 | Scrim | **Literal y distinto por tema**: claro `#00000018`, oscuro `#00000040` — en el menú y también tras el sheet de formulario (`hidden` en `QuickAddOverlayApp.tsx`; el mismo literal en `QuickAddFab.tsx`). Es hex hardcodeado a propósito en esta feature |
 | Formularios desde la burbuja | Sheets nativos con `sheetCornerRadius: radii['2xl']` y grabber visible (mismos `sheetOptions` locales del overlay) |
 | Permiso | En Perfil, no en el overlay: `PreferenciasTab.tsx` («Botón flotante» con switch + botón «Dar permiso» si falta el permiso de mostrar sobre otras apps + nota de la notificación permanente), cableado en `PerfilConfigScreen.tsx`. Android-only (`showOverlay`), por defecto desactivado |
@@ -108,6 +112,10 @@ En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuente
 - La lista prioriza las próximas cuotas. «Vista de tarjetas» abre la vista de tarjetas. El detalle usa `SharedElement` con `debt-<id>` en el importe de la cuota y permite desplegar pago, tabla e historial. En Simple, `DeudaFormSheet` pide nombre, saldo, cuota y día de pago. La tarjeta requiere además el corte. La tasa es opcional y el resumen aclara cuándo se estima sin intereses. La estrategia de tarjeta, los últimos dígitos y el color quedan en opciones. El detalle conserva las advertencias y pliega el cálculo.
 - La primitiva expone además una variante `bleed` (a sangre, sin altura ni radio propios, para que el padre pinte el fondo), pero **el detalle actual no la usa**: monta la card estándar contenida.
 - En Android, el vuelo del shared element se manifiesta como corte directo (igual que `event-<key>` en Línea temporal). Verificado en POCO: no es regresión del wallet.
+
+El bloque de la gráfica del detalle integra un panel de abono extraordinario: la fila «Simular abono» (cerrada por defecto) abre un deslizador de rango fijo con la marca táctil en cero y la gráfica pasa a comparación — el plan original queda atenuado, las cuotas que el abono elimina llevan un tachado y las vigentes dibujan el nuevo reparto capital/intereses. Las métricas de cuotas desaparecidas, nueva fecha de fin y ahorro en intereses se actualizan en vivo, con un tick háptico al cruzar cada cuota que desaparece. El panel solo simula y enlaza al formulario: el registro real sigue siendo el sheet «Simular abono extra» (invariante 60), y con cuotas vencidas el panel no se ofrece.
+
+Con la primera cuota vencida, el héroe y la gráfica leen «Cuota vencida · fecha» con fecha y monto en `error`, igual que la lista; el panel de abono no se ofrece. La exploración de la gráfica sobrevive a abrir y cerrar el panel de pago (índice y abono simulado viven en el detalle) y cualquier cambio de calendario vuelve al próximo vencimiento. Las columnas comparten el lenguaje de selección de Hoy y Metas: al explorar, las demás se atenúan a 0.38, y la píldora marca en `error` las cuotas con intereses sin cubrir, seleccionada o no; las etiquetas de rango del paginado usan `labelMd`. Las métricas usan la tabular solo para montos — la nueva fecha de fin va en la fuente del sistema — y el deslizador de abono usa el estándar de `AmountSlider` (`textTabular` 20·26 semibold). El punto `no_amortiza` de la tarjeta usa `colors.warning`. El paginador del wallet se indica con puntos (activo `primary`, táctil 44).
 
 ### Excepciones y deuda
 
@@ -183,8 +191,8 @@ La curva superior marca un único cambio de región. Dentro de la lista, la alin
 | Aporte | `MotoAporte` prioriza el faltante de hoy sobre el próximo cobro. En Gastos y Documentos se compacta y permite volver a Ahorro. |
 | Secciones | `SegmentedControl` tonal sobre una superficie de esquinas superiores redondeadas. La cabecera se prolonga detrás de las curvas. |
 | Ahorro | `MotoSavingsCards` muestra filas con cuota, fecha y progreso. Cada fila abre `MotoDetalleSheet` con acciones de ahorro, edición y pago. Los mantenimientos pagados se pueden volver a programar. |
-| Calendario | `MotoCalendarioSheet` incluye doce barras seleccionables, selector accesible, cobertura mensual y acceso a cada vencimiento activo. |
-| Gastos | `MotoGastos` alterna entre este mes y los últimos 12 meses. El importe central y el reparto preceden al presupuesto. Las filas mensuales comparan pagos habituales vinculados con el estimado de la categoría. El costo promedio aparece si difiere del total habitual y «Administrar gastos» reúne las reglas editables. |
+| Calendario | `MotoCalendarioSheet` incluye doce columnas sobre `ChartColumns` (toque por columna y barrido, con la exclusión del gesto lateral), selector accesible, cobertura mensual y acceso a cada vencimiento activo. |
+| Gastos | `MotoGastos` alterna entre este mes y los últimos 12 meses. El importe central y el reparto preceden al presupuesto. Las filas mensuales comparan pagos habituales vinculados con el estimado de la categoría. El costo promedio aparece si difiere del total habitual y «Administrar gastos» reúne las reglas editables. El reparto de categorías usa tokens de serie (`primary`, `accent`, `secondary`, `tertiary`) y el neutro de gasto para «otro»; `warning`/`error` quedan reservados a la urgencia. Un saldo a favor se muestra como monto positivo con la etiqueta «A favor». |
 | Documentos | `VehicleDocumentsCard` reúne cuatro documentos, datos de la moto y edición. Confirmación en dos toques para archivar durante 4 s. |
 | Vacío | `EmptyStateCard` permite registrar la primera moto. |
 
@@ -288,7 +296,7 @@ La cabecera de `PrestacionesScreen` usa `PayrollTimelineHero` para explorar el a
 | Agendado | «Agendado» | `primary` |
 | Sin agendar | «Sin agendar» | `neutral` |
 
-Las filas de `AccrualRow` muestran lo causado al corte elegido y el total estimado del periodo. Las barras responden directamente al arrastre. Tocar la fila abre el detalle real. El estado y la fecha corresponden a la agenda, incluso cuando el pago ocurre el año siguiente. El próximo ingreso y «Actualizar agenda» quedan debajo del desglose y los avisos. Las calculadoras usan `PayrollRow`.
+Las filas de `AccrualRow` muestran lo causado al corte elegido y el total estimado del periodo. Las barras responden directamente al arrastre. La barra del acumulado toma el tono de su fila: `warning` cuando el detalle avisa, `primary` en el resto. Tocar la fila abre el detalle real. El estado y la fecha corresponden a la agenda, incluso cuando el pago ocurre el año siguiente. El próximo ingreso y «Actualizar agenda» quedan debajo del desglose y los avisos. Las calculadoras usan `PayrollRow`.
 
 ### Excepciones y deuda
 
@@ -325,7 +333,7 @@ En Plata, la cabecera parte del saldo neto. La barra reparte solo los saldos pos
 
 Transferir muestra «Desde» y «Hacia» en dos tarjetas seleccionables de igual ancho. Con un monto válido, cada tarjeta destaca el saldo proyectado y conserva el saldo actual bajo «Antes». Sin monto o con un importe inválido muestra «Saldo actual». Las tarjetas y la barra comparten el mismo cálculo. El botón circular de intercambio se superpone a los bordes interiores y conserva la etiqueta accesible «Invertir origen y destino». Si falta el destino, se muestra la indicación para crear otro bolsillo y se oculta el intercambio.
 
-Debajo de las tarjetas, `TransferPreview` muestra el reparto y luego el campo de monto. La franja bajo el origen identifica los fondos reservados y señala en rojo cuánto se usaría. El aviso aparece encima de las tarjetas. Arrastrar la división hacia la izquierda aumenta el monto. Cada toque sobre origen o destino suma o resta un 10 % del saldo inicial del origen, limitado a los pesos disponibles. Tocar la marca fija o «Reparto inicial» vuelve a cero.
+Debajo de las tarjetas, `TransferPreview` muestra el reparto y luego el campo de monto. La franja bajo el origen identifica los fondos reservados y señala en rojo cuánto se usaría. El aviso aparece encima de las tarjetas. Arrastrar la división hacia la izquierda aumenta el monto. Cada toque sobre origen o destino suma o resta un 10 % del saldo inicial del origen, limitado a los pesos disponibles. Tocar la marca fija o «Reparto inicial» vuelve a cero. La franja y el divisor sobreviven a un monto mayor que el saldo: la barra se congela en el último reparto válido y el campo explica el faltante. Recorrer un bolsillo en cero no despacha el total: se conserva el último bolsillo positivo del gesto.
 
 Si el origen representa menos del 15 % del total, un deslizador adicional da recorrido para ajustar el monto sin distorsionar la proporción real. Con destino negativo se conservan las cifras y un deslizador simple, sin dibujar proporciones. Solo confirmar mueve dinero.
 
@@ -366,7 +374,7 @@ En Límites de gasto, cada categoría combina el monto editable y una sola barra
 
 ## 10. Gráficos / data-viz
 
-En Metas, las flechas cambian la meta sin perder el aporte simulado durante la consulta. El saldo y el porcentaje ahorrado permanecen fijos. El slider ajusta la proyección sobre un eje estable. La barra intensa señala la llegada dentro del periodo visible y la línea discontinua marca el límite tras el último cobro disponible hasta la fecha objetivo. Los plazos largos se resumen en hasta 24 columnas futuras. Tocar o arrastrar muestra el acumulado en cada columna. Volver a tocar la seleccionada recupera la fecha de llegada.
+En Metas, las flechas cambian la meta sin perder el aporte simulado durante la consulta. El saldo y el porcentaje ahorrado permanecen fijos. El slider ajusta la proyección sobre un eje estable. La barra intensa señala la llegada dentro del periodo visible y la línea discontinua marca el límite tras el último cobro disponible hasta la fecha objetivo. Los plazos largos se resumen en hasta 24 columnas futuras. Tocar o arrastrar muestra el acumulado en cada columna. Volver a tocar la seleccionada recupera la fecha de llegada. La barra «Hoy» y la discontinua de fecha objetivo usan color de dato (`primary`) y marcador neutro (`outline`), no tokens de texto.
 
 La marca opcional de `AmountSlider` permite volver al aporte de referencia con un toque. El slider da respuesta háptica al alcanzar o cruzar la marca. Sin fecha objetivo, la referencia es de seis aportes. Si el calendario no alcanza, se muestra el número de aportes sin inventar una fecha.
 
@@ -376,13 +384,13 @@ En el detalle de Deudas, el saldo actual permanece fijo sobre las cuotas de `gen
 
 Hoy, Deudas y Metas usan `ChartColumns` y `ChartColumn` para compartir el arrastre horizontal, la exclusión del menú lateral y el toque accesible en toda la columna.
 
-En Hoy, «Próximos pagos» muestra el total de salidas pendientes desde hoy hasta el día de pago inclusive, con un máximo de 35 días. Sin fecha confirmada usa siete días y omite la marca de pago. Si no hay salidas o el periodo es de un solo día, se conserva la agenda sin gráfico. Los vencidos siguen en la alerta.
+En Hoy, «Próximos pagos» muestra el total de salidas pendientes desde hoy hasta el día de pago inclusive, con un máximo de 35 días. Sin fecha confirmada usa siete días y omite la marca de pago. Si no hay salidas o el periodo es de un solo día, se conserva la agenda sin gráfico. Los vencidos siguen en la alerta. Con histograma, el título de la agenda muestra el conteo («N pagos pendientes») y deja el rango y el total al pie del gráfico; sin gráfico conserva «Próximos movimientos», «Pendiente hoy» o «Hasta el …».
 
 Las barras comparten el fondo de la cabecera del disponible. La fecha de pago editable cierra el eje cuando coincide con el último día visible. Los días sin pagos son marcas bajas. Un punto rojo indica riesgo de quedar por debajo del saldo mínimo o el primer pago sin cobertura en un bolsillo.
 
-Tocar o arrastrar sobre las columnas subraya la fecha, cambia el importe de pagos y filtra la agenda sin alterar el disponible. Las flechas permiten avanzar un día a la vez y «Ver todos» o tocar de nuevo la fecha restaura el resumen. La actividad registrada queda aparte.
+Tocar o arrastrar sobre las columnas subraya la fecha, cambia el importe de pagos y filtra la agenda sin alterar el disponible. Las flechas permiten avanzar un día a la vez y «Ver todos» o tocar de nuevo la fecha restaura el resumen. La actividad registrada queda aparte. Los días pendientes se pintan en el neutro de gastos —como el desglose y `HistoryChart`— y `error` queda para los días con saldo insuficiente; el marcador del día elegido es `onSurface`. Elegir un día (columna, flechas o aviso de riesgo) emite `hapticSelection`; tocar el día ya elegido lo deselecciona.
 
-En Plan, «Con gastos habituales» abre el cálculo por categoría y permite comparar con «Solo movimientos registrados». El monto, el gráfico, la lectura al tocar y el mínimo usan la misma serie. Sin historial suficiente o con una simulación activa se conserva la proyección registrada. La estimación no crea movimientos en la línea temporal ni cambia el disponible de Hoy.
+En Plan, «Con gastos habituales» abre el cálculo por categoría y permite comparar con «Solo movimientos registrados». El monto, el gráfico, la lectura al tocar y el mínimo usan la misma serie. Sin historial suficiente o con una simulación activa se conserva la proyección registrada. La estimación no crea movimientos en la línea temporal ni cambia el disponible de Hoy. Con el forecast activo, el hint de scrub se muestra bajo el chevron mientras no haya día seleccionado.
 
 ### Simulaciones de Plan
 
@@ -446,7 +454,7 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 ### SettingsRow y sidebar
 
 - `SettingsRow` es la fila de ajustes de Perfil: 15 JSX `<SettingsRow` en 5 archivos (20 líneas contando los imports) (`PerfilTab`, `PreferenciasTab`, `CapturaTab`, `BancosSheet`, `MensajesSheet`). Es la primitiva de facto de las listas de configuración; los sheets con filas locales de payroll (§7) son la excepción.
-- `AppSidebar` (corrección al DS anterior, que solo decía «translúcido»): el fondo difuminado es un **backdrop a pantalla completa** tras el contenido y el panel, con dos caminos — (a) si `isLiquidGlassSupported`, un `LiquidGlassView` a pantalla completa tintado `surface99`, sobredimensionado 24 dp por lado para cubrir el zoom 0.96 del contenido al abrir; (b) **en Android, un snapshot difuminado de la pantalla actual**: `captureBlurredBackdrop(22)` (módulo nativo `app-backdropblur`, devuelve JPEG) capturado **antes** de mostrar el panel (para que el panel no salga en su propia foto), montado como `Image cover` sobre fondo `backgroundF2` como fallback si la captura falla. Panel y backdrop abren con el mismo spring (`surfaceEnter`, damping 0.82 literal en ambos + host). El panel es un `ScrollView` sin fondo propio: se lee el blur a través de él.
+- `AppSidebar` (corrección al DS anterior, que solo decía «translúcido»): el fondo difuminado es un **backdrop a pantalla completa** tras el contenido y el panel, con dos caminos — (a) si `isLiquidGlassSupported`, un `LiquidGlassView` a pantalla completa tintado `surface` con alfa `80` claro / `99` oscuro, sobredimensionado 24 dp por lado para cubrir el zoom 0.96 del contenido al abrir; (b) **en Android, un snapshot difuminado de la pantalla actual**: `captureBlurredBackdrop(22)` (módulo nativo `app-backdropblur`, devuelve JPEG con boost de saturación/brillo) capturado **antes** de mostrar el panel (para que el panel no salga en su propia foto), montado como `Image cover` sobre fondo `backgroundF2` como fallback si la captura falla. Panel y backdrop abren con el mismo spring (`surfaceEnter`, damping 0.82 literal en ambos + host). El panel es un `ScrollView` sin fondo propio: se lee el blur a través de él.
 
 ### Excepciones y deuda
 
@@ -466,6 +474,8 @@ En `ProjectionChart`, cada día se anuncia una sola vez aunque varias zonas tác
 Una `StepPage` por vista. La pantalla conserva los campos al volver, reinicia el desplazamiento al cambiar de paso y coloca el pie dentro del scroll en pantallas bajas.
 
 En Hoy, `SpendingHero` presenta saldo si falta la fecha, disponible si el ciclo es conocido o faltante si hay déficit. Solo las deducciones con importe se muestran en el desglose. El saldo y la fecha llevan a sus editores.
+
+El desglose acompaña sus filas con una barra de reparto del saldo (`colchonDisponibleSegments`): un segmento por cada deducción listada —metas, reserva del colchón y pagos pendientes— más el disponible libre, con color por concepto: el colchón en `warning` como la línea de Plan, el libre en `primary`, los pagos en el neutro de gastos y las metas en `tertiary`. Cada fila lleva el punto de su color y tocar o arrastrar sobre un segmento resalta su fila con `hapticSelection` mientras el resto se atenúa; tocar de nuevo, o cerrar y reabrir el desglose, recupera el total. Con faltante o sin deducciones no hay barra: solo se reparte un saldo que cubre.
 
 El ingreso previsto hoy se confirma desde la agenda. La actividad sigue la fecha efectiva y la agenda la fecha prevista. Las metas aparecen cuando están activas.
 

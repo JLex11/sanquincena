@@ -1079,7 +1079,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
             <LiquidGlassView
               layout={{ flex: 1 }}
               colorScheme={scheme}
-              tintColor={`${colors.surface}99`}
+              tintColor={`${colors.surface}${scheme === 'dark' ? '99' : '80'}`}
             />
           </View>
         ) : (

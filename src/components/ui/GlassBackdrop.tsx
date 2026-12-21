@@ -6,9 +6,9 @@ import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from '
 import { attachLiveBlur } from '../../native/backdropBlur'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 
-const GLASS_TINT_ALPHA = '99'
-const BLUR_TINT = 'B8'
-const DEFAULT_FALLBACK_ALPHA = 'E6'
+const GLASS_TINT_ALPHA = { light: '80', dark: '99' } as const
+const BLUR_TINT = { light: '99', dark: 'B8' } as const
+const DEFAULT_FALLBACK_ALPHA = { light: 'D9', dark: 'E6' } as const
 const DEFAULT_BLUR_RADIUS = 18
 const backgroundLayout = {
   position: 'absolute' as const,
@@ -30,10 +30,11 @@ export interface GlassBackdropProps {
   snapshotBackdrop?: LoadedImage
   /** View whose frame aligns a snapshot backdrop; defaults to the backdrop's own frame. */
   snapshotMeasureRef?: RefObject<ViewRef | null>
-  /** Alpha suffix for the opaque-ish fallback surface, e.g. 'E6' or 'F2'. */
+  /** Alpha suffix for the opaque-ish fallback surface; defaults to D9 light / E6 dark. */
   fallbackAlpha?: string
   /** Makes iOS 26 Liquid Glass respond to touches. Defaults to false. */
   glassInteractive?: boolean
+  /** Liquid Glass tint alpha suffix; defaults to 80 light / 99 dark. */
   glassTintAlpha?: string
   /** Hairline color for non-glass fallbacks. Omit to paint no border. */
   borderColor?: string
@@ -51,12 +52,16 @@ export function GlassBackdrop({
   blurRadius = DEFAULT_BLUR_RADIUS,
   snapshotBackdrop,
   snapshotMeasureRef,
-  fallbackAlpha = DEFAULT_FALLBACK_ALPHA,
+  fallbackAlpha,
   glassInteractive = false,
-  glassTintAlpha = GLASS_TINT_ALPHA,
+  glassTintAlpha,
   borderColor,
 }: GlassBackdropProps) {
   const { colors, isDark, scheme } = useTheme()
+  // Light surfaces are more see-through; dark keeps the stronger veil.
+  const resolvedFallbackAlpha = fallbackAlpha ?? DEFAULT_FALLBACK_ALPHA[scheme]
+  const resolvedGlassTintAlpha = glassTintAlpha ?? GLASS_TINT_ALPHA[scheme]
+  const blurTintAlpha = BLUR_TINT[scheme]
   const glass = isLiquidGlassSupported
   const root = useRootContext()
   const targetRef = useRef<ViewRef | null>(null)
@@ -151,7 +156,7 @@ export function GlassBackdrop({
         interactive={glassInteractive}
         animated={false}
         colorScheme={scheme}
-        tintColor={`${colors.surface}${glassTintAlpha}`}
+        tintColor={`${colors.surface}${resolvedGlassTintAlpha}`}
         isUserInteractionEnabled={glassInteractive}
         layout={backgroundLayout}
         style={{ cornerRadius }}
@@ -169,7 +174,7 @@ export function GlassBackdrop({
           ...(snapshotBlur ? { overflow: 'hidden' } : {}),
         }}
         style={{
-          background: `${colors.surface}${fallbackAlpha}`,
+          background: `${colors.surface}${resolvedFallbackAlpha}`,
           cornerRadius,
         }}
       >
@@ -194,7 +199,7 @@ export function GlassBackdrop({
             isUserInteractionEnabled={false}
             layout={backgroundLayout}
             style={{
-              background: `${colors.surface}${BLUR_TINT}`,
+              background: `${colors.surface}${blurTintAlpha}`,
               cornerRadius,
             }}
           />
@@ -204,7 +209,7 @@ export function GlassBackdrop({
           isUserInteractionEnabled={false}
           layout={backgroundLayout}
           style={{
-            background: `${colors.surface}${BLUR_TINT}`,
+            background: `${colors.surface}${blurTintAlpha}`,
             cornerRadius,
           }}
         />
