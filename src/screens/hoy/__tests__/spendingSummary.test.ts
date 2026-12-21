@@ -21,7 +21,7 @@ test('un día o menos muestra el disponible de hoy, sin repetir el saldo ni inve
     label: 'Disponible para hoy',
     amount: 350_000,
     payday: 'Te pagan mañana',
-    rows: [{ label: 'Saldo actual', amount: 350_000 }],
+    rows: [{ id: 'saldo', label: 'Saldo actual', amount: 350_000 }],
   })
   expect(spendingSummary({ ...tomorrow, daysUntilNextPayday: 0 })).toMatchObject({
     label: 'Disponible para hoy',
@@ -85,8 +85,8 @@ test('en día de cobro se separa el saldo actual de los compromisos de hoy', () 
   })
   expect(summary.amount).toBe(307_000)
   expect(summary.rows).toEqual([
-    { label: 'Saldo actual', amount: 332_000 },
-    { label: 'Pagos de hoy', amount: -25_000 },
-    { label: 'Disponible para hoy', amount: 307_000 },
+    { id: 'saldo', label: 'Saldo actual', amount: 332_000 },
+    { id: 'pagos', label: 'Pagos de hoy', amount: -25_000 },
+    { id: 'disponible', label: 'Disponible para hoy', amount: 307_000 },
   ])
 })

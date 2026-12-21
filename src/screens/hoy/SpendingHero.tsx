@@ -2,6 +2,7 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
+import { ShareBar } from '../../components/ShareBar'
 import {
   AnimatedHeight,
   Button,
@@ -11,9 +12,12 @@ import {
   useValuePulse,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { SHARE_BAR_HEIGHT } from '../../components/ui/sidebarGesture'
 import { formatCOP } from '../../domain/format'
+import { hapticSelection } from '../../native/haptics'
 import type { useSafeToSpend } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
+import { colchonDisponibleColor, colchonDisponibleSegments } from './colchonDisponibleModel'
 import { type PaymentChart, PaymentHistogram } from './PaymentHistogram'
 import { spendingSummary } from './spendingSummary'
 
@@ -32,12 +36,17 @@ function Breakdown({
   onOpenChange: (next: boolean) => void
   onEditBalance: () => void
 }) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fonts, radii, spacing, typography } = useTheme()
   const [mounted, setMounted] = useState(open)
+  const [selectedSegment, setSelectedSegment] = useState<string | undefined>(undefined)
   const chevron = useRef<ViewRef | null>(null)
   useDisclosureChevron(chevron, open)
   useEffect(() => {
     if (open) setMounted(true)
+  }, [open])
+  // Selecting a segment highlights its row; closing the breakdown brings the total back.
+  useEffect(() => {
+    if (!open) setSelectedSegment(undefined)
   }, [open])
   const showContent = mounted || open
   // AnimatedHeight needs the expanded height before layout. Stack the whole
@@ -50,7 +59,23 @@ function Breakdown({
   )
   const rowHeight = stacked ? body.lineHeight * 2 + spacing.xxs : body.lineHeight
   const balanceHeight = Math.max(44, rowHeight)
-  const height = 1 + balanceHeight + (rows.length - 1) * (rowHeight + spacing.sm) + spacing.md
+  const segments = colchonDisponibleSegments(rows)
+  const segmentByRow = new Map((segments ?? []).map((segment) => [segment.rowIndex, segment]))
+  // A stale selection (its row left the breakdown) falls back to the total.
+  const selected = segments?.some((segment) => segment.id === selectedSegment)
+    ? selectedSegment
+    : undefined
+  const selectSegment = (next: string | undefined) => {
+    if ((next ?? undefined) === (selectedSegment ?? undefined)) return
+    hapticSelection()
+    setSelectedSegment(next)
+  }
+  const height =
+    1 +
+    balanceHeight +
+    (rows.length - 1) * (rowHeight + spacing.sm) +
+    (segments ? SHARE_BAR_HEIGHT + spacing.sm : 0) +
+    spacing.md
   return (
     <>
       <Button
@@ -86,9 +111,14 @@ function Breakdown({
             <View layout={{ gap: spacing.sm, paddingBottom: spacing.md }}>
               {rows.map((row, index) => {
                 const total = index === rows.length - 1
+                const segment = segmentByRow.get(index)
+                const highlighted = segment !== undefined && segment.id === selected
+                const dimmed =
+                  selected !== undefined && segment !== undefined && segment.id !== selected
                 const cells = (
                   <View
-                    key={row.label}
+                    key={row.id}
+                    style={dimmed ? { opacity: 0.48 } : undefined}
                     layout={{
                       flexDirection: stacked ? 'column' : 'row',
                       alignItems: stacked ? 'stretch' : 'center',
@@ -98,7 +128,19 @@ function Breakdown({
                     }}
                   >
                     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                      <Text {...body} color={total ? colors.onSurface : colors.onSurfaceVariant}>
+                      {segment ? (
+                        <View
+                          layout={{ width: spacing.sm, height: spacing.sm }}
+                          style={{
+                            background: colchonDisponibleColor(colors, segment.id),
+                            cornerRadius: radii.full,
+                          }}
+                        />
+                      ) : null}
+                      <Text
+                        {...body}
+                        color={total || highlighted ? colors.onSurface : colors.onSurfaceVariant}
+                      >
                         {row.label}
                       </Text>
                       {index === 0 ? (
@@ -121,7 +163,7 @@ function Breakdown({
                 )
                 return index === 0 ? (
                   <FloatingPill
-                    key={row.label}
+                    key={row.id}
                     surface={false}
                     layout={{
                       height: balanceHeight,
@@ -137,6 +179,19 @@ function Breakdown({
                   cells
                 )
               })}
+              {segments ? (
+                <ShareBar
+                  idPrefix="hoy-colchon"
+                  segments={segments.map((item) => ({
+                    id: item.id,
+                    balance: item.balance,
+                    color: colchonDisponibleColor(colors, item.id),
+                    label: `${item.label}, ${formatCOP(item.balance)}`,
+                  }))}
+                  selectedId={selected}
+                  onSelect={selectSegment}
+                />
+              ) : null}
             </View>
           </EnteringView>
         </AnimatedHeight>
