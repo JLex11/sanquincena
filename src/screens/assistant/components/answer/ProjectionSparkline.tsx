@@ -19,6 +19,9 @@ import {
 
 export { PROJECTION_SPARKLINE_HEIGHT } from './projectionSparklineGeometry'
 
+/** Non-selected bars recede like the rest of the app's charts. */
+const DIMMED_OPACITY = 0.38
+
 export interface ProjectionSparklineProps {
   points: ReadonlyArray<{ dateISO: string; total: number }>
   height?: number
@@ -35,6 +38,8 @@ const SparklineBarItem = memo(function SparklineBarItem({
   cornerRadius,
   opacity,
   interactive,
+  selected,
+  showMarker,
   onToggle,
 }: {
   bar: SparklineBar
@@ -43,8 +48,11 @@ const SparklineBarItem = memo(function SparklineBarItem({
   cornerRadius: number
   opacity: number
   interactive: boolean
+  selected: boolean
+  showMarker: boolean
   onToggle: (dateISO: string) => void
 }) {
+  const { colors, radii, spacing } = useTheme()
   const onToggleRef = useRef(onToggle)
   onToggleRef.current = onToggle
 
@@ -60,13 +68,29 @@ const SparklineBarItem = memo(function SparklineBarItem({
     <View
       isUserInteractionEnabled={interactive}
       gestureRecognizers={interactive ? [tap] : undefined}
-      layout={{ flex: 1, height: chartHeight, justifyContent: 'flex-end' }}
+      layout={{
+        flex: 1,
+        height: chartHeight,
+        justifyContent: 'flex-end',
+        gap: showMarker ? spacing.xs : 0,
+      }}
     >
       <View
         isUserInteractionEnabled={false}
         layout={{ width: '100%', height: bar.height }}
         style={{ background, cornerRadius, opacity }}
       />
+      {showMarker ? (
+        <View
+          isUserInteractionEnabled={false}
+          layout={{
+            height: spacing.xs,
+            width: selected ? '72%' : spacing.xs,
+            maxWidth: spacing.xl,
+          }}
+          style={{ background: selected ? colors.onSurface : undefined, cornerRadius: radii.full }}
+        />
+      ) : null}
     </View>
   )
 })
@@ -193,8 +217,10 @@ export function ProjectionSparkline({
             chartHeight={chartHeight}
             background={background}
             cornerRadius={radii.sm}
-            opacity={isDimmed ? 0.35 : isSelected ? 1 : 0.85}
+            opacity={isDimmed ? DIMMED_OPACITY : 1}
             interactive={interactive}
+            selected={isSelected}
+            showMarker={interactive}
             onToggle={handleToggle}
           />
         )

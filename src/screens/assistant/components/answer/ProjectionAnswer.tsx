@@ -1,10 +1,11 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { AmountSlider, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
+import { hapticSelection } from '../../../../native/haptics'
 import { useTheme } from '../../../../theme/tokens'
 import {
   AnswerAmount,
@@ -43,6 +44,14 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
   const [committedPurchase, setCommittedPurchase] = useState(0)
   const [floor, setFloor] = useState(baseFloor)
   const [selectedDateISO, setSelectedDateISO] = useState<string | undefined>(undefined)
+  // Chart taps and drag-scrub tick only when the inspected day changes.
+  const selectedDateRef = useRef<string | undefined>(undefined)
+  const selectPoint = useCallback((next?: string) => {
+    if ((next ?? undefined) === (selectedDateRef.current ?? undefined)) return
+    hapticSelection()
+    selectedDateRef.current = next
+    setSelectedDateISO(next)
+  }, [])
 
   const canSimulate = !readOnly && answer.points.length > 0
   const isModified = purchaseAmount > 0 || floor !== baseFloor
@@ -124,7 +133,7 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
             size="sm"
             title="Ver cierre"
             accessibilityLabel="Volver al saldo proyectado final"
-            onPress={() => setSelectedDateISO(undefined)}
+            onPress={() => selectPoint(undefined)}
             layout={{ flexShrink: 0 }}
           />
         ) : null}
@@ -134,7 +143,7 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
         points={activePoints}
         floor={floor}
         selectedDateISO={selectedDateISO}
-        onSelectPoint={answer.points.length > 0 ? setSelectedDateISO : undefined}
+        onSelectPoint={answer.points.length > 0 ? selectPoint : undefined}
       />
 
       {answer.points.length > 1 && !selectedPoint ? (

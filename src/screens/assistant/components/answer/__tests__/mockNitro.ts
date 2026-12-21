@@ -78,6 +78,14 @@ mock.module('../../../../../theme/tokens', () => ({
 
 mock.module('../../../../../assets/icons', () => ({ Icon: () => null }))
 
+// Answer cards now confirm selection changes with native haptics; the module
+// loads the native Nitro object at import time, so tests stub it entirely.
+mock.module('../../../../../native/haptics', () => ({
+  hapticImpact: () => {},
+  hapticNotification: () => {},
+  hapticSelection: () => {},
+}))
+
 mock.module('nitro-ui-navigation', () => ({
   useNavigation: () => ({}),
   useRoute: () => ({ params: { entries: [] } }),

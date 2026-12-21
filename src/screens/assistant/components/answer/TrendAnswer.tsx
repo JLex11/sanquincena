@@ -1,9 +1,10 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
+import { hapticSelection } from '../../../../native/haptics'
 import { useTheme } from '../../../../theme/tokens'
 import { trendQuickChips } from './answerChips'
 import { scopeLabel, type TrendChartMode, trendMonthLabel, trendTotals } from './answerLabels'
@@ -37,6 +38,14 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
   const summaryRef = useRef<ViewRef | null>(null)
   const [seriesMode, setSeriesMode] = useState<TrendChartMode>('both')
   const [selectedMonthISO, setSelectedMonthISO] = useState<string | undefined>(undefined)
+  // Taps and drag-scrub funnel here: tick only when the selected month changes.
+  const selectedMonthRef = useRef<string | undefined>(undefined)
+  const selectMonth = useCallback((next?: string) => {
+    if ((next ?? undefined) === (selectedMonthRef.current ?? undefined)) return
+    hapticSelection()
+    selectedMonthRef.current = next
+    setSelectedMonthISO(next)
+  }, [])
 
   const totals = trendTotals(answer.months)
   const quickChips = trendQuickChips(answer, todayISO)
@@ -100,12 +109,12 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
         months={answer.months}
         mode={mode}
         selectedMonthISO={selectedMonthISO}
-        onSelectMonth={answer.months.length > 1 ? setSelectedMonthISO : undefined}
+        onSelectMonth={answer.months.length > 1 ? selectMonth : undefined}
       />
 
       {answer.months.length > 1 && !selectedMonth ? (
         <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
-          Toca un mes para ver su detalle.
+          Toca o desliza un mes para ver su detalle.
         </Text>
       ) : null}
 
@@ -128,7 +137,7 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
               size="sm"
               title="Ver todos"
               accessibilityLabel="Volver al resumen de todos los meses"
-              onPress={() => setSelectedMonthISO(undefined)}
+              onPress={() => selectMonth(undefined)}
               layout={{ flexShrink: 0 }}
             />
           </View>
@@ -192,8 +201,7 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
         series.map((kind) => {
           const delta = Math.max(0, last[kind]) - Math.max(0, first[kind])
           const unfavorable = kind === 'expense' ? delta > 0 : delta < 0
-          const dotColor =
-            mode === 'both' && kind === 'expense' ? colors.onSurfaceVariant : colors.primary
+          const dotColor = kind === 'expense' ? colors.onSurfaceVariant : colors.primary
           return (
             <View key={kind} layout={{ gap: spacing.sm }}>
               <AnswerDivider />
