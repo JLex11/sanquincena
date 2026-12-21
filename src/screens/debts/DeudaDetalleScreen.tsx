@@ -55,6 +55,7 @@ import {
   useExperience,
   useFinancialActions,
   useFinancialState,
+  useTodayISO,
 } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
 import { InstallmentChart } from './InstallmentChart'
@@ -156,6 +157,23 @@ function DebtDetail({
       debt ? generateDebtSchedule(debt, debt.scheduleStartDateISO ?? state.anchorDateISO) : null,
     [debt, state.anchorDateISO],
   )
+  const todayISO = useTodayISO()
+  // Registration always happens in the sheet; the ref keeps the callback out
+  // of the simulation memo's dependencies.
+  const openAbonoSheet = useRef<() => void>(() => {})
+  openAbonoSheet.current = () => navigation.navigate('SimularAbonoSheet', { debtId })
+  const abono = useMemo(() => {
+    if (!debt || !schedule || debt.balance <= 0) return undefined
+    // A payment made today must not apply to installments that fell due
+    // earlier: same guard the simulation sheet enforces.
+    const first = schedule.rows[0]
+    if (!first || first.dateISO < todayISO) return undefined
+    return {
+      debt,
+      baseline: schedule,
+      onRegister: () => openAbonoSheet.current(),
+    }
+  }, [debt, schedule, todayISO])
 
   if (!debt || !schedule) {
     return (
@@ -402,6 +420,7 @@ function DebtDetail({
                   completed={completed}
                   partial={!!openInstallment}
                   statement={hasStatementOverride}
+                  abono={abono}
                 />
               ) : null}
               {nextInstallment || lastPayment ? (
