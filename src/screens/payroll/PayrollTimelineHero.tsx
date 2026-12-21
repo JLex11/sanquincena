@@ -107,7 +107,7 @@ export function PayrollTimelineHero({
               height: 16,
               top: -5,
             }}
-            style={{ background: colors.onPrimaryContainer }}
+            style={{ background: colors.onSurface }}
           />
           <View
             layout={{

@@ -200,6 +200,11 @@ export function PocketCarousel({
   )
   const cardWidth = pocketCardWidth(viewport, visiblePockets.length, gap, minimum)
   const lastOffset = useRef(0)
+  // Sticky selection during the pan: centring a spent pocket would otherwise
+  // dispatch `undefined` and pivot the hero to the total several times in one
+  // gesture, so the last positive pocket stays selected (the List exposes no
+  // settle event to resolve the resting index afterwards).
+  const lastPositiveFocus = useRef<PocketId | undefined>(undefined)
   const stride = cardWidth + gap
   const scrollToPocket = (offset: number) => {
     if (!onFocus || Math.abs(offset - lastOffset.current) < 1) return
@@ -207,7 +212,17 @@ export function PocketCarousel({
     const index = carouselIndexAt(offset, viewport, stride, visiblePockets.length)
     if (index === null) return
     const pocket = visiblePockets[index]!
-    onFocus(pocket.balance > 0 ? pocket.id : undefined)
+    if (pocket.balance > 0) {
+      lastPositiveFocus.current = pocket.id
+      onFocus(pocket.id)
+      return
+    }
+    const sticky = lastPositiveFocus.current
+    onFocus(
+      sticky !== undefined && visiblePockets.some((candidate) => candidate.id === sticky)
+        ? sticky
+        : undefined,
+    )
   }
   const items = useMemo<ListItem<PocketListTypes, 'pocket'>[]>(() => {
     return cards.map(({ pocket, impact }) => ({

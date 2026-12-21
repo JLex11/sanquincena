@@ -1,9 +1,8 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
+import { ChartColumn, ChartColumns } from '../../components/ChartColumns'
 import { SelectField, SheetFormLayout } from '../../components/ui'
-import { useAccessibility } from '../../components/ui/useAccessibility'
-import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type { VehicleSavingsItem, VehicleYearHit, VehicleYearMonth } from '../../domain/vehicles'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -31,22 +30,14 @@ function MonthBar({
   onPress: () => void
 }) {
   const { colors, radii, spacing, typography } = useTheme()
-  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
-  useAccessibility(
-    viewRef,
-    `${monthName(month)}, ${formatCOP(month.total)}${selected ? ', seleccionado' : ''}`,
-    'button',
-    true,
-    false,
-    onPress,
-  )
   const height = month.total > 0 ? Math.max(6, Math.round((BAR_HEIGHT * month.total) / maximum)) : 3
   return (
-    <View
-      ref={viewRef}
-      gestureRecognizers={gestureRecognizers}
-      isUserInteractionEnabled
-      layout={{ flex: 1, alignItems: 'center', gap: spacing.sm }}
+    <ChartColumn
+      id={`moto-month-${month.monthISO}`}
+      label={`${monthName(month)}, ${formatCOP(month.total)}${selected ? ', seleccionado' : ''}`}
+      height={BAR_HEIGHT + spacing.sm + typography.labelSm.lineHeight}
+      gap={spacing.sm}
+      onPress={onPress}
     >
       <View
         layout={{
@@ -72,7 +63,7 @@ function MonthBar({
       >
         {month.label}
       </Text>
-    </View>
+    </ChartColumn>
   )
 }
 
@@ -138,7 +129,13 @@ export function MotoCalendarioSheet() {
             value={selected.monthISO}
             onChange={setSelectedMonth}
           />
-          <View layout={{ flexDirection: 'row' }}>
+          <ChartColumns
+            count={months.length}
+            onSelect={(index) => {
+              const next = months[index]
+              if (next) setSelectedMonth(next.monthISO)
+            }}
+          >
             {months.map((month) => (
               <MonthBar
                 key={month.monthISO}
@@ -148,7 +145,7 @@ export function MotoCalendarioSheet() {
                 onPress={() => setSelectedMonth(month.monthISO)}
               />
             ))}
-          </View>
+          </ChartColumns>
           <MotoDivider />
           <MotoSectionTitle
             title={monthName(selected)}

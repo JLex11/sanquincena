@@ -245,6 +245,16 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
     !error && (canTransfer || (amount === 0 && hasDestination && sourceBalance >= 1))
       ? transferPreview(sourceBalance, destinationBalance, amount)
       : undefined
+  // The divider (and its reserve strip) stays mounted while the amount exceeds
+  // the source: the bar freezes at the last valid amount and the red reserved
+  // strip keeps pointing at what the transfer would use.
+  const transferBarVisible =
+    hasDestination &&
+    !error &&
+    Number.isFinite(amount) &&
+    sourceBalance > 0 &&
+    destinationBalance >= 0 &&
+    (amount > 0 || sourceBalance >= 1)
 
   const cancelPicker = useCallback(() => setPicker(null), [])
   const leavePicker = picker ? cancelPicker : undefined
@@ -595,9 +605,8 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               />
             </View>
           ) : null}
-          {preview?.showBars ? (
+          {transferBarVisible ? (
             <TransferPreview
-              preview={preview}
               sourceColor={sourceColor}
               destinationColor={destinationColor}
               reserve={reserve}
@@ -621,7 +630,7 @@ export function TransferirBolsillosSheet({ navigation, route }: TransferirBolsil
               <Text {...typography.labelMd} color={colors.onSurface}>
                 Monto a transferir
               </Text>
-              {preview?.showBars ? (
+              {transferBarVisible ? (
                 <View layout={{ flexGrow: 1, alignItems: 'flex-end' }}>
                   <Button
                     variant="ghost"

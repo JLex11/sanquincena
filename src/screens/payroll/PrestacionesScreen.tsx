@@ -80,7 +80,11 @@ function AccrualRow({
           style={{ tintColor: colors.onSurfaceVariant }}
         />
       </View>
-      <ProgressBar value={payout.accruedToDate / payout.amount} animated={false} />
+      <ProgressBar
+        value={payout.accruedToDate / payout.amount}
+        tone={warning ? 'warning' : 'primary'}
+        animated={false}
+      />
       <View
         layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
       >

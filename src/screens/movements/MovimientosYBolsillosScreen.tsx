@@ -434,22 +434,27 @@ function LiquidityHero({
 
 function ControlRow({
   summary,
+  summaryLines,
+  tabular = false,
   title,
   icon,
   over = 0,
   onPress,
 }: {
   summary?: string
+  /** Amount captions that split into two lines when the text would wrap. */
+  summaryLines?: readonly string[]
+  tabular?: boolean
   title: string
   icon: 'calendar' | 'chart'
   over?: number
   onPress: () => void
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, fonts, spacing, typography } = useTheme()
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
   useAccessibility(
     viewRef,
-    [title, summary].filter(Boolean).join('. '),
+    [title, summary ?? summaryLines?.join(' ')].filter(Boolean).join('. '),
     'button',
     true,
     false,
@@ -472,8 +477,23 @@ function ControlRow({
         <Text {...typography.titleLg} color={colors.onSurface}>
           {title}
         </Text>
-        {summary ? (
-          <Text {...typography.bodySm} color={over ? colors.error : colors.onSurfaceVariant}>
+        {summaryLines ? (
+          summaryLines.map((line) => (
+            <Text
+              key={line}
+              {...typography.bodySm}
+              font={tabular ? fonts.tabularRegular : undefined}
+              color={over ? colors.error : colors.onSurfaceVariant}
+            >
+              {line}
+            </Text>
+          ))
+        ) : summary ? (
+          <Text
+            {...typography.bodySm}
+            font={tabular ? fonts.tabularRegular : undefined}
+            color={over ? colors.error : colors.onSurfaceVariant}
+          >
             {summary}
           </Text>
         ) : null}
@@ -674,6 +694,9 @@ function MovimientosYBolsillosScreenContent({
   const annualSubscriptions = subscriptions
     .filter((item) => item.confirmed)
     .reduce((sum, item) => sum + subscriptionImpact(item), 0)
+  // Same criterion as the subscriptions sheet: two lines when the year figure
+  // would wrap at the system font scale.
+  const subscriptionsStacked = fontScale > 1.2 || formatCOP(annualSubscriptions).length > 12
   const pocketNameFor = useCallback((id: PocketId) => pocketDisplayLabelById(state, id), [state])
 
   const openSaldoInicial = useCallback(
@@ -716,11 +739,7 @@ function MovimientosYBolsillosScreenContent({
         )}
         {distribution ? (
           <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-            {selected
-              ? `${selected.share} ${selected.basis}`
-              : active.some((p) => p.balance < 0)
-                ? 'Reparto de saldos positivos'
-                : `${active.length} bolsillos`}
+            {selected ? `${selected.share} ${selected.basis}` : 'Reparto de los saldos positivos'}
           </Text>
         ) : null}
         {distribution ? (
@@ -948,11 +967,22 @@ function MovimientosYBolsillosScreenContent({
                 title="Suscripciones"
                 summary={
                   annualSubscriptions
-                    ? `${formatCOP(annualSubscriptions / 12)}/mes · ${formatCOP(annualSubscriptions)}/año estimados`
+                    ? subscriptionsStacked
+                      ? undefined
+                      : `${formatCOP(annualSubscriptions / 12)}/mes · ${formatCOP(annualSubscriptions)}/año estimados`
                     : subscriptions.length
                       ? 'Revisar posibles suscripciones'
                       : 'Ver calendario y añadir cobros'
                 }
+                summaryLines={
+                  annualSubscriptions && subscriptionsStacked
+                    ? [
+                        `${formatCOP(annualSubscriptions / 12)}/mes`,
+                        `${formatCOP(annualSubscriptions)}/año estimados`,
+                      ]
+                    : undefined
+                }
+                tabular={annualSubscriptions > 0}
                 onPress={() => navigation.navigate('ControlSheet', { section: 'subscriptions' })}
               />
               {state.rules.some((rule) => rule.kind === 'expense') ? (

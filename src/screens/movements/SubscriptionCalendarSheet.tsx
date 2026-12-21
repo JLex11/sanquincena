@@ -72,13 +72,7 @@ function BillingGrid({
                     key={date}
                     {...typography.bodyMd}
                     textAlign="center"
-                    color={
-                      date === today
-                        ? colors.primary
-                        : date < today
-                          ? colors.outline
-                          : colors.onSurfaceVariant
-                    }
+                    color={date === today ? colors.primary : colors.onSurfaceVariant}
                     layout={{ flex: 1 }}
                   >
                     {day}
@@ -89,7 +83,7 @@ function BillingGrid({
                   key={date}
                   variant="ghost"
                   size="sm"
-                  layout={{ flex: 1, paddingHorizontal: 0, paddingVertical: 0 }}
+                  layout={{ flex: 1, minHeight: 44, paddingHorizontal: 0, paddingVertical: 0 }}
                   accessibilityIdentifier={`subscription-day-${date}`}
                   accessibilityLabel={`${formatSpanishDate(date)}. ${formatCOP(amount)} en cobros. ${active ? 'Ver mes completo' : 'Ver cobros del día'}`}
                   onPress={() => onSelect(date)}

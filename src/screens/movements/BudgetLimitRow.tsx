@@ -105,10 +105,14 @@ export function BudgetLimitRow({
                     cornerRadius: radii.full,
                   }}
                 >
+                  {/* Spent without a limit yet: the chart neutral for spend (moto
+                      «otro», assistant expense columns) — readable on this
+                      surfaceContainerHigh track; outlineVariant and
+                      surfaceContainerHigh would merge into it. */}
                   {used > 0 ? (
                     <View
                       layout={{ flex: used }}
-                      style={{ background: limit ? color : colors.outline }}
+                      style={{ background: limit ? color : colors.onSurfaceVariant }}
                     />
                   ) : null}
                   {end > used ? (
@@ -158,7 +162,7 @@ export function BudgetLimitRow({
       >
         <Text
           {...typography.labelMd}
-          font={fonts.textTabular}
+          font={fonts.tabularRegular}
           color={colors.onSurface}
         >{`Gastado ${formatCOP(spent)}`}</Text>
         {limit > 0 ? (

@@ -19,12 +19,11 @@ import {
   needsFineTransfer,
   stepTransfer,
   transferAmountAt,
-  type transferPreview,
+  transferRenderAmounts,
   type transferReserve,
 } from './TransferPreviewModel'
 
 interface TransferPreviewProps {
-  preview: ReturnType<typeof transferPreview>
   destinationName: string
   sourceBalance: number
   destinationBalance: number
@@ -36,15 +35,65 @@ interface TransferPreviewProps {
   onChange: (value: number) => void
 }
 
+/** Overlay on the share bar marking funds committed to other rules: the muted
+ * part stays reserved and the red part would be used by this transfer. It does
+ * not depend on the preview, so it survives an amount that exceeds the source. */
+function ReserveStrip({
+  reserve,
+  total,
+}: {
+  reserve: ReturnType<typeof transferReserve>
+  total: number
+}) {
+  const { colors, radii, spacing } = useTheme()
+  if (reserve.reserved <= 0) return null
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      layout={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        flexDirection: 'row',
+        paddingHorizontal: THUMB_SIZE / 2,
+        alignItems: 'flex-end',
+        paddingBottom: spacing.xs,
+      }}
+    >
+      <View
+        layout={{
+          flex: ((reserve.reserved - reserve.used) / total) * 100,
+          height: spacing.xs,
+        }}
+        style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
+      />
+      <View
+        layout={{ flex: (reserve.used / total) * 100, height: spacing.xs }}
+        style={{ background: colors.error, cornerRadius: radii.full }}
+      />
+      <View layout={{ flex: ((total - reserve.reserved) / total) * 100 }} />
+    </View>
+  )
+}
+
 function BalanceDivider(props: TransferPreviewProps) {
   const { colors, radii, spacing } = useTheme()
-  const { sourceBalance, destinationBalance, preview } = props
+  const { sourceBalance, destinationBalance } = props
   const total = sourceBalance + destinationBalance
   const initialShare = (sourceBalance / total) * 100
-  const share = (preview.sourceAfter / total) * 100
+  // Past the source balance the bar freezes at the last valid amount: an empty
+  // source with the destination keeping everything typed so far.
+  const { sourceAfter, destinationAfter } = transferRenderAmounts(
+    sourceBalance,
+    destinationBalance,
+    props.amount,
+  )
+  const share = (sourceAfter / total) * 100
   const segments = [
-    { id: 'from', balance: preview.sourceAfter, color: props.sourceColor },
-    { id: 'to', balance: preview.destinationAfter, color: props.destinationColor },
+    { id: 'from', balance: sourceAfter, color: props.sourceColor },
+    { id: 'to', balance: destinationAfter, color: props.destinationColor },
   ]
   const overlay = {
     position: 'absolute',
@@ -125,30 +174,7 @@ function BalanceDivider(props: TransferPreviewProps) {
       <View isUserInteractionEnabled={false} layout={{ paddingHorizontal: THUMB_SIZE / 2 }}>
         <ShareBar idPrefix="transfer-share" segments={segments} />
       </View>
-      {props.reserve.reserved > 0 ? (
-        <View
-          isUserInteractionEnabled={false}
-          layout={{
-            ...overlay,
-            paddingHorizontal: THUMB_SIZE / 2,
-            alignItems: 'flex-end',
-            paddingBottom: spacing.xs,
-          }}
-        >
-          <View
-            layout={{
-              flex: ((props.reserve.reserved - props.reserve.used) / total) * 100,
-              height: spacing.xs,
-            }}
-            style={{ background: colors.onSurfaceVariant, cornerRadius: radii.full }}
-          />
-          <View
-            layout={{ flex: (props.reserve.used / total) * 100, height: spacing.xs }}
-            style={{ background: colors.error, cornerRadius: radii.full }}
-          />
-          <View layout={{ flex: ((total - props.reserve.reserved) / total) * 100 }} />
-        </View>
-      ) : null}
+      <ReserveStrip reserve={props.reserve} total={total} />
       {/* Both centers travel over the same width, including at the ends of the bar. */}
       <View isUserInteractionEnabled layout={overlay}>
         <View

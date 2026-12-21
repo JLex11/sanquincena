@@ -5,6 +5,7 @@ import {
   stepTransfer,
   transferAmountAt,
   transferPreview,
+  transferRenderAmounts,
   transferReserve,
 } from '../TransferPreviewModel'
 
@@ -80,5 +81,29 @@ describe('transfer preview', () => {
       showBars: false,
     })
     expect(transferPreview(100, -30, 80).showBars).toBe(false)
+  })
+})
+
+describe('render amounts freeze the bar past the source balance', () => {
+  test('valid amounts keep the exact preview shares', () => {
+    expect(transferRenderAmounts(540_000, 60_000, 0)).toEqual({
+      sourceAfter: 540_000,
+      destinationAfter: 60_000,
+    })
+    expect(transferRenderAmounts(100.75, 9.25, 39.6)).toEqual({
+      sourceAfter: 60.75,
+      destinationAfter: 49.25,
+    })
+  })
+
+  test('an amount above the source clamps to an empty source instead of a negative share', () => {
+    expect(transferRenderAmounts(100_000, 250_000, 100_000)).toEqual({
+      sourceAfter: 0,
+      destinationAfter: 350_000,
+    })
+    expect(transferRenderAmounts(100_000, 250_000, 150_000)).toEqual({
+      sourceAfter: 0,
+      destinationAfter: 400_000,
+    })
   })
 })

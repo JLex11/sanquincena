@@ -44,3 +44,17 @@ export function transferPreview(sourceBalance: number, destinationBalance: numbe
     showBars: destinationBalance >= 0 && sourceBalance >= pesos,
   }
 }
+
+/** Values for rendering the divider: past the source balance the bar freezes at
+ * the last valid amount (an empty source) instead of unhinging the layout. */
+export function transferRenderAmounts(
+  sourceBalance: number,
+  destinationBalance: number,
+  amount: number,
+) {
+  const pesos = Math.round(amount)
+  return {
+    sourceAfter: Math.max(0, sourceBalance - pesos),
+    destinationAfter: destinationBalance + pesos,
+  }
+}

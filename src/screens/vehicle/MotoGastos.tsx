@@ -60,15 +60,20 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
     setShown(3)
   }
   const total = period === 'month' ? summary.spentThisMonth : summary.spentLast12Months
-  const amount = formatCOP(selected?.net ?? total)
+  const amount = formatCOP(Math.abs(selected?.net ?? total))
+  // Series tokens only: no text or line fills, and warning/error stay reserved
+  // for urgency. The token set offers three data hues plus the spend neutral, so
+  // the two insurances share tertiary and impuesto/tecno reuse secondary/accent
+  // (rarely neighbours); titles and row icons disambiguate, like uncategorized
+  // rows already do with the neutral.
   const palette = {
     gasolina: colors.primary,
-    mantenimiento: colors.warning,
-    parqueadero: colors.accent,
+    mantenimiento: colors.accent,
+    parqueadero: colors.secondary,
     soat: colors.tertiary,
-    seguro: colors.secondary,
-    impuesto: colors.onWarningContainer,
-    tecno: colors.outline,
+    seguro: colors.tertiary,
+    impuesto: colors.secondary,
+    tecno: colors.accent,
     otro: colors.onSurfaceVariant,
   }
   const colorFor = (kind?: VehicleExpenseKind) => palette[kind ?? 'otro']
@@ -83,7 +88,7 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
   const subtitle = selected
     ? selected.share
       ? `${selected.label} · ${selected.share} ${credits ? 'del reparto' : 'del gasto'}`
-      : `${selected.label} · Saldo a favor`
+      : `${selected.label} · A favor ${formatCOP(Math.abs(selected.net))}`
     : period === 'month'
       ? formatSpanishDate(todayISO, 'monthYear')
       : 'Últimos 12 meses'
@@ -216,7 +221,7 @@ function MotoSpending({ summary }: { summary: VehicleSummary }) {
                   highlighted={selected === row}
                   title={label}
                   detail={`${share ?? 'A favor'} · ${detail}`}
-                  amount={net}
+                  amount={Math.abs(net)}
                   expanded={active}
                   onPress={() => select(active ? undefined : label)}
                 />
