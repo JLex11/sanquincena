@@ -283,6 +283,10 @@ export function DebtsAnswer({
   const [committedAmount, setCommittedAmount] = useState<number>(EXTRA_PAYMENT_PRESETS[0])
   const [targetDebtId, setTargetDebtId] = useState<string | undefined>(undefined)
   const [strategy, setStrategy] = useState<DebtStrategy>('avalanche')
+  // Last preview of the active slider gesture. The release can land in the
+  // same frame as the final drag move, when AmountSlider reports the previous
+  // frame's value; the last preview is the one the user saw on screen.
+  const extraPreviewRef = useRef<number | null>(null)
 
   const totalLabel = formatCOP(answer.total)
   const nextPayment = answer.nextPayment
@@ -389,12 +393,22 @@ export function DebtsAnswer({
   )
   useAccessibility(impactRef, impactA11yLabel, 'text', true, false, () => {})
 
+  // Commit settles slider and pulse on the same number: the last preview when
+  // the gesture just ended, or the reported value for typed/restored amounts.
+  const commitExtra = (value: number) => {
+    const final = extraPreviewRef.current ?? value
+    extraPreviewRef.current = null
+    setExtraAmount(final)
+    setCommittedAmount(final)
+  }
+
   const applyPreset = (amount: number) => {
     setExtraAmount(amount)
     setCommittedAmount(amount)
   }
 
   const resetSimulator = () => {
+    extraPreviewRef.current = null
     setExtraAmount(EXTRA_PAYMENT_PRESETS[0])
     setCommittedAmount(EXTRA_PAYMENT_PRESETS[0])
     setTargetDebtId(undefined)
@@ -543,8 +557,11 @@ export function DebtsAnswer({
                 label="Abono extra mensual"
                 value={extraAmount}
                 suggestedMax={suggestedMax}
-                onChange={setExtraAmount}
-                onChangeEnd={setCommittedAmount}
+                onChange={(value) => {
+                  extraPreviewRef.current = value
+                  setExtraAmount(value)
+                }}
+                onChangeEnd={commitExtra}
               />
 
               <View layout={{ flexDirection: 'row', gap: spacing.sm }}>

@@ -11,14 +11,14 @@ import {
   trendMonthAccessibleLabel,
   trendMonthLabel,
 } from './answerLabels'
-import { chatBarColumnHeight } from './chatBarChartModel'
+import { chatBarColumnHeight, chatBarStackHeights, chatBarStackScale } from './chatBarChartModel'
 
 /** Default plot height; the month-label row sits below it. */
 export const CHAT_BAR_CHART_HEIGHT = 132
 
 const BAR_MIN_HEIGHT = 3
-const ZERO_BAR_HEIGHT = 2
-const BAR_GAP = 2
+/** Zero stub: same neutral language as Historial's empty days. */
+const ZERO_BAR_OPACITY = 0.19
 /** Non-selected columns recede like the rest of the app's charts. */
 const DIMMED_OPACITY = 0.38
 
@@ -28,17 +28,6 @@ export interface ChatBarChartProps {
   height?: number
   selectedMonthISO?: string
   onSelectMonth?: (monthISO: string | undefined) => void
-}
-
-interface ChartBarProps {
-  height: number
-  color: string
-  maxWidth: number
-  cornerRadius: number
-}
-
-function ChartBar({ height, color, maxWidth, cornerRadius }: ChartBarProps) {
-  return <View layout={{ flex: 1, maxWidth, height }} style={{ background: color, cornerRadius }} />
 }
 
 interface MonthColumnProps {
@@ -74,10 +63,17 @@ function MonthColumn({
 
   const expenseRatio = trendBarRatio(month.expense, maxValue)
   const incomeRatio = trendBarRatio(month.income, maxValue)
-  const expenseHeight =
-    expenseRatio > 0 ? Math.max(BAR_MIN_HEIGHT, expenseRatio * plotHeight) : ZERO_BAR_HEIGHT
-  const incomeHeight =
-    incomeRatio > 0 ? Math.max(BAR_MIN_HEIGHT, incomeRatio * plotHeight) : ZERO_BAR_HEIGHT
+  const expenseHeight = expenseRatio > 0 ? Math.max(BAR_MIN_HEIGHT, expenseRatio * plotHeight) : 0
+  const incomeHeight = incomeRatio > 0 ? Math.max(BAR_MIN_HEIGHT, incomeRatio * plotHeight) : 0
+  const hasBar = (mode === 'expense' ? expenseRatio : incomeRatio) > 0
+  // 'both' mirrors Historial y Cierre: income stacked over expense, height = total.
+  const stack = chatBarStackHeights({
+    income: month.income,
+    expense: month.expense,
+    maxValue,
+    plotHeight,
+    minBarHeight: spacing.xs,
+  })
 
   const baseLabel = trendMonthAccessibleLabel(month, mode)
   const label = isSelected ? `${baseLabel}. Seleccionado. Toca para ver todos los meses` : baseLabel
@@ -111,44 +107,49 @@ function MonthColumn({
       {mode === 'both' ? (
         <View
           layout={{
-            flexDirection: 'row',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            gap: BAR_GAP,
             width: '100%',
-            height: plotHeight,
+            maxWidth: 44,
+            height: stack.total > 0 ? stack.bar : spacing.xs,
+            overflow: 'hidden',
           }}
-          style={{ opacity: isDimmed ? DIMMED_OPACITY : 1 }}
+          style={{
+            cornerRadius: stack.total > 0 ? radii.sm : radii.full,
+            opacity: stack.total > 0 ? (isDimmed ? DIMMED_OPACITY : 1) : ZERO_BAR_OPACITY,
+          }}
         >
-          <ChartBar
-            height={expenseHeight}
-            color={expenseRatio > 0 ? expenseColor : colors.outlineVariant}
-            maxWidth={spacing.md}
-            cornerRadius={radii.sm}
-          />
-          <ChartBar
-            height={incomeHeight}
-            color={incomeRatio > 0 ? incomeColor : colors.outlineVariant}
-            maxWidth={spacing.md}
-            cornerRadius={radii.sm}
-          />
+          {stack.total > 0 ? (
+            <>
+              <View
+                layout={{ height: stack.income, width: '100%' }}
+                style={{ background: incomeColor }}
+              />
+              <View
+                layout={{ height: stack.expense, width: '100%' }}
+                style={{ background: expenseColor }}
+              />
+            </>
+          ) : (
+            <View
+              layout={{ height: spacing.xs, width: '100%' }}
+              style={{ background: colors.onSurfaceVariant }}
+            />
+          )}
         </View>
       ) : (
         <View
           layout={{
             width: '100%',
             maxWidth: 44,
-            height: mode === 'expense' ? expenseHeight : incomeHeight,
+            height: hasBar ? (mode === 'expense' ? expenseHeight : incomeHeight) : spacing.xs,
           }}
           style={{
-            background:
-              (mode === 'expense' ? expenseRatio : incomeRatio) > 0
-                ? mode === 'expense'
-                  ? expenseColor
-                  : incomeColor
-                : colors.outlineVariant,
-            cornerRadius: radii.sm,
-            opacity: isDimmed ? DIMMED_OPACITY : 1,
+            background: hasBar
+              ? mode === 'expense'
+                ? expenseColor
+                : incomeColor
+              : colors.onSurfaceVariant,
+            cornerRadius: hasBar ? radii.sm : radii.full,
+            opacity: hasBar ? (isDimmed ? DIMMED_OPACITY : 1) : ZERO_BAR_OPACITY,
           }}
         />
       )}
@@ -247,7 +248,8 @@ export function ChatBarChart({
 
   const plotHeight =
     Number.isFinite(height) && height > 0 ? Math.max(32, Math.round(height)) : CHAT_BAR_CHART_HEIGHT
-  const maxValue = trendBarScale(months, mode)
+  // 'both' scales by the month total (stacked columns); single modes by series peak.
+  const maxValue = mode === 'both' ? chatBarStackScale(months) : trendBarScale(months, mode)
   if (months.length > (fontScale > 1.1 ? 4 : 6)) {
     return (
       <LongChart

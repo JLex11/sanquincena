@@ -61,6 +61,18 @@ export function AffordabilityAnswerCard({
   const [price, setPrice] = useState(detail.targetAmount)
   const [committedPrice, setCommittedPrice] = useState(detail.targetAmount)
   const [floor, setFloor] = useState(detail.baseFloor)
+  // Last preview of the active slider gesture. The release can land in the
+  // same frame as the final drag move, when AmountSlider reports the previous
+  // frame's value; the last preview is the one the user saw on screen.
+  const pricePreviewRef = useRef<number | null>(null)
+  // Commit settles slider and pulse on the same number: the last preview when
+  // the gesture just ended, or the reported value for typed/restored amounts.
+  const commitPrice = (value: number) => {
+    const final = pricePreviewRef.current ?? value
+    pricePreviewRef.current = null
+    setPrice(final)
+    setCommittedPrice(final)
+  }
 
   const floorPresets = useMemo(() => projectionFloorPresets(detail.baseFloor), [detail.baseFloor])
   const suggestedMax = useMemo(() => {
@@ -116,8 +128,11 @@ export function AffordabilityAnswerCard({
             label="Precio de la compra"
             value={price}
             suggestedMax={suggestedMax}
-            onChange={setPrice}
-            onChangeEnd={setCommittedPrice}
+            onChange={(value) => {
+              pricePreviewRef.current = value
+              setPrice(value)
+            }}
+            onChangeEnd={commitPrice}
           />
           <View layout={{ gap: spacing.xs }}>
             <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
@@ -230,6 +245,7 @@ export function AffordabilityAnswerCard({
             title="Restablecer"
             accessibilityLabel="Restablecer simulación de compra"
             onPress={() => {
+              pricePreviewRef.current = null
               setPrice(detail.targetAmount)
               setCommittedPrice(detail.targetAmount)
               setFloor(detail.baseFloor)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { chatBarColumnHeight } from '../chatBarChartModel'
+import { chatBarColumnHeight, chatBarStackHeights, chatBarStackScale } from '../chatBarChartModel'
 
 describe('chatBarColumnHeight', () => {
   const plotHeight = 132
@@ -100,5 +100,75 @@ describe('fila del carrusel largo (contrato del wrapper)', () => {
       expect(Number.isFinite(height)).toBe(true)
       expect(height).toBeGreaterThanOrEqual(132)
     }
+  })
+})
+
+describe('chatBarStackScale', () => {
+  test('usa el total del mes pico (ingreso + gasto), no el valor suelto mayor', () => {
+    const months = [
+      { income: 300, expense: 100 },
+      { income: 0, expense: 500 },
+      { income: 250, expense: 250 },
+    ]
+    expect(chatBarStackScale(months)).toBe(500)
+  })
+
+  test('series vacías o inválidas caen al piso 1', () => {
+    expect(chatBarStackScale([])).toBe(1)
+    expect(chatBarStackScale([{ income: Number.NaN, expense: -5 }])).toBe(1)
+  })
+})
+
+describe('chatBarStackHeights (apilado tipo Historial)', () => {
+  test('ingreso arriba, gasto abajo, altura = total relativo al pico', () => {
+    const stack = chatBarStackHeights({
+      income: 300,
+      expense: 100,
+      maxValue: 400,
+      plotHeight: 120,
+      minBarHeight: 4,
+    })
+    expect(stack.total).toBe(400)
+    expect(stack.bar).toBe(120)
+    expect(stack.income).toBe(90)
+    expect(stack.expense).toBe(30)
+    expect(stack.income + stack.expense).toBe(stack.bar)
+  })
+
+  test('mes sin datos colapsa a 0 y quien lo pinta usa el stub neutro', () => {
+    expect(
+      chatBarStackHeights({
+        income: 0,
+        expense: 0,
+        maxValue: 400,
+        plotHeight: 120,
+        minBarHeight: 4,
+      }),
+    ).toEqual({ bar: 0, income: 0, expense: 0, total: 0 })
+  })
+
+  test('un solo tramo llena la barra completa', () => {
+    const onlyExpense = chatBarStackHeights({
+      income: 0,
+      expense: 200,
+      maxValue: 400,
+      plotHeight: 100,
+      minBarHeight: 4,
+    })
+    expect(onlyExpense.income).toBe(0)
+    expect(onlyExpense.expense).toBe(onlyExpense.bar)
+  })
+
+  test('totales pequeños no bajan del alto mínimo y conservan la proporción', () => {
+    const stack = chatBarStackHeights({
+      income: 1,
+      expense: 1,
+      maxValue: 100_000,
+      plotHeight: 120,
+      minBarHeight: 4,
+    })
+    expect(stack.bar).toBe(4)
+    expect(stack.income).toBe(2)
+    expect(stack.income + stack.expense).toBe(stack.bar)
   })
 })

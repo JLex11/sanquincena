@@ -2,7 +2,10 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { createContext, type ReactNode, type RefObject, useContext } from 'react'
 import { Badge, Card } from '../../../../components/ui'
 import type { QueryScope } from '../../../../domain/chat/query/types'
+import type { Pocket } from '../../../../domain/types'
+import { FinancialStateContext } from '../../../../state/financialSelectors'
 import { type ThemePalette, useTheme } from '../../../../theme/tokens'
+import { pocketColor } from '../../../movements/pocketColor'
 import { scopeBadgeTone, scopeLabel, shareBarWidth } from './answerLabels'
 
 export interface ScopeBadgeProps {
@@ -114,6 +117,37 @@ export function AnswerAmount({
 /** Ordered categorical palette for stacked distribution bars and dot legends. */
 export function answerSharePalette(colors: ThemePalette): readonly string[] {
   return [colors.primary, colors.warning, colors.tertiary, colors.outline, colors.secondary]
+}
+
+/** Pockets for identity colors; empty when no store provider wraps the tree (tests, previews). */
+export function useBalancePockets(): readonly Pocket[] {
+  const state = useContext(FinancialStateContext)
+  return state?.pockets ?? []
+}
+
+/**
+ * Color of one balance row: rows backed by a pocket reuse that pocket's
+ * identity color (the one the pocket carousel, Mi moto and the transfer form
+ * already use); unmatched rows fall back to the positional share palette.
+ */
+export function balanceRowColor({
+  colors,
+  pockets,
+  row,
+  index,
+  palette,
+}: {
+  colors: ThemePalette
+  pockets: readonly Pocket[]
+  row: { id?: string; label: string }
+  index: number
+  palette: readonly string[]
+}): string {
+  const key = row.id ?? row.label
+  const pocket =
+    pockets.find((item) => item.id === key) ?? pockets.find((item) => item.name === key)
+  if (pocket) return pocketColor(colors, pockets, pocket.id)
+  return palette[index % palette.length]
 }
 
 export interface StackedShareSegment {

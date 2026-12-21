@@ -15,11 +15,13 @@ import {
   AnswerFooter,
   AnswerFrame,
   answerSharePalette,
+  balanceRowColor,
   HorizontalBar,
   MetricGridCell,
   ScopeBadge,
   ShareDot,
   StackedShareBar,
+  useBalancePockets,
 } from './answerParts'
 import { InsightBlock, MetricGridBlock, PresentationBlocks } from './PresentationBlocks'
 import type { AnswerHandlers } from './types'
@@ -60,6 +62,7 @@ const icons = {
 
 function MetricRows({ answer, grid }: MetricAnswerProps & { grid: boolean }) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const pockets = useBalancePockets()
   const detail = answer.detail
   if (!detail || !('rows' in detail) || detail.kind === 'rate_comparison' || !detail.rows.length) {
     return null
@@ -71,6 +74,12 @@ function MetricRows({ answer, grid }: MetricAnswerProps & { grid: boolean }) {
     answer.amount > 0 &&
     detail.rows.every((row) => row.amount >= 0)
   const palette = answerSharePalette(colors)
+  // Balance rows are pockets: keep each pocket's identity color along the bar
+  // and its dot; other metrics keep the positional palette.
+  const rowColor = (row: (typeof detail.rows)[number], index: number): string =>
+    detail.kind === 'balance'
+      ? balanceRowColor({ colors, pockets, row, index, palette })
+      : palette[index % palette.length]
 
   if (grid) return <MetricGridBlock rows={detail.rows} divider />
 
@@ -82,7 +91,7 @@ function MetricRows({ answer, grid }: MetricAnswerProps & { grid: boolean }) {
           segments={detail.rows.map((row, index) => ({
             key: row.id ?? row.label,
             share: row.amount / answer.amount,
-            color: palette[index % palette.length],
+            color: rowColor(row, index),
           }))}
         />
       ) : (
@@ -102,7 +111,7 @@ function MetricRows({ answer, grid }: MetricAnswerProps & { grid: boolean }) {
                   paddingVertical: showShares ? 2 : spacing.sm,
                 }}
               >
-                {showShares ? <ShareDot color={palette[index % palette.length]} /> : null}
+                {showShares ? <ShareDot color={rowColor(row, index)} /> : null}
                 <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
                   <Text
                     {...typography.bodyMd}

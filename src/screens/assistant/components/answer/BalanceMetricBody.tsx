@@ -14,9 +14,11 @@ import {
   AnswerDivider,
   AnswerFrame,
   answerSharePalette,
+  balanceRowColor,
   ScopeBadge,
   ShareDot,
   StackedShareBar,
+  useBalancePockets,
 } from './answerParts'
 import { PresentationBlocks } from './PresentationBlocks'
 
@@ -159,6 +161,7 @@ export function InteractiveBalanceAnswer({
   const summaryRef = useRef<ViewRef | null>(null)
   const [excludedKeys, setExcludedKeys] = useState<ReadonlySet<string>>(() => new Set())
   const palette = answerSharePalette(colors)
+  const pockets = useBalancePockets()
 
   const { includedTotal, excludedCount, shares } = useMemo(
     () => computeBalanceSelection(rows, excludedKeys),
@@ -187,11 +190,11 @@ export function InteractiveBalanceAnswer({
           {
             key: balanceRowKey(row, index),
             share,
-            color: palette[index % palette.length],
+            color: balanceRowColor({ colors, pockets, row, index, palette }),
           },
         ]
       }),
-    [palette, rows, shares],
+    [colors, palette, pockets, rows, shares],
   )
 
   const { useValuePulse } =
@@ -253,7 +256,7 @@ export function InteractiveBalanceAnswer({
                       key={key}
                       row={row}
                       rowKey={key}
-                      dotColor={palette[index % palette.length]}
+                      dotColor={balanceRowColor({ colors, pockets, row, index, palette })}
                       share={shares[index]}
                       excluded={excludedKeys.has(key)}
                       onToggle={toggleKey}

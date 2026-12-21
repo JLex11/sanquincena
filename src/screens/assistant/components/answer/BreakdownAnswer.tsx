@@ -181,11 +181,6 @@ export function BreakdownAnswer({
           }}
         >
           <AnswerAmount label={totalLabel} negative={activeTotal < 0} />
-          {activeRows.length > 0 ? (
-            <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
-              100%
-            </Text>
-          ) : null}
         </View>
       </View>
 

@@ -40,6 +40,10 @@ export function InteractiveSimulationAnswer({
   const [committedAmount, setCommittedAmount] = useState(() =>
     Math.max(0, Math.round(params.initialAmount)),
   )
+  // Last preview of the active slider gesture. The release can land in the
+  // same frame as the final drag move, when AmountSlider reports the previous
+  // frame's value; the last preview is the one the user saw on screen.
+  const amountPreviewRef = useRef<number | null>(null)
   const [mode, setMode] = useState<WhatIfMode>(params.mode)
 
   const suggestedMax = useMemo(() => suggestedSimulationMax(params), [params])
@@ -77,6 +81,15 @@ export function InteractiveSimulationAnswer({
     () => {},
   )
 
+  // Commit settles slider and pulse on the same number: the last preview when
+  // the gesture just ended, or the reported value for typed/restored amounts.
+  const commitAmount = (value: number) => {
+    const final = amountPreviewRef.current ?? value
+    amountPreviewRef.current = null
+    setAmount(final)
+    setCommittedAmount(final)
+  }
+
   const applyPreset = (preset: number) => {
     setAmount(preset)
     setCommittedAmount(preset)
@@ -88,6 +101,7 @@ export function InteractiveSimulationAnswer({
   }
 
   const reset = () => {
+    amountPreviewRef.current = null
     const initial = Math.max(0, Math.round(params.initialAmount))
     setAmount(initial)
     setCommittedAmount(initial)
@@ -130,8 +144,11 @@ export function InteractiveSimulationAnswer({
           label={sliderLabel}
           value={amount}
           suggestedMax={suggestedMax}
-          onChange={setAmount}
-          onChangeEnd={setCommittedAmount}
+          onChange={(value) => {
+            amountPreviewRef.current = value
+            setAmount(value)
+          }}
+          onChangeEnd={commitAmount}
         />
 
         {presets.length > 0 ? (

@@ -42,6 +42,10 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
   const [simulatorOpen, setSimulatorOpen] = useState(false)
   const [purchaseAmount, setPurchaseAmount] = useState(0)
   const [committedPurchase, setCommittedPurchase] = useState(0)
+  // Last preview of the active slider gesture. The release can land in the
+  // same frame as the final drag move, when AmountSlider reports the previous
+  // frame's value; the last preview is the one the user saw on screen.
+  const purchasePreviewRef = useRef<number | null>(null)
   const [floor, setFloor] = useState(baseFloor)
   const [selectedDateISO, setSelectedDateISO] = useState<string | undefined>(undefined)
   // Chart taps and drag-scrub tick only when the inspected day changes.
@@ -54,12 +58,14 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
   }, [])
 
   const canSimulate = !readOnly && answer.points.length > 0
-  const isModified = purchaseAmount > 0 || floor !== baseFloor
+  const isModified = committedPurchase > 0 || floor !== baseFloor
   const floorPresets = useMemo(() => projectionFloorPresets(baseFloor), [baseFloor])
   const suggestedMax = useMemo(() => suggestedProjectionPurchaseMax(answer.points), [answer.points])
+  // The slider is a preview: chart and totals follow the committed value and
+  // settle when the drag ends (AmountSlider onChangeEnd).
   const simulated = useMemo(
-    () => simulateProjectionScenario(answer.points, purchaseAmount, floor),
-    [answer.points, purchaseAmount, floor],
+    () => simulateProjectionScenario(answer.points, committedPurchase, floor),
+    [answer.points, committedPurchase, floor],
   )
 
   const activePoints = simulated?.points ?? answer.points
@@ -96,12 +102,22 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
     () => {},
   )
 
+  // Slider and chart settle on the same number: the last preview when the
+  // gesture just ended, or the reported value for typed/restored amounts.
+  const commitPurchase = (value: number) => {
+    const final = purchasePreviewRef.current ?? value
+    purchasePreviewRef.current = null
+    setPurchaseAmount(final)
+    setCommittedPurchase(final)
+  }
+
   const selectFloor = (next: number) => {
     setFloor(next)
     setCommittedPurchase(purchaseAmount)
   }
 
   const resetSimulator = () => {
+    purchasePreviewRef.current = null
     setPurchaseAmount(0)
     setCommittedPurchase(0)
     setFloor(baseFloor)
@@ -224,8 +240,11 @@ export function ProjectionAnswer({ answer, readOnly = false }: ProjectionAnswerP
                 label="Compra puntual hipotética"
                 value={purchaseAmount}
                 suggestedMax={suggestedMax}
-                onChange={setPurchaseAmount}
-                onChangeEnd={setCommittedPurchase}
+                onChange={(value) => {
+                  purchasePreviewRef.current = value
+                  setPurchaseAmount(value)
+                }}
+                onChangeEnd={commitPurchase}
               />
 
               <View layout={{ gap: spacing.xs }}>
