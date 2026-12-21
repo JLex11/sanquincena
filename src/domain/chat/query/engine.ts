@@ -725,6 +725,7 @@ function buildMovements(
       caption: plural(primaryCountRows.length, 'movimiento', 'movimientos'),
     }
   } else if (spec.measure === 'largest_expense') {
+    title = 'Gasto más grande'
     let largest: QueryLedgerEntry | undefined
     for (const entry of activeCountRows(entriesForKind(primaryRows, 'expense'))) {
       if (largest === undefined || entryMagnitude(entry) > entryMagnitude(largest)) {
@@ -733,7 +734,6 @@ function buildMovements(
     }
     if (largest !== undefined) {
       amount = entryMagnitude(largest)
-      title = 'Gasto más grande'
       caption =
         largest.title +
         ' · ' +

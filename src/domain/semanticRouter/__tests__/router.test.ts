@@ -106,6 +106,24 @@ describe('semanticRouter (Fase 2)', () => {
       todayISO: TODAY,
     })
     expect(semanticNeedFor(uncategorizedDraft)).toBe('category')
+
+    const kindWordParaphrase = interpretChatMessage('donde gasto mas en comida', {
+      state,
+      todayISO: TODAY,
+    })
+    expect(semanticNeedFor(kindWordParaphrase)).toBe('query')
+
+    const explicitPayment = interpretChatMessage('pagué el arriendo', {
+      state,
+      todayISO: TODAY,
+    })
+    expect(semanticNeedFor(explicitPayment)).toBeNull()
+
+    const bareNoun = interpretChatMessage('arriendo', {
+      state,
+      todayISO: TODAY,
+    })
+    expect(semanticNeedFor(bareNoun)).toBeNull()
   })
 
   test('applySemanticQueryRoute keeps periods and pockets 100% deterministic', () => {

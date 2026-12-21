@@ -8,6 +8,22 @@ import {
 } from './normalize'
 import { isFutureProjection } from './query/projectionText'
 import { isSavingsRequest } from './query/savingsQueries'
+import {
+  AVERAGE_DAILY_MARKERS,
+  BALANCE_DIRECT_MARKERS,
+  BUDGET_MARKERS,
+  DEBT_QUERY_ONLY_MARKERS,
+  DIRECT_INSIGHT_QUERY_MARKERS,
+  hasPeriodOnlyNumbers,
+  INBOX_MARKERS,
+  LARGEST_EXPENSE_MARKERS,
+  PAYROLL_MARKERS,
+  RECEIPT_MARKERS,
+  RECEIVABLE_DIRECT_MARKERS,
+  SAFE_TO_SPEND_MARKERS,
+  UPCOMING_MARKERS,
+  YIELD_MARKERS,
+} from './query/signals'
 import type { ChatIntent, ParsedEntities } from './types'
 
 export type IntentReason =
@@ -71,6 +87,11 @@ const INTERROGATIVE_MARKERS = [
   'donde se me va',
   'en que se me va',
   'cual fue',
+  'cual es',
+  'cuales son',
+  'cuales fueron',
+  'donde gaste',
+  'como me va',
   'muestrame',
   'muestra mis',
   'lista de gastos',
@@ -125,6 +146,11 @@ const INTERROGATIVE_MARKERS = [
   'cuanto rendi',
   'cuanto rendiste',
   'cuanto he rendido',
+  'cuanto rentan',
+  'cuanto renta',
+  'rentan mis',
+  'me rentan',
+  'rentabilidad',
   'rendimiento',
   'rendimientos',
   'intereses ganados',
@@ -209,6 +235,7 @@ const PROJECTION_MARKERS = [
   'termino el mes',
   'como termina',
   'termina el mes',
+  'como me va',
 ] as const
 const DEBT_MARKERS = [
   'cuanto debo',
@@ -225,26 +252,8 @@ const RECEIVABLE_MARKERS = [
   'quien me debe',
   'quien tiene',
   'por cobrar',
-] as const
-const UPCOMING_MARKERS = [
-  'que pagos',
-  'que me falta por pagar',
-  'que falta por pagar',
-  'me falta por pagar',
-  'proximos pagos',
-  'proximo pago',
-  'que viene',
-  'que vienen',
-  'pagos vienen',
-  'que se viene',
-  'sigue pendiente',
-  'siguen pendientes',
-  'queda pendiente',
-  'quedan pendientes',
-  'se me vence',
-  'se vencen',
-  'me vence',
-  'me vencen',
+  'cuentas por cobrar',
+  'cobros',
 ] as const
 
 // A bare noun is a query, not a half-filled movement. "gastos" asks for the
@@ -291,6 +300,7 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   tarjeta: 'query_debts',
   tarjetas: 'query_debts',
   saldo: 'query_balance',
+  balance: 'query_balance',
   proyeccion: 'query_projection',
   grafica: 'query_projection',
   resumen: 'query_projection',
@@ -300,12 +310,17 @@ const BARE_QUERIES: Record<string, ChatIntent> = {
   prestaciones: 'query_projection',
   meta: 'query_projection',
   metas: 'query_projection',
+  presupuesto: 'query_movements',
+  presupuestos: 'query_movements',
+  bandeja: 'query_inbox',
+  pendientes: 'query_upcoming',
   pagos: 'query_upcoming',
   deben: 'query_receivables',
   debes: 'query_receivables',
   'quien debe': 'query_receivables',
   'quien tiene': 'query_receivables',
   cobrar: 'query_receivables',
+  cobros: 'query_receivables',
   comida: 'query_movements',
   transporte: 'query_movements',
   bolsillos: 'query_balance',
@@ -441,38 +456,6 @@ const PAYMENT_PENDING_MARKERS = [
   'q debo pagar',
 ] as const
 
-const INBOX_MARKERS = [
-  'bandeja',
-  'mensajes pendientes',
-  'mensaje pendiente',
-  'notificaciones pendientes',
-  'notificacion pendiente',
-  'mensajes por revisar',
-  'bandeja de entrada',
-  'mensaje sigue',
-  'mensajes siguen',
-  'mensaje queda',
-  'mensajes quedan',
-  'notificacion sigue',
-] as const
-
-const RECEIPT_MARKERS = [
-  'comprobantes por revisar',
-  'comprobante por revisar',
-  'comprobantes pendientes',
-  'comprobante pendiente',
-  'comprobantes tengo',
-  'que comprobantes',
-  'recibos por revisar',
-  'facturas por revisar',
-  'comprobante sigue',
-  'comprobantes siguen',
-  'comprobante queda',
-  'comprobantes quedan',
-  'recibo sigue',
-  'recibos siguen',
-] as const
-
 const TRANSFER_MARKERS = [
   'pase',
   'pasa',
@@ -507,15 +490,31 @@ function firstQueryIntent(text: string): IntentDecision | null {
   if (hasAnyPhrase(text, RECEIPT_MARKERS)) {
     return { intent: 'query_receipts', confidence: 0.85, reason: 'query_receipts' }
   }
+  // Movement insights, budgets, payroll and yields beat debt keyword matches
+  // so phrases like "mayor gasto con tarjeta" are not hijacked by "tarjeta".
+  if (
+    hasAnyPhrase(text, LARGEST_EXPENSE_MARKERS) ||
+    hasAnyPhrase(text, AVERAGE_DAILY_MARKERS) ||
+    hasAnyPhrase(text, BUDGET_MARKERS) ||
+    hasAnyPhrase(text, PAYROLL_MARKERS) ||
+    hasAnyPhrase(text, YIELD_MARKERS)
+  ) {
+    return { intent: 'query_movements', confidence: 0.8, reason: 'query_movements' }
+  }
   // "cuánto tengo que pagar" contains "cuánto tengo" but asks about payments,
   // so the balance marker must not swallow it.
-  if (hasAnyPhrase(text, BALANCE_MARKERS) && !hasAnyPhrase(text, PAYMENT_PENDING_MARKERS)) {
+  if (
+    (hasAnyPhrase(text, BALANCE_MARKERS) ||
+      hasAnyPhrase(text, SAFE_TO_SPEND_MARKERS) ||
+      hasAnyPhrase(text, BALANCE_DIRECT_MARKERS)) &&
+    !hasAnyPhrase(text, PAYMENT_PENDING_MARKERS)
+  ) {
     return { intent: 'query_balance', confidence: 0.85, reason: 'query_balance' }
   }
-  if (hasAnyPhrase(text, RECEIVABLE_MARKERS)) {
+  if (hasAnyPhrase(text, RECEIVABLE_MARKERS) || hasAnyPhrase(text, RECEIVABLE_DIRECT_MARKERS)) {
     return { intent: 'query_receivables', confidence: 0.85, reason: 'query_receivables' }
   }
-  if (hasAnyPhrase(text, DEBT_MARKERS)) {
+  if (hasAnyPhrase(text, DEBT_MARKERS) || hasAnyPhrase(text, DEBT_QUERY_ONLY_MARKERS)) {
     return { intent: 'query_debts', confidence: 0.8, reason: 'query_debts' }
   }
   if (hasAnyPhrase(text, UPCOMING_MARKERS)) {
@@ -632,10 +631,7 @@ export function classifyIntent(
   // "gastos últimos 15 días") are queries, not registrations with day numbers as amounts.
   if (
     /^(?:mis\s+|los\s+)?(?:gastos|ingresos|movimientos)\b/.test(text) &&
-    !/\b(?:mil|k|millon(?:es)?|lucas?|pesos?|\$)\b/.test(text) &&
-    entities.amounts.every(
-      (amount) => amount.value <= 366 || (amount.value >= 2000 && amount.value <= 2100),
-    )
+    (!hasAmount || hasPeriodOnlyNumbers(text, entities.amounts))
   ) {
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
   }
@@ -659,6 +655,16 @@ export function classifyIntent(
     const query = firstQueryIntent(text)
     if (query) return query
     return { intent: 'query_movements', confidence: 0.75, reason: 'query_movements' }
+  }
+
+  if (
+    (!hasAmount || hasPeriodOnlyNumbers(text, entities.amounts)) &&
+    !isBarePaymentCommitment(text) &&
+    hasAnyPhrase(text, DIRECT_INSIGHT_QUERY_MARKERS)
+  ) {
+    const query = firstQueryIntent(text)
+    if (query) return query
+    return { intent: 'query_movements', confidence: 0.8, reason: 'query_movements' }
   }
 
   if (COPILOT_QUERY_RE.test(text)) {

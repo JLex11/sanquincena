@@ -174,6 +174,9 @@ export function classifySemanticCategory(
 
 export type SemanticNeed = 'query' | 'category' | null
 
+const EXPLICIT_REGISTRATION_START_RE =
+  /^(?:ya |hoy |ayer )?(?:gaste|pague|compre|recibi|cobre|vendi|ingrese|saque|abone|transferi|pase|registra|registrar|anota|anotar|agrega|agregar|crea|crear|me pagaron|me consignaron|me llego|debo pagar|tengo que pagar)\b/
+
 /**
  * Decides whether a lexical interpretation benefits from offline semantic routing:
  * - `'query'`: the lexical parser found no executable answer, handoff, or amount-backed draft.
@@ -185,15 +188,22 @@ export function semanticNeedFor(interpretation: Interpretation): SemanticNeed {
     return null
   }
   const { parsed, candidates } = interpretation
-  if (
-    parsed.intent === 'unknown' ||
-    candidates.length === 0 ||
-    (parsed.intent === 'create_movement' &&
-      parsed.entities.amounts.length === 0 &&
-      parsed.entities.kind === undefined &&
-      parsed.entities.categories.length === 0)
-  ) {
+  if (parsed.intent === 'unknown' || candidates.length === 0) {
     return 'query'
+  }
+  if (parsed.intent === 'create_movement' && parsed.entities.amounts.length === 0) {
+    if (parsed.entities.kind === undefined && parsed.entities.categories.length === 0) {
+      return 'query'
+    }
+    const normalized = parsed.normalized.trim()
+    const tokenCount = normalized === '' ? 0 : normalized.split(/\s+/).length
+    if (
+      parsed.confidence <= 0.55 &&
+      tokenCount >= 2 &&
+      !EXPLICIT_REGISTRATION_START_RE.test(normalized)
+    ) {
+      return 'query'
+    }
   }
   if (
     parsed.intent === 'create_movement' &&

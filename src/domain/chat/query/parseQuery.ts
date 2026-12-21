@@ -13,34 +13,25 @@ import { previousPeriodFor } from './comparison'
 import { parseQueryPeriod } from './period'
 import { detectHorizonDays, isFutureProjection } from './projectionText'
 import { isSavingsRequest, parseSavingsQuery } from './savingsQueries'
+import {
+  AVERAGE_DAILY_MARKERS,
+  BUDGET_MARKERS,
+  DEBT_QUERY_ONLY_MARKERS,
+  hasPeriodOnlyNumbers,
+  INBOX_MARKERS,
+  LARGEST_EXPENSE_MARKERS,
+  PAYROLL_MARKERS,
+  RECEIPT_MARKERS,
+  RECEIVABLE_DIRECT_MARKERS,
+  SAFE_TO_SPEND_MARKERS,
+  SAVINGS_DIRECT_QUERY_MARKERS,
+  SAVINGS_MARKERS,
+  UPCOMING_MARKERS,
+  YIELD_MARKERS,
+} from './signals'
 import { asksForDailySpending } from './spendingPeriod'
 import { parseToolQuery } from './toolQuery'
 import type { QueryKind, QueryPeriod, QueryScope, QuerySpec } from './types'
-
-const SAFE_TO_SPEND_MARKERS = [
-  'cuanto me queda libre',
-  'me queda libre',
-  'queda libre',
-  'cuanto me queda pa gastar',
-  'me queda pa gastar',
-  'pa gastar',
-  'cuanto puedo gastar',
-  'puedo gastar hoy',
-  'puedo gastar',
-  'plata libre',
-  'saldo disponible',
-  'tengo disponible',
-  'me queda disponible',
-  'disponible al dia',
-  'disponible por dia',
-  'disponible diario',
-  'disponible hoy',
-  'disponible para gastar',
-  'disponible esta quincena',
-  'libre para gastar',
-  'cuanto tengo libre',
-  'tengo libre',
-] as const
 
 const PAYDAY_MARKERS = [
   'cuando me pagan',
@@ -54,44 +45,17 @@ const PAYDAY_MARKERS = [
 
 const NET_MARKERS = ['neto', 'diferencia', 'flujo'] as const
 
-const SAVINGS_MARKERS = [
-  'ahorre',
-  'ahorrado',
-  'ahorrando',
-  'ahorro este mes',
-  'cuanto ahorre',
-  'cuanto he ahorrado',
-  'cuanto ahorro',
-  'ahorro al mes',
-  'ahorro mensual',
-  'guarde en ahorros',
-  'ahorros del mes',
-] as const
-
-const AVERAGE_DAILY_MARKERS = [
-  'promedio diario',
-  'promedio por dia',
-  'promedio al dia',
-  'gasto al dia',
-  'gasto diario',
-  'gasto por dia',
-] as const
-
-const LARGEST_EXPENSE_MARKERS = [
-  'gasto mas grande',
-  'mayor gasto',
-  'compra mas grande',
-  'gasto mas costoso',
-  'compra mas costosa',
-] as const
-
 const EXTRA_QUERY_SIGNALS = [
   ...SAFE_TO_SPEND_MARKERS,
   'cuando me pagan',
   'cuando pagan',
-  ...SAVINGS_MARKERS,
+  ...SAVINGS_DIRECT_QUERY_MARKERS,
   ...AVERAGE_DAILY_MARKERS,
   ...LARGEST_EXPENSE_MARKERS,
+  ...DEBT_QUERY_ONLY_MARKERS,
+  ...UPCOMING_MARKERS,
+  ...YIELD_MARKERS,
+  ...RECEIVABLE_DIRECT_MARKERS,
   'promedio',
 ] as const
 
@@ -117,6 +81,7 @@ export function fixQueryTypos(text: string): string {
 
 const BREAKDOWN_MARKERS = [
   'en que',
+  'donde gaste',
   'donde se me va',
   'desglose',
   'desglosame',
@@ -174,28 +139,8 @@ const RECEIVABLE_MARKERS = [
   'quien me debe',
   'quien tiene',
   'por cobrar',
+  'cuentas por cobrar',
   'cobros',
-] as const
-
-const UPCOMING_MARKERS = [
-  'que pagos',
-  'que me falta por pagar',
-  'que falta por pagar',
-  'me falta por pagar',
-  'que viene',
-  'que vienen',
-  'pagos vienen',
-  'que se viene',
-  'sigue pendiente',
-  'siguen pendientes',
-  'queda pendiente',
-  'quedan pendientes',
-  'proximos pagos',
-  'proximo pago',
-  'se me vence',
-  'se vencen',
-  'me vence',
-  'me vencen',
 ] as const
 
 const PROJECTION_MARKERS = [
@@ -231,25 +176,6 @@ const TREND_MARKERS = [
   'grafica de ingresos',
 ] as const
 
-// Remunerated-pocket yield. Keep these explicit: a bare "intereses" can also
-// describe debt interest, which is a cost, not a yield.
-const YIELD_MARKERS = [
-  'cuanto rendi',
-  'cuanto rendiste',
-  'cuanto he rendido',
-  'cuanto rentan',
-  'cuanto renta',
-  'rentan mis',
-  'me rentan',
-  'rentabilidad',
-  'rendimiento',
-  'rendimientos',
-  'intereses ganados',
-  'intereses generados',
-  'cuanto gane de rendimiento',
-  'cuanto gane por rendimiento',
-] as const
-
 // Copilot briefing: a quincena/month status read, not a raw projection.
 const BRIEFING_MARKERS = [
   'briefing',
@@ -267,23 +193,6 @@ const BRIEFING_MARKERS = [
   'como va mi quincena',
   'resumen de mi quincena',
 ] as const
-
-// Payroll benefits. A bare "prima" with an amount is an income draft, so only
-// interrogative prima/prestaciones phrases become payroll queries.
-const PAYROLL_MARKERS = [
-  'prestaciones',
-  'cuando me llega la prima',
-  'cuando llega la prima',
-  'cuando me llega la prima de',
-  'cuanto me llega de prima',
-  'cuanto llega de prima',
-  'cuanto es mi prima',
-  'cuanto es la prima',
-  'prima de junio',
-  'prima de diciembre',
-] as const
-
-const BUDGET_MARKERS = ['presupuesto', 'presupuestos'] as const
 
 const AFFORDABILITY_MARKERS = [
   'cuando puedo comprar',
@@ -334,38 +243,6 @@ const PAYMENT_COMMITMENT_MARKERS = [
   'deberia pagar',
   'deberia de pagar',
   'hay que pagar',
-] as const
-
-const INBOX_MARKERS = [
-  'bandeja',
-  'mensajes pendientes',
-  'mensaje pendiente',
-  'notificaciones pendientes',
-  'notificacion pendiente',
-  'mensajes por revisar',
-  'bandeja de entrada',
-  'mensaje sigue',
-  'mensajes siguen',
-  'mensaje queda',
-  'mensajes quedan',
-  'notificacion sigue',
-] as const
-
-const RECEIPT_MARKERS = [
-  'comprobantes por revisar',
-  'comprobante por revisar',
-  'comprobantes pendientes',
-  'comprobante pendiente',
-  'comprobantes tengo',
-  'que comprobantes',
-  'recibos por revisar',
-  'facturas por revisar',
-  'comprobante sigue',
-  'comprobantes siguen',
-  'comprobante queda',
-  'comprobantes quedan',
-  'recibo sigue',
-  'recibos siguen',
 ] as const
 
 const PAYMENT_QUERY_MARKERS = [
@@ -526,6 +403,10 @@ const QUERY_SIGNALS = [
   'me falta por pagar',
   'me alcanza',
   'cual fue',
+  'cual es',
+  'cuales son',
+  'cuales fueron',
+  'donde gaste',
   'muestrame',
   'muestra mis',
   ...EVENT_MARKERS,
@@ -538,6 +419,10 @@ const STRICT_QUERY_MARKERS = [
   'cuantas',
   'como',
   'cual fue',
+  'cual es',
+  'cuales son',
+  'cuales fueron',
+  'donde gaste',
   'muestrame',
   'muestra mis',
   'me alcanza',
@@ -1039,16 +924,13 @@ export function parseQuerySpec(
     // A sentence that carries an amount and no query marker is a registration,
     // unless the only numbers belong to a parsed period on an explicit query noun
     // ("gastos del 5 al 12", "gastos últimos 15 días").
-    const hasPeriodOnlyNumbers =
+    const periodOnlyNumbers =
       hasAnyPhrase(normalized, QUERY_SIGNALS) &&
       parseQueryPeriod(normalized, todayISO, 'current', true) !== null &&
-      entities.amounts.every(
-        (amount) => amount.value <= 31 || (amount.value >= 2000 && amount.value <= 2100),
-      ) &&
-      !/\b(?:mil|k|millon(?:es)?|lucas?|pesos?|\$)\b/.test(normalized)
+      hasPeriodOnlyNumbers(normalized, entities.amounts)
     if (
       entities.amounts.length > 0 &&
-      !hasPeriodOnlyNumbers &&
+      !periodOnlyNumbers &&
       !hasAnyPhrase(normalized, STRICT_QUERY_MARKERS) &&
       !hasAnyPhrase(normalized, EXTRA_QUERY_SIGNALS)
     ) {
