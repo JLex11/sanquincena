@@ -122,7 +122,7 @@ export type AssistantStackParamList = { Asistente: AssistantQueryLink | undefine
 
 export type HoyStackParamList = {
   HoyHome: undefined
-  Historial: { initialPeriod: 'previous' } | undefined
+  Historial: { initialPeriod: string; initialCategory?: string } | undefined
   MovimientoDetalle: { occurrenceKey: string }
   ExcepcionPuntualSheet: { ruleId: string; originalDateISO: string }
   PagoParcialSheet: { occurrenceKey: string }

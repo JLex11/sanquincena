@@ -1,7 +1,10 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useEffect, useRef } from 'react'
+import { ShareBar } from '../../components/ShareBar'
 import { Button, Card, SettingsRow, SheetFormLayout } from '../../components/ui'
+import { useAccessibility } from '../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { previousCycleLabel } from '../../domain/payCycle'
 import { totalPocketBalance } from '../../domain/pockets'
@@ -22,6 +25,12 @@ import { useInbox } from '../../state/InboxStore'
 import { clearClosingLiveSession, setClosingLiveSession } from '../../state/liveSession'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
+import {
+  type ClosingSplitId,
+  closingCategorySegments,
+  closingIncomeSplit,
+} from './closingSplitModel'
+import { historyCategoryColor } from './historyChartModel'
 
 const DEEP_LINK_DELAY_MS = 180
 
@@ -63,6 +72,65 @@ function SummaryCell({
   )
 }
 
+function CategoryRow({
+  color,
+  label,
+  amount,
+  onPress,
+}: {
+  color: string
+  label: string
+  amount: number
+  onPress?: () => void
+}) {
+  const { colors, spacing, typography, radii } = useTheme()
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: !!onPress,
+    onPress: () => onPress?.(),
+  })
+  useAccessibility(
+    viewRef,
+    onPress
+      ? `${label}, ${formatCOP(amount)}. Ver en el historial`
+      : `${label}, ${formatCOP(amount)}`,
+    onPress ? 'button' : 'text',
+    !!onPress,
+    false,
+    () => onPress?.(),
+  )
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled={!!onPress}
+      layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 }}
+    >
+      <View
+        layout={{ width: spacing.sm, height: spacing.sm }}
+        style={{ background: color, cornerRadius: radii.full }}
+      />
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        numberOfLines={1}
+        layout={{ flex: 1 }}
+      >
+        {label}
+      </Text>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight="semibold"
+        numberOfLines={1}
+      >
+        {formatCOP(amount)}
+      </Text>
+    </View>
+  )
+}
+
 export function CierreQuincenaSheet() {
   const navigation = useNavigation<StackNavigationProp<HoyStackParamList, 'CierreQuincenaSheet'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -72,7 +140,7 @@ export function CierreQuincenaSheet() {
   const cycle = usePayCycle()
   const title = cycle.days.length === 2 ? 'Cierre de quincena' : 'Cierre de ciclo'
   const { dismissClosing } = useFinancialActions()
-  const { colors, spacing, typography } = useTheme()
+  const { colors, spacing, typography, radii } = useTheme()
   const summary = closing.summary
   const { pendingCount: inboxPending } = useInbox()
   const { openCount: receiptsOpen } = useReceipts()
@@ -130,6 +198,27 @@ export function CierreQuincenaSheet() {
       </SheetFormLayout>
     )
   }
+
+  const split = closingIncomeSplit(summary)
+  const categorySegments = closingCategorySegments(summary.topCategories, summary.expenses)
+  const splitColor = (id: ClosingSplitId) =>
+    id === 'ingresos' || id === 'diferencia'
+      ? colors.primary
+      : id === 'deficit'
+        ? colors.error
+        : colors.onSurfaceVariant
+  const splitLabel = (id: ClosingSplitId) =>
+    id === 'gastos'
+      ? 'Gastos'
+      : id === 'diferencia'
+        ? 'Diferencia'
+        : id === 'ingresos'
+          ? 'Ingresos'
+          : 'Déficit'
+  const segmentColor = (id: string) =>
+    id === 'resto' ? colors.outlineVariant : historyCategoryColor(colors, id)
+  const openCategory = (category: string) =>
+    navigation.replace('Historial', { initialPeriod: 'previous', initialCategory: category })
 
   const openPending = () => {
     const navigateNested = rootNavigation.navigate as unknown as (
@@ -205,6 +294,43 @@ export function CierreQuincenaSheet() {
               tone={summary.net < 0 ? 'error' : summary.net > 0 ? 'primary' : undefined}
             />
           </View>
+          {split ? (
+            <>
+              <ShareBar
+                idPrefix="cierre-reparto"
+                segments={split.map((segment) => ({
+                  id: segment.id,
+                  balance: segment.amount,
+                  color: splitColor(segment.id),
+                }))}
+              />
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: spacing.md,
+                }}
+              >
+                {split
+                  .filter((segment) => segment.amount > 0)
+                  .map((segment) => (
+                    <View
+                      key={segment.id}
+                      layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}
+                    >
+                      <View
+                        layout={{ width: spacing.sm, height: spacing.sm }}
+                        style={{ background: splitColor(segment.id), cornerRadius: radii.full }}
+                      />
+                      <Text {...typography.labelMd} color={colors.onSurfaceVariant}>
+                        {splitLabel(segment.id)}
+                      </Text>
+                    </View>
+                  ))}
+              </View>
+            </>
+          ) : null}
         </Card>
 
         <SettingsRow
@@ -214,7 +340,7 @@ export function CierreQuincenaSheet() {
           onPress={() => navigation.navigate('AjustarSaldoSheet')}
         />
 
-        {summary.topCategories.length > 0 ? (
+        {categorySegments.length > 0 ? (
           <Card variant="surface" padding={spacing.lg} layout={{ gap: spacing.sm }}>
             <Text
               color={colors.onSurface}
@@ -224,35 +350,22 @@ export function CierreQuincenaSheet() {
             >
               En qué se fue
             </Text>
-            {summary.topCategories.map((item) => (
-              <View
-                key={item.category}
-                layout={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: spacing.sm,
-                }}
-              >
-                <Text
-                  color={colors.onSurfaceVariant}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  numberOfLines={1}
-                  layout={{ flex: 1 }}
-                >
-                  {item.category}
-                </Text>
-                <Text
-                  color={colors.onSurface}
-                  fontSize={typography.bodySm.fontSize}
-                  lineHeight={typography.bodySm.lineHeight}
-                  fontWeight="semibold"
-                  numberOfLines={1}
-                >
-                  {formatCOP(item.amount)}
-                </Text>
-              </View>
+            <ShareBar
+              idPrefix="cierre-categorias"
+              segments={categorySegments.map((segment) => ({
+                id: segment.id,
+                balance: segment.amount,
+                color: segmentColor(segment.id),
+              }))}
+            />
+            {categorySegments.map((segment) => (
+              <CategoryRow
+                key={segment.id}
+                color={segmentColor(segment.id)}
+                label={segment.label ?? segment.id}
+                amount={segment.amount}
+                onPress={segment.id === 'resto' ? undefined : () => openCategory(segment.id)}
+              />
             ))}
           </Card>
         ) : null}

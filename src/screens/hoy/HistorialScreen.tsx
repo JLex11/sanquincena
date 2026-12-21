@@ -59,11 +59,14 @@ export function HistorialScreen() {
   const cycle = usePayCycle()
   const { timelineEvents } = useProjection('year')
   const { colors, spacing, typography, fontScale } = useTheme()
+  const route = useRoute<ScreenRouteProp<HoyStackParamList, 'Historial'>>()
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [expandedId, setExpandedId] = useState<string>()
-  const [view, setView] = useState<'list' | 'categories'>('list')
-  const [category, setCategory] = useState<string>()
+  const [view, setView] = useState<'list' | 'categories'>(
+    route.params?.initialCategory ? 'categories' : 'list',
+  )
+  const [category, setCategory] = useState<string | undefined>(route.params?.initialCategory)
   const [review, setReview] = useState(false)
   const [day, setDay] = useState<string>()
   const history = useMemo(
@@ -71,7 +74,6 @@ export function HistorialScreen() {
     [state, today, timelineEvents],
   )
   const periods = useMemo(() => historyPeriods(cycle, today), [cycle, today])
-  const route = useRoute<ScreenRouteProp<HoyStackParamList, 'Historial'>>()
   const [selection, setSelection] = useState<string>(
     () =>
       route.params?.initialPeriod ??
