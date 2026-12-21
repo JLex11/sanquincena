@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 4x2 por defecto; gemelo visual del widget "Hoy" (sq_widget_hoy.xml): misma raíz con
-     degradado, cabecera de estado, bloque héroe y métricas en tres columnas. El héroe va
+     fondo sólido, cabecera de estado, bloque héroe y métricas en tres columnas. El héroe va
      anclado arriba y la tira de documentos abajo, justo sobre la línea divisoria (el
      hueco extra al crecer el widget queda entre el héroe y la tira). La moto de fondo
      (primer hijo de la raíz) va detrás de todo el contenido, se apoya en esa misma

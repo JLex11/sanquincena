@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Superficie clara del widget (modo día); values-night/colors.xml trae la oscura.
+  <!-- Superficie clara sólida del widget (modo día, blanco #FFFFFF); values-night/colors.xml trae la oscura.
        El proveedor lee estos colores por recurso, así el gráfico sigue el tema solo. -->
-  <color name="sq_widget_surface">#F6FFFFFF</color>
-  <color name="sq_widget_surface_end">#F0F6F1</color>
+  <color name="sq_widget_surface">#FFFFFFFF</color>
   <color name="sq_widget_outline">#1A10231B</color>
   <color name="sq_widget_divider">#1410231B</color>
   <color name="sq_widget_panel">#0810231B</color>
