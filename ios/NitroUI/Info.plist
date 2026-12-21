@@ -33,7 +33,10 @@
 		</dict>
 	</dict>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>SanQuincena usa la cámara para escanear comprobantes y fotos de recibos. Las imágenes se procesan en el dispositivo.</string>
 </dict>

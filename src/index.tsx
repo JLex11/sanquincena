@@ -6,8 +6,10 @@ import { type ComponentType, createElement } from 'react'
 
 declare const require: (specifier: string) => unknown
 
-const LIGHT_BACKGROUND = 0xf9f9f9ff
-const DARK_BACKGROUND = 0x171717ff
+// Match primaryContainer and the native launch window/splash backgrounds so
+// cold start transitions seamlessly into Hoy without a white or gray flash.
+const LIGHT_BACKGROUND = 0xe6f4eeff
+const DARK_BACKGROUND = 0x1e3a2fff
 
 const quickAddOverlay = new QuickAddOverlay()
 const inboxAction = new MessageInbox()

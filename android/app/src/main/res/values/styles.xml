@@ -15,8 +15,9 @@
     <item name="colorSurface">#F9F9F9</item>
     <item name="colorSurfaceContainerLow">#F9F9F9</item>
     <item name="colorSurfaceContainerLowest">#FFFFFF</item>
-    <item name="android:windowBackground">#F9F9F9</item>
-    <item name="android:windowSplashScreenBackground">#F9F9F9</item>
+    <!-- Match lightPalette.primaryContainer so launch does not flash white before Hoy renders. -->
+    <item name="android:windowBackground">#E6F4EE</item>
+    <item name="android:windowSplashScreenBackground">#E6F4EE</item>
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
     <item name="bottomSheetDialogTheme">@style/SanQuincenaBottomSheetDialogTheme</item>
