@@ -1,6 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useMemo, useState } from 'react'
+import { ShareBar } from '../../components/ShareBar'
 import {
   Button,
   EmptyStateCard,
@@ -11,6 +12,7 @@ import {
 import { movementIcon } from '../../components/ui/TabSurface'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { paymentDuplicates } from '../../domain/paymentDuplicates'
+import { hapticSelection } from '../../native/haptics'
 import type {
   HoyStackParamList,
   RootStackParamList,
@@ -30,6 +32,14 @@ import {
   MovementPage,
   MovementRow,
 } from '../movements/MovementPresentation'
+import { HistoryChart } from './HistoryChart'
+import {
+  historyCategoryColor,
+  historyCategorySegments,
+  historyComparison,
+  historyDailyChart,
+  previousMonth,
+} from './historyChartModel'
 import { historyPeriods, spendingCategories } from './historyPeriods'
 import { duplicateGroups, filterHistory, movementHistory } from './movementHistory'
 
@@ -55,6 +65,7 @@ export function HistorialScreen() {
   const [view, setView] = useState<'list' | 'categories'>('list')
   const [category, setCategory] = useState<string>()
   const [review, setReview] = useState(false)
+  const [day, setDay] = useState<string>()
   const history = useMemo(
     () => movementHistory(state, today, timelineEvents),
     [state, today, timelineEvents],
@@ -89,9 +100,34 @@ export function HistorialScreen() {
   const groups = useMemo(() => duplicateGroups(rows, duplicates), [rows, duplicates])
   const categories = useMemo(() => spendingCategories(rows), [rows])
   const selected = view === 'categories' && categories.find((item) => item.category === category)
+  const dayChart = useMemo(
+    () => historyDailyChart(rows, period?.range ?? selectedPeriod, today),
+    [rows, selectedPeriod, period, today],
+  )
+  const categorySegments = useMemo(() => historyCategorySegments(rows), [rows])
+  const comparison = useMemo(() => {
+    if (day || view !== 'list') return undefined
+    const previous =
+      selection === 'current'
+        ? periods[1]?.range
+        : /^\d{4}-\d{2}$/.test(selectedPeriod) &&
+            history.months.includes(previousMonth(selectedPeriod))
+          ? previousMonth(selectedPeriod)
+          : undefined
+    if (!previous) return undefined
+    const before = filterHistory(history, previous, query)
+    return historyComparison({ expenses }, { expenses: before.expenses })
+  }, [day, view, selection, selectedPeriod, periods, history, query, expenses])
+  const dayData = day ? dayChart?.days.find((item) => item.dateISO === day) : undefined
+  const dayShort = day ? formatSpanishDate(day, 'short') : undefined
+  const comparisonText = comparison
+    ? `Gastos ${comparison.expensesPercent > 0 ? '+' : '−'}${Math.abs(comparison.expensesPercent)} % vs anterior`
+    : undefined
   const visible = selected
     ? rows.filter((row) => row.category === category && row.economicAmount < 0)
-    : rows
+    : dayData
+      ? rows.filter((row) => row.date === day)
+      : rows
   const reviewing = review && groups.length > 0
   const onlyIncome = !expenses && income > 0
   const byCategory = view === 'categories' && expenses > 0
@@ -99,11 +135,28 @@ export function HistorialScreen() {
     setLimit(PAGE_SIZE)
     setCategory(undefined)
     setReview(false)
+    setDay(undefined)
     setExpandedId(undefined)
   }
   const choosePeriod = (value: string) => {
     setSelection(value)
     resetList()
+  }
+  const selectDay = (next?: string) => {
+    if ((next ?? undefined) === (day ?? undefined)) return
+    hapticSelection()
+    setDay(next)
+    setLimit(PAGE_SIZE)
+  }
+  const selectCategory = (next?: string) => {
+    if ((next ?? undefined) === (category ?? undefined)) return
+    hapticSelection()
+    if (next) {
+      setCategory(next)
+      setLimit(PAGE_SIZE)
+    } else {
+      resetList()
+    }
   }
   return (
     <MovementPage
@@ -139,26 +192,69 @@ export function HistorialScreen() {
             label={
               selected
                 ? selected.category
-                : onlyIncome
-                  ? 'Ingresos'
-                  : reviewing
-                    ? 'Gastos del período'
-                    : query.trim()
-                      ? 'Gastos encontrados'
-                      : options.length === 1
-                        ? 'Gastos de este mes'
-                        : 'Gastos'
+                : dayData
+                  ? dayData.expense > 0
+                    ? `Gastos del ${dayShort}`
+                    : dayData.income > 0
+                      ? `Ingresos del ${dayShort}`
+                      : `Sin movimientos el ${dayShort}`
+                  : onlyIncome
+                    ? 'Ingresos'
+                    : reviewing
+                      ? 'Gastos del período'
+                      : query.trim()
+                        ? 'Gastos encontrados'
+                        : options.length === 1
+                          ? 'Gastos de este mes'
+                          : 'Gastos'
             }
-            amount={formatCOP(selected ? selected.amount : onlyIncome ? income : expenses)}
+            amount={formatCOP(
+              selected
+                ? selected.amount
+                : dayData
+                  ? dayData.expense > 0
+                    ? dayData.expense
+                    : dayData.income
+                  : onlyIncome
+                    ? income
+                    : expenses,
+            )}
             color={colors.onSurface}
             description={
               selected
                 ? `de ${formatCOP(expenses)} en gastos`
-                : onlyIncome
-                  ? undefined
-                  : `Ingresos · ${formatCOP(income)}`
+                : dayData
+                  ? dayData.expense > 0 && dayData.income > 0
+                    ? `Ingresos · ${formatCOP(dayData.income)}`
+                    : undefined
+                  : onlyIncome
+                    ? comparisonText
+                    : `Ingresos · ${formatCOP(income)}${comparisonText ? ` · ${comparisonText}` : ''}`
             }
           />
+          {view === 'list' && !reviewing && dayChart && dayChart.peak > 0 ? (
+            <HistoryChart model={dayChart} selected={day} todayISO={today} onSelect={selectDay} />
+          ) : view === 'categories' && categorySegments.length ? (
+            <ShareBar
+              idPrefix="historial-categorias"
+              segments={categorySegments.map((item) => ({
+                id: item.category,
+                balance: item.amount,
+                color: historyCategoryColor(colors, item.category),
+                label: `${item.category}. ${formatCOP(item.amount)}. ${item.share}.`,
+              }))}
+              selectedId={selected ? selected.category : undefined}
+              onSelect={selectCategory}
+            />
+          ) : null}
+          {day && !reviewing ? (
+            <Button
+              variant="ghost"
+              fullWidth
+              title="Ver todo el período"
+              onPress={() => selectDay(undefined)}
+            />
+          ) : null}
         </>
       }
     >
@@ -209,6 +305,7 @@ export function HistorialScreen() {
             }
             onPress={() => {
               setReview(!reviewing)
+              setDay(undefined)
               setLimit(PAGE_SIZE)
             }}
           />
