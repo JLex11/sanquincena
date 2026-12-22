@@ -16,7 +16,7 @@
 | `primaryContainer` | Región protagonista, iconos y selección tonal | `#E6F4EE` | `#1E3A2F` | — |
 | `onPrimaryContainer` | Texto sobre `primaryContainer` | `#00382A` | `#A7F3D0` | — |
 | `secondary` | Acento secundario | `#3C6657` | `#B4B4B4` | — |
-| `onSecondary` | Texto sobre `secondary` | `#FFFFFF` | `#171717` | sin uso verificado |
+| `onSecondary` | Texto sobre `secondary` | `#FFFFFF` | `#000000` | sin uso verificado |
 | `secondaryContainer` | Fondo secundario tonal | `#BEEDD9` | `#2F2F2F` | — |
 | `onSecondaryContainer` | Texto sobre `secondaryContainer` | `#09372A` | `#ECECEC` | sin uso verificado |
 | `tertiary` | Deuda, intereses, serie alterna | `#9A3F35` | `#F87171` | — |
@@ -27,13 +27,13 @@
 | `onError` | Texto sobre `error` | `#FFFFFF` | `#450A0A` | — |
 | `errorContainer` | Fondo de error/bloqueo | `#FFDAD6` | `#3B1D1D` | — |
 | `onErrorContainer` | Texto sobre `errorContainer` | `#93000A` | `#FECACA` | — |
-| `background` | Fondo general de pantalla | `#F9F9F9` | `#171717` | — |
+| `background` | Fondo general de pantalla | `#F9F9F9` | `#000000` | — |
 | `onBackground` | Texto sobre `background` | `#0D0D0D` | `#ECECEC` | sin uso verificado |
-| `canvas` | Lienzo continuo de pantalla (raíz de tab y `ConnectedSurface`); en claro equivale a `surface`, en oscuro a `background` | `#FFFFFF` | `#171717` | — |
+| `canvas` | Lienzo continuo de pantalla (raíz de tab y `ConnectedSurface`); en claro equivale a `surface`, en oscuro a `background` | `#FFFFFF` | `#000000` | — |
 | `surfaceFade` | Degradados de cabeceras con scroll, menús de campo y compositor | `#FFFFFF` | `#000000` | — |
 | `backgroundFade` | Degradados de cabeceras sin scroll, menú lateral y carrusel de sugerencias | `#F9F9F9` | `#000000` | — |
 | `surface` | Contenido continuo, tarjetas, menús y píldoras | `#FFFFFF` | `#2A2A2A` | — |
-| `surfaceContainerLowest` | Fondo común de cabecera, cuerpo y pie de sheet | `#FFFFFF` | `#171717` | — |
+| `surfaceContainerLowest` | Fondo común de cabecera, cuerpo y pie de sheet | `#FFFFFF` | `#000000` | — |
 | `surfaceContainerLow` | Campos de texto y paneles internos | `#F4F4F4` | `#262626` | — |
 | `surfaceContainer` | Controles inactivos, track segmentado | `#ECECEC` | `#2F2F2F` | — |
 | `surfaceContainerHigh` | Pista de switch apagado, énfasis | `#E3E3E3` | `#383838` | — |
@@ -49,7 +49,7 @@
 
 ### Elegir el fondo
 
-- **Lienzo.** La superficie continua de una pantalla raíz o tab es `canvas`, no `surface`: en claro es blanca como una card, pero en oscuro es el casi-negro de `background`/`surfaceContainerLowest`, y las cards (`surface`) se separan sobre él. `surface` queda para elementos (cards, menús, píldoras, chips), nunca como fondo de pantalla.
+- **Lienzo.** La superficie continua de una pantalla raíz o tab es `canvas`, no `surface`: en claro es blanca como una card, pero en oscuro es el negro puro (`#000000`) de `background`/`surfaceContainerLowest`, y las cards (`surface`) se separan sobre él. `surface` queda para elementos (cards, menús, píldoras, chips), nunca como fondo de pantalla.
 - **Continuidad.** Mantén una base común para los datos que se leen juntos. En Mi moto, `surface` reúne selector y filas. En Simulaciones, `SheetHeader` y `SheetFormLayout` comparten `surfaceContainerLowest`. Usa espacio y alineación antes de añadir otra superficie.
 - **Énfasis.** Conecta la ficha, la cifra y la acción con `primaryContainer` si forman una decisión. Si hay un faltante inmediato, cambia esa región a `warningContainer` y acompaña el aviso con texto e icono. Conserva la ubicación de las acciones.
 - **Interacción.** Reserva `surfaceContainerLow` para campos y controles agrupados. La pista del selector tonal usa `surfaceContainer` y su selección usa `surface` en claro o `surfaceContainerHigh` en oscuro.

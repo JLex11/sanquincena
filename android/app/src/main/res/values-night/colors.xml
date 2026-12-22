@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <!-- Superficie oscura sólida del widget en modo noche (token más oscuro #171717). -->
-  <color name="sq_widget_surface">#FF171717</color>
+  <!-- Superficie oscura sólida del widget en modo noche: el mismo negro puro del token background oscuro (#000000). -->
+  <color name="sq_widget_surface">#FF000000</color>
   <color name="sq_widget_outline">#29FFFFFF</color>
   <color name="sq_widget_divider">#1FFFFFFF</color>
   <color name="sq_widget_panel">#0AFFFFFF</color>

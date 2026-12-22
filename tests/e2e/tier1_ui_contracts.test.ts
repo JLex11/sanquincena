@@ -221,7 +221,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('#006950')
     expect(code).toContain('#F9F9F9')
     expect(code).toContain('#19C37D')
-    expect(code).toContain('#171717')
+    expect(code).toContain('#000000')
     expect(code).toContain('#F59E0B')
   })
 
