@@ -5,11 +5,11 @@ import {
   Button,
   Card,
   EmptyStateCard,
+  KeyValueRow as Row,
   SheetFormLayout,
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { calculateFinalSettlement } from '../../domain/payroll/calculate'
 import { buildPayrollInputs } from '../../domain/payroll/resolve'
@@ -20,43 +20,6 @@ import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack } from '../useSheetDraft'
 import { PayrollColumns } from './PayrollColumns'
-
-function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  const { adaptive } = useAdaptiveLayout()
-  const { colors, fonts, spacing, typography } = useTheme()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.md,
-        paddingVertical: spacing.xs,
-      }}
-    >
-      <Text
-        color={strong ? colors.onSurface : colors.onSurfaceVariant}
-        fontSize={strong ? typography.titleMd.fontSize : typography.bodySm.fontSize}
-        lineHeight={strong ? typography.titleMd.lineHeight : typography.bodySm.lineHeight}
-        fontWeight={strong ? typography.titleMd.fontWeight : typography.bodySm.fontWeight}
-        numberOfLines={adaptive ? undefined : 1}
-        layout={adaptive ? { flexShrink: 1 } : undefined}
-      >
-        {label}
-      </Text>
-      <Text
-        color={colors.onSurface}
-        font={strong ? fonts.tabularBold : undefined}
-        fontSize={strong ? typography.titleLg.fontSize : typography.bodySm.fontSize}
-        lineHeight={strong ? typography.titleLg.lineHeight : typography.bodySm.lineHeight}
-        fontWeight={strong ? undefined : typography.bodySm.fontWeight}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </View>
-  )
-}
 
 export function LiquidacionSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()

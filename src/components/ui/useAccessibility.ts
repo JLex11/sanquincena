@@ -4,6 +4,18 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 
 let control: AccessibilityControl | undefined
 
+function isTestEnvironment(): boolean {
+  return (
+    (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env?.NODE_ENV === 'test'
+  )
+}
+
+/** Emits a dev-only warning when an interactive control lacks an accessible name. */
+export function warnMissingAccessibilityLabel(component: string, label: string | undefined) {
+  if (!__DEV__ || isTestEnvironment() || label) return
+  console.warn(`[a11y] ${component} no tiene label ni accessibilityLabel.`)
+}
+
 /** Best-effort announcement for important changes that happen away from focus. */
 export function announceAccessibility(view: NativeView | null, message: string) {
   if (!view || !message) return

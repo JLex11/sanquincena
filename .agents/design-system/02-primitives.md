@@ -44,6 +44,7 @@
 - `PlanAmount` ajusta la escala de un importe según su longitud y la escala del sistema. `PlanLine` alinea icono, texto, importe y acción. Ambos viven en `ui/PlanSummary`.
 - `AllocationRow` muestra un aporte editable con `MoneyInput` en línea, lápiz para enfocar el campo y selector opcional en el nombre. En texto grande o con importes largos coloca el campo debajo del nombre. `AllocationTotal` cierra la distribución con una línea y el saldo.
 - `SettingsRow tonal` y `SelectField icon` usan un icono tonal y una segunda línea para el valor. Los desplegables conservan el menú anclado.
+- `KeyValueRow` (`src/components/ui/KeyValueRow.tsx`, exportada en `src/components/ui`) consolida las filas etiqueta–valor antes duplicadas en las 4 hojas de nómina (`LiquidacionSheet`, `PrestacionDetalleSheet`, `SalarioNetoSheet`, `VacacionesSheet`), respetando tokens de tipografía y cifras tabulares en montos.
 
 | Referencia local | Qué se puede compartir | Posibles nombres |
 |---|---|---|
@@ -252,6 +253,7 @@
 - `onBeforeTextChange` es el único punto de sanitización al escribir (ver `formSanitizers`); no validar solo al guardar.
 - `quickActions`: sin compactar abre `QuickActionMenu` anclado al disparador; dentro de un sheet lo flota `FieldActionMenuHost` sin cambiar el alto del formulario, fuera cae al panel inline. Con `compactQuickActions`, los atajos son botones `sm` (`tonal` si activo, `subtle` si no) bajo el campo. Los atajos son opcionales: nunca la única vía de entrada.
 - Rol accesible `text` con nombre `accessibilityLabel ?? label`.
+- **Excepción intencional de `TextInput` directo:** `src/screens/assistant/components/ChatComposer.tsx` usa `TextInput` nativo directamente (en lugar de `TextField`) para el composer conversacional por su geometría integrada con adjuntos, envío y crecimiento multilínea. No extender esta excepción a formularios estándar.
 
 ### AmountSlider
 

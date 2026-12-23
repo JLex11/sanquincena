@@ -20,11 +20,11 @@ import {
   FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
+  ProgressBar,
   SettingsRow,
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
-import { ProgressBar } from '../../components/ui/ProgressBar'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'

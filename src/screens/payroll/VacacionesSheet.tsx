@@ -1,8 +1,14 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { Button, Card, EmptyStateCard, SheetFormLayout, TextField } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  Button,
+  Card,
+  EmptyStateCard,
+  KeyValueRow as Row,
+  SheetFormLayout,
+  TextField,
+} from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import { calculateVacations } from '../../domain/payroll/calculate'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -10,42 +16,6 @@ import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { PayrollColumns } from './PayrollColumns'
-
-function Row({ label, value }: { label: string; value: string }) {
-  const { adaptive } = useAdaptiveLayout()
-  const { colors, spacing, typography } = useTheme()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.md,
-        paddingVertical: spacing.xs,
-      }}
-    >
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={adaptive ? undefined : 1}
-        layout={adaptive ? { flexShrink: 1 } : undefined}
-      >
-        {label}
-      </Text>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </View>
-  )
-}
 
 export function VacacionesSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()

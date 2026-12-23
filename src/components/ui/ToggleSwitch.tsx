@@ -7,7 +7,7 @@ import {
   type LayoutProps,
   useTheme,
 } from '../../theme/tokens'
-import { useAccessibility } from './useAccessibility'
+import { useAccessibility, warnMissingAccessibilityLabel } from './useAccessibility'
 
 export interface ToggleSwitchProps {
   value: boolean
@@ -45,7 +45,9 @@ export function ToggleSwitch({
     hapticSelection()
     onValueChangeRef.current(!valueRef.current)
   }, [])
-  useAccessibility(controlRef, accessibilityLabel ?? label, 'switch', !disabled, value, toggleValue)
+  const accessibleLabel = accessibilityLabel ?? label
+  warnMissingAccessibilityLabel('ToggleSwitch', accessibleLabel)
+  useAccessibility(controlRef, accessibleLabel, 'switch', !disabled, value, toggleValue)
 
   const [tapGesture] = useState(() => new TapGestureRecognizer())
   const gestureRecognizers = useMemo(() => [tapGesture], [tapGesture])

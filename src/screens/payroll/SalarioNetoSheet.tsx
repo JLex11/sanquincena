@@ -1,8 +1,14 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
 import { useState } from 'react'
-import { Badge, Button, Card, EmptyStateCard, SheetFormLayout } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyStateCard,
+  KeyValueRow as Row,
+  SheetFormLayout,
+} from '../../components/ui'
 import { formatCOP } from '../../domain/format'
 import { estimateMonthlyWithholding } from '../../domain/payroll/calculate'
 import { hapticNotification } from '../../native/haptics'
@@ -11,53 +17,6 @@ import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { PayrollColumns } from './PayrollColumns'
-
-function Row({
-  label,
-  value,
-  strong = false,
-  negative = false,
-}: {
-  label: string
-  value: string
-  strong?: boolean
-  negative?: boolean
-}) {
-  const { colors, fonts, spacing, typography } = useTheme()
-  const { adaptive } = useAdaptiveLayout()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.md,
-        paddingVertical: spacing.xs,
-      }}
-    >
-      <Text
-        color={strong ? colors.onSurface : colors.onSurfaceVariant}
-        fontSize={strong ? typography.titleMd.fontSize : typography.bodySm.fontSize}
-        lineHeight={strong ? typography.titleMd.lineHeight : typography.bodySm.lineHeight}
-        fontWeight={strong ? typography.titleMd.fontWeight : typography.bodySm.fontWeight}
-        numberOfLines={adaptive ? undefined : 1}
-        layout={adaptive ? { flexShrink: 1 } : undefined}
-      >
-        {label}
-      </Text>
-      <Text
-        color={negative ? colors.error : colors.onSurface}
-        font={strong ? fonts.tabularBold : undefined}
-        fontSize={strong ? typography.titleLg.fontSize : typography.bodySm.fontSize}
-        lineHeight={strong ? typography.titleLg.lineHeight : typography.bodySm.lineHeight}
-        fontWeight={strong ? undefined : typography.bodySm.fontWeight}
-        numberOfLines={1}
-      >
-        {value}
-      </Text>
-    </View>
-  )
-}
 
 export function SalarioNetoSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()

@@ -8,12 +8,12 @@ import {
   EnteringView,
   InlineNotice,
   isValidISODateInput,
+  ProgressBar,
   SheetBackButton,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
 import { PlanAmount, PlanLine } from '../../components/ui/PlanSummary'
-import { ProgressBar } from '../../components/ui/ProgressBar'
 import { formatCOP } from '../../domain/format'
 import { goalFunding } from '../../domain/pockets'
 import { hapticNotification } from '../../native/haptics'

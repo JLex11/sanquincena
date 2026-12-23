@@ -154,7 +154,7 @@ export interface PopupScrimProps {
  * mounted until the exit animation ends, like the quick-add scrim.
  */
 export function PopupScrim({ active, onDismiss }: PopupScrimProps) {
-  const { isDark, motion } = useTheme()
+  const { colors, motion } = useTheme()
   const [mounted, setMounted] = useState(active)
   const scrimRef = useRef<ViewRef | null>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -226,7 +226,7 @@ export function PopupScrim({ active, onDismiss }: PopupScrimProps) {
       isUserInteractionEnabled
       layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
       style={{
-        background: isDark ? '#00000040' : '#00000018',
+        background: colors.scrim,
         translateZ: 10,
       }}
     />

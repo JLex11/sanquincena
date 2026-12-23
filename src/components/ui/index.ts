@@ -1,4 +1,16 @@
+export {
+  AdaptiveColumns,
+  AdaptiveContent,
+  AdaptiveLayoutProvider,
+  AdaptiveListDetail,
+  AdaptiveScaffold,
+  AdaptiveScrollColumns,
+  useAdaptiveContentInsets,
+  useAdaptiveLayout,
+  useToggleSidebar,
+} from './Adaptive'
 export { AdvancedOptions, type AdvancedOptionsProps } from './AdvancedOptions'
+export { AllocationRow, AllocationTotal } from './AllocationRow'
 export { AmountSlider, type AmountSliderProps } from './AmountSlider'
 export {
   AnimatedBadge,
@@ -54,6 +66,7 @@ export {
   useScrollingHeader,
 } from './FloatingHeader'
 export { DangerAction, FormChapter, useDiscardGuard } from './FormActions'
+export { FormRow } from './FormRow'
 export {
   formatIsoDateBeforeChange,
   isValidISODateInput,
@@ -70,6 +83,8 @@ export {
   AppKeyboardInsetProvider,
   useAppKeyboardInset,
 } from './KeyboardInsetContext'
+export { KeyValueRow, type KeyValueRowProps } from './KeyValueRow'
+export { PlanAmount, PlanLine } from './PlanSummary'
 export {
   POPUP_MENU_ROW_STAGGER,
   PopupMenu,
@@ -99,8 +114,11 @@ export { SettingsRow, type SettingsRowProps } from './SettingsRow'
 export { SheetFormLayout, type SheetFormLayoutProps } from './SheetFormLayout'
 export { SheetBackButton, SheetHeader, type SheetHeaderProps } from './SheetHeader'
 export { SheetStepper, StepPage } from './SheetStepper'
+export { ConnectedSurface, IconTile, movementIcon } from './TabSurface'
 export { type FieldKeyboardType, TextField, type TextFieldProps } from './TextField'
 export { ToggleSwitch, type ToggleSwitchProps } from './ToggleSwitch'
 export { TransientNotice, type TransientNoticeProps } from './TransientNotice'
+export { announceAccessibility, useAccessibility } from './useAccessibility'
 export { useDisclosureChevron } from './useDisclosureChevron'
+export { type PressFeedbackOptions, usePressFeedback } from './usePressFeedback'
 export { useValuePulse, type ValuePulseOptions } from './useValuePulse'

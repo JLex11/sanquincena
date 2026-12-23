@@ -45,7 +45,7 @@
 | `warning` | Piso de liquidez, advertencia (relleno/trazo) | `#F59E0B` | `#F59E0B` | — |
 | `warningContainer` | Fondo de región de advertencia | `#FEF3C7` | `#3B2E14` | — |
 | `onWarningContainer` | Texto sobre `warningContainer` | `#92400E` | `#FDE68A` | — |
-| `scrim` | Velo de menús y overlays (definido; ver §7) | `#00000066` | `#00000066` | sin uso verificado |
+| `scrim` | Velo de menús y overlays (ver §7) | `#00000066` | `#00000066` | En uso |
 
 ### Elegir el fondo
 
@@ -192,7 +192,7 @@ El borde estándar junta ambos helpers: `hairlineBorderLayout(1)` en layout + `h
 - No hay sombra en texto, campos, filas ni tarjetas planas. La elevación indica que algo flota sobre el contenido.
 - **Menús, FAB y píldoras de header sin sombra:** `PopupMenu`, el menú/FAB de `QuickAddFab` y los botones del `FloatingHeader` no llevan `boxShadow`. Una sombra sobre una superficie que escala o cambia de variante se anima mal; se separan con borde `outlineVariant` (o cristal) y scrim/velo, y el FAB con su color `primary`.
 
-**Scrims reales (literales, no el token):** hoy el velo de menús/overlays se pinta como `isDark ? '#00000040' : '#00000018'` en `src/components/ui/PopupMenu.tsx:229` (`PopupScrim`), `src/components/ui/QuickAddFab.tsx:286` y `src/quickadd/QuickAddOverlayApp.tsx:140,150`. El token `colors.scrim` (`#00000066` en ambos esquemas, `tokens.ts:88,123`) tiene 0 usos vía `colors.scrim` en UI: **no es el scrim que se usa ahí**. Se documenta tal cual; no se inventa un token nuevo para esto sin actualizar primitivas y este doc.
+**Scrims:** el velo de menús y overlays usa `colors.scrim` (`#00000066`, `tokens.ts`) en `PopupMenu`, `QuickAddFab` e `InboxActionSheet` (D-15 resuelta en [05](05-quality.md)).
 
 ## 8. Iconografía
 
@@ -257,7 +257,7 @@ Consolida las notas de §1–§9. «Sin uso verificado» = definido en `tokens.t
 | --- | --- | --- | --- |
 | `onSecondary`, `onSecondaryContainer` | Ver §1 | Sin uso verificado | Los gráficos utilizan sus fondos asociados |
 | `onBackground` | `#0D0D0D` / `#ECECEC` | Definido, sin uso verificado en src | 0 hits `colors.onBackground`; el texto principal va con `onSurface` |
-| `scrim` | `#00000066` (ambos esquemas) | Definido, sin uso verificado en src | 0 hits `colors.scrim` en UI; los scrims reales son literales `#00000018`/`#00000040` (§7) |
+| `scrim` | `#00000066` (ambos esquemas) | En uso | `PopupMenu`, `QuickAddFab` e `InboxActionSheet` (§7) |
 | `onTertiary`, `onTertiaryContainer` | Ver §1 | Definido, sin uso verificado en src | 0 hits `colors.onTertiary*`; `tertiary` y `tertiaryContainer` sí están en uso |
 | `spacing.section` | 24 | Reservado, sin uso | 0 hits fuera de `tokens.ts`; usar `spacing.xl` (= 24, con uso real) |
 | `radii.default` | 10 | En uso puntual (1 hit) | `src/screens/movements/TransferPreview.tsx:226` (`cornerRadius: radii.default` en el tirador de la vista previa) |

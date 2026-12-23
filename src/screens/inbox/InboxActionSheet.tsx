@@ -130,7 +130,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const anchorDateISO = useAnchorDateISO()
-  const { colors, fonts, isDark, motion, radii, spacing, typography } = useTheme()
+  const { colors, fonts, motion, radii, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const { adaptive, headerMode } = useAdaptiveLayout()
 
@@ -642,7 +642,7 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
         gestureRecognizers={scrimRecognizers}
         isUserInteractionEnabled
         layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
-        style={{ background: isDark ? '#00000040' : '#00000018' }}
+        style={{ background: colors.scrim }}
       />
       <View
         layout={{

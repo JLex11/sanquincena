@@ -210,7 +210,7 @@ export function QuickAddFab({
   blurSourceRef?: RefObject<ViewRef | null>
 }) {
   const layout = useAdaptiveLayout()
-  const { colors, isDark, motion, spacing } = useTheme()
+  const { colors, motion, spacing } = useTheme()
   const insets = useSafeAreaInsets()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const sidebar = useAppSidebar()
@@ -460,7 +460,7 @@ export function QuickAddFab({
           isUserInteractionEnabled
           layout={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           style={{
-            background: isDark ? '#00000040' : '#00000018',
+            background: colors.scrim,
           }}
         />
       ) : null}

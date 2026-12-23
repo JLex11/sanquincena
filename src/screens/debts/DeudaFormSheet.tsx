@@ -94,7 +94,7 @@ function ColorSwatch({
           name="check"
           resizeMode="contain"
           layout={{ width: 18, height: 18 }}
-          style={{ tintColor: '#FFFFFF' }}
+          style={{ tintColor: preset.onColor }}
         />
       ) : null}
     </View>

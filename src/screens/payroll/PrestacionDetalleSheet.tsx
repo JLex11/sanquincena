@@ -1,7 +1,13 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { Badge, Button, Card, EmptyStateCard, SheetFormLayout } from '../../components/ui'
-import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyStateCard,
+  KeyValueRow as Row,
+  SheetFormLayout,
+} from '../../components/ui'
 import type { MovementDraft } from '../../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import type {
@@ -37,44 +43,6 @@ const CONCEPT_COPY: Record<string, { title: string; formula: string; legal: stri
     formula: 'Cesantías × días del año × 12% ÷ 360',
     legal: 'Se pagan directamente al trabajador antes del 31 de enero. No se consignan al fondo.',
   },
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  const { adaptive } = useAdaptiveLayout()
-  const { colors, spacing, typography } = useTheme()
-  return (
-    <View
-      layout={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: spacing.md,
-        paddingVertical: spacing.xs,
-      }}
-    >
-      <Text
-        color={colors.onSurfaceVariant}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={adaptive ? undefined : 1}
-        layout={adaptive ? { flexShrink: 1 } : undefined}
-      >
-        {label}
-      </Text>
-      <Text
-        color={colors.onSurface}
-        fontSize={typography.bodySm.fontSize}
-        lineHeight={typography.bodySm.lineHeight}
-        fontWeight={typography.bodySm.fontWeight}
-        numberOfLines={1}
-        layout={{ flexShrink: 1 }}
-        textAlign="end"
-      >
-        {value}
-      </Text>
-    </View>
-  )
 }
 
 export function PrestacionDetalleSheet() {

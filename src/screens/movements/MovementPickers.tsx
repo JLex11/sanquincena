@@ -535,7 +535,7 @@ export function TemplatePicker({
               lineHeight={typography.labelSm.lineHeight}
               fontWeight="semibold"
             >
-              {group.label.toUpperCase()}
+              {group.label}
             </Text>
             <View layout={{ gap: spacing.xxs }}>{items.map(renderRow)}</View>
           </View>
@@ -775,7 +775,7 @@ export function MovementCalendar({
           lineHeight={typography.labelSm.lineHeight}
           fontWeight="semibold"
         >
-          FECHA SELECCIONADA
+          Fecha seleccionada
         </Text>
         <Text
           color={colors.onPrimaryContainer}

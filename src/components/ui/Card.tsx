@@ -8,7 +8,7 @@ import {
   useTheme,
   type ViewStyleProps,
 } from '../../theme/tokens'
-import { useAccessibility } from './useAccessibility'
+import { useAccessibility, warnMissingAccessibilityLabel } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
 export type CardVariant = 'surface' | 'low' | 'container' | 'warning' | 'error'
@@ -45,6 +45,9 @@ export function Card({
     pressedScale: 0.985,
   })
   const a11yViewRef = useRef<ViewRef | null>(null)
+  if (onPress && !accessibilityLabel) {
+    warnMissingAccessibilityLabel('Card (onPress)', accessibilityLabel)
+  }
   useAccessibility(
     a11yViewRef,
     onPress ? accessibilityLabel : undefined,
