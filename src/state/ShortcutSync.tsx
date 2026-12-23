@@ -1,6 +1,7 @@
 import { QuickAddOverlay } from 'app-quickaddoverlay'
 import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { tabHomeTarget } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { useClosingSummary, useFinancialState } from './financialSelectors'
 
@@ -76,7 +77,7 @@ export function ShortcutSync() {
             },
           })
         } else {
-          navigateNested('MainTabs', { screen: 'HoyTab', params: { screen: 'HoyHome' } })
+          navigateNested('MainTabs', tabHomeTarget('HoyTab'))
         }
         break
       }

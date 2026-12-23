@@ -43,7 +43,7 @@ function WarningPill({ text, compact = false }: { text: string; compact?: boolea
         alignItems: 'center',
         gap: spacing.xs,
         paddingHorizontal: spacing.sm,
-        paddingVertical: 6,
+        paddingVertical: spacing.xs,
       }}
       style={{ background: colors.warningContainer, cornerRadius: radii.md }}
     >
@@ -151,7 +151,7 @@ export function ChatMovementCard({
             numberOfLines={2}
             layout={{ flex: 1 }}
           >
-            {overline.toUpperCase()}
+            {overline}
           </Text>
           {inlineAmount ? amount : null}
           {trailing}

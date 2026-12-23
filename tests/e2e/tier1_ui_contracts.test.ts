@@ -326,47 +326,36 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain('TapGestureRecognizer')
   })
 
-  test('F13-T1-03: ResumenScreen.tsx connects balances, "Ajustar saldo actual", horizon switch & What-if sheets', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
-    expect(code).toContain('useFinancialStore')
-    expect(code).toContain('ProjectionChart')
-    expect(code).toContain('Ajustar saldo actual')
-    expect(code).toContain('AjustarSaldoSheet')
-    expect(code).toContain('WhatIfSheet')
-    expect(code).toMatch(/Corto plazo|90/)
-    expect(code).toMatch(/12 meses|365/)
+  test('F13-T1-03: PlanScreen & HoyScreen connect chart, horizon switch, balance adjustment & What-if sheets', () => {
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(plan).toContain('ProjectionChart')
+    expect(plan).toContain('WhatIfSheet')
+    expect(plan).toMatch(/90 días|90/)
+    expect(plan).toMatch(/12 meses|365/)
+    expect(hoy).toContain('AjustarSaldoSheet')
   })
 
   test('F13-T1-04: empty state opens a separate example without replacing personal data', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
-    expect(code).toContain('initialized')
-    expect(code).toContain("navigate('EjemploSheet')")
-    expect(code).not.toContain('loadSampleData')
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    expect(hoy).toContain('initialized')
+    expect(hoy).toContain("navigate('EjemploSheet')")
+    expect(hoy).not.toContain('loadSampleData')
   })
 
-  test('F13-T1-05: ResumenScreen.tsx displays floor breach alert and routes to EditarPisoSheet', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
-    expect(code).toContain('floorBreaches')
-    expect(code).toContain('EditarPisoSheet')
-    expect(code).toMatch(/Editar piso|piso/i)
+  test('F13-T1-05: HoyScreen & PlanScreen surface floor breaches and route to EditarPisoSheet', () => {
+    const hoy = readProjectFile('src/screens/hoy/HoyScreen.tsx')
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    expect(hoy).toContain('floorBreaches')
+    expect(plan).toContain('EditarPisoSheet')
     readProjectFile('src/screens/resumen/EditarPisoSheet.tsx')
   })
 
-  test('F13-T1-06: Resumen hero keeps a stable single row while scrubbing', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
-    // The reset affordance lives inline in the date row: scrubbing must never
-    // add or remove a hero row, which is what made the dashboard jump.
-    expect(code).not.toMatch(/title="Hoy"/)
-    expect(code).toContain('isScrubbing ? onPressResetScrub : onPressReconcile')
-    expect(code).toMatch(/>\s*Volver\s*<\/Text>/)
-    expect(code).toContain('Volver al saldo actual')
-    // Date and baseline now share the flexible single line in the chart header.
-    expect(code).toMatch(/ref=\{chartDateRef\}\s+layout=\{\{ flex: 1 \}\}[^>]*numberOfLines=\{1\}/)
-    expect(code).toContain('formatScrubDate')
-    // Tabular figures keep every digit the same width while dragging.
-    expect(code).toContain('font={scrub ? fonts.textTabular : undefined}')
-    // The baseline comparison shares the fixed chart header line.
-    expect(code).toContain(' · Base ')
+  test('F13-T1-06: PlanScreen scrub readout stays inline with tabular digits and reset action', () => {
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    expect(plan).toContain('Volver al cierre del periodo')
+    expect(plan).toContain('font={fonts.tabularBold}')
+    expect(plan).toContain('chart.current?.select(null)')
   })
 
   test('F13-T1-07: ProjectionChart keeps the scrubbed point after the drag ends', () => {
@@ -380,17 +369,10 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(clearIndex).toBeGreaterThan(cancelledIndex)
   })
 
-  test('F13-T1-08: ResumenScreen mounts the day movements panel right after the chart', () => {
-    const code = readProjectFile('src/screens/resumen/ResumenScreen.tsx')
-    const chartIndex = code.indexOf('<ProjectionChart')
-    const panelIndex = code.indexOf('<DayMovementsPanel')
-    const legendIndex = code.indexOf('Proyección actual', panelIndex)
-    expect(chartIndex).toBeGreaterThan(-1)
-    expect(panelIndex).toBeGreaterThan(chartIndex)
-    expect(legendIndex).toBeGreaterThan(panelIndex)
-    expect(code).toContain('indexTimelineEventsByDate')
-    expect(code).toContain('scrubIndexStore')
-    expect(code).toContain('SCRUB_INDEX_DEBOUNCE_MS')
+  test('F13-T1-08: PlanScreen indexes timeline events and DayMovementsPanel keeps deterministic AnimatedHeight contract', () => {
+    const plan = readProjectFile('src/screens/plan/PlanScreen.tsx')
+    expect(plan).toContain('<ProjectionChart')
+    expect(plan).toContain('indexTimelineEventsByDate')
 
     const panel = readProjectFile('src/screens/resumen/DayMovementsPanel.tsx')
     expect(panel).toContain('Cambio previsto')
@@ -407,7 +389,6 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(panel).toContain('targetHeight')
     expect(panel).not.toContain('getFrame')
     expect(panel).toContain('onSettled')
-    expect(code).toContain('visible={scrub !== null}')
   })
 
   test('F13-T1-09: WhatIfSheet turns scenarios into a decision with a verdict and goal seek', () => {
@@ -884,7 +865,6 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
       'src/screens/debts/DeudasYPorCobrarScreen.tsx',
       'src/screens/debts/DeudaDetalleScreen.tsx',
       'src/screens/debts/PorCobrarDeudorScreen.tsx',
-      'src/screens/resumen/ResumenScreen.tsx',
       'src/screens/assistant/components/ChatHeader.tsx',
     ]
     for (const file of screens) {

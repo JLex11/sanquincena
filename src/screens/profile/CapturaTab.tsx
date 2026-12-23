@@ -125,7 +125,7 @@ export function CapturaTab(props: CapturaTabProps) {
               ) : null}
               {props.canPrompt === false && props.promptsBlocked ? (
                 <Text
-                  color={colors.warning}
+                  color={colors.onWarningContainer}
                   fontSize={typography.bodySm.fontSize}
                   fontWeight={typography.bodySm.fontWeight}
                   lineHeight={typography.bodySm.lineHeight}

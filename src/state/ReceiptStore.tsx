@@ -280,6 +280,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   confirmDraftRef.current = confirmDraft
 
   const persist = useCallback((nextItems: ReceiptItem[], nextSettings: ReceiptSettings) => {
+    if (corruptedRef.current) return
     const pruned = pruneReceiptItems(nextItems, new Date().toISOString())
     saveReceiptDocument(storeRef.current!, {
       schemaVersion: 1,
@@ -307,7 +308,11 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     const loadedResult = loadReceiptDocumentWithStatus(storeRef.current!)
     const loadedDocument = loadedResult.document
     corruptedRef.current = loadedResult.corrupted
-    if (loadedResult.corrupted && loadedResult.raw !== undefined) {
+    if (
+      loadedResult.corrupted &&
+      loadedResult.raw !== undefined &&
+      storeRef.current!.getString(RECEIPT_RECOVERY_KEY) === undefined
+    ) {
       storeRef.current!.set(RECEIPT_RECOVERY_KEY, loadedResult.raw)
     }
     const recovered = pruneReceiptItems(
@@ -333,19 +338,19 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     // expired images). Rewriting the document on every launch was pure I/O.
     const loadedItems = new Set(loadedDocument.items)
     const unchanged =
-      !loadedResult.corrupted &&
       recovered.length === loadedDocument.items.length &&
       recovered.every((item) => loadedItems.has(item))
-    const cancelPersist = unchanged
-      ? undefined
-      : afterFirstPaint(() => {
-          if (!mountedRef.current) return
-          saveReceiptDocument(storeRef.current!, {
-            schemaVersion: 1,
-            items: recovered,
-            settings: loadedDocument.settings,
+    const cancelPersist =
+      loadedResult.corrupted || unchanged
+        ? undefined
+        : afterFirstPaint(() => {
+            if (!mountedRef.current || corruptedRef.current) return
+            saveReceiptDocument(storeRef.current!, {
+              schemaVersion: 1,
+              items: recovered,
+              settings: loadedDocument.settings,
+            })
           })
-        })
 
     return () => {
       mountedRef.current = false
@@ -903,6 +908,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         // Best-effort cleanup; the store is cleared even if a file is locked.
       })
       clearRegisteredMovementsByKind('receipt')
+      corruptedRef.current = false
       persist([], resetSettings ? createDefaultReceiptSettings() : settingsRef.current)
     },
     [persist, scanner],

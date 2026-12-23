@@ -127,7 +127,10 @@ export function BatchSuggestionCard({
   // candidate ids) starts from the parser's preferred scales again.
   const [amountSelections, setAmountSelections] = useState<Record<string, number>>({})
   const batchKey = candidates.map(candidateIdentity).join('|')
+  const prevBatchKeyRef = useRef(batchKey)
   useEffect(() => {
+    if (prevBatchKeyRef.current === batchKey) return
+    prevBatchKeyRef.current = batchKey
     setAmountSelections({})
   }, [batchKey])
   const effectiveCandidates = useMemo(
@@ -167,7 +170,12 @@ export function BatchSuggestionCard({
     return true
   }, [])
 
+  const measureKey = `${batchKey}:${carouselHeight}`
+  const prevMeasureKeyRef = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
+    const changed = prevMeasureKeyRef.current !== measureKey
+    prevMeasureKeyRef.current = measureKey
+    if (!changed) return
     let cancelled = false
     let frameId = 0
     let attempts = 0
@@ -182,7 +190,7 @@ export function BatchSuggestionCard({
       cancelled = true
       cancelAnimationFrame(frameId)
     }
-  }, [measureEdges, candidates, fontScale])
+  }, [measureEdges, measureKey])
 
   const items = useMemo<ListItem<BatchListTypes, 'card'>[]>(
     () =>

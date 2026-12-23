@@ -8,9 +8,9 @@ final class HybridMessageInbox: HybridMessageInboxSpec {
   func setCaptureEnabled(enabled: Bool) {}
   func setAllowedPackagesJson(packagesJson: String) {}
   func takeCapturedMessages() -> String { "[]" }
-  func setOnMessagesCaptured(callback: @escaping () -> Void) {}
+  func setOnMessagesCaptured(callback: any Callback<(), Void>) {}
   func clearOnMessagesCaptured() {}
-  func setOnAppResumed(callback: @escaping () -> Void) {}
+  func setOnAppResumed(callback: any Callback<(), Void>) {}
   func clearOnAppResumed() {}
   func clearCapturedMessages() {}
 
@@ -30,16 +30,16 @@ final class HybridMessageInbox: HybridMessageInboxSpec {
   func cancelInboxPrompts(itemIdsJson: String) {}
   func cancelAllInboxPrompts() {}
   func takeInboxPromptActions() -> String { "[]" }
-  func setOnInboxPromptActions(callback: @escaping () -> Void) {}
+  func setOnInboxPromptActions(callback: any Callback<(), Void>) {}
   func clearOnInboxPromptActions() {}
   func canPostInboxPrompts() -> Bool { false }
   func requestInboxPromptPermission() {}
   func areInboxPromptsBlocked() -> Bool { false }
   func takeOpenInboxRequest() -> Bool { false }
-  func setOnOpenInboxRequested(callback: @escaping () -> Void) {}
+  func setOnOpenInboxRequested(callback: any Callback<(), Void>) {}
   func clearOnOpenInboxRequested() {}
 
   func takeSharedTexts() -> String { "[]" }
-  func setOnSharedTextsAvailable(callback: @escaping () -> Void) {}
+  func setOnSharedTextsAvailable(callback: any Callback<(), Void>) {}
   func clearOnSharedTextsAvailable() {}
 }

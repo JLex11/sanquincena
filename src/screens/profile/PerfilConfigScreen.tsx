@@ -269,35 +269,37 @@ function LocalAssistantSection() {
         La descarga puede tardar unos minutos. Después funciona completamente sin conexión.
       </Text>
 
-      <View layout={{ gap: spacing.xs }}>
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-        >
-          {misses.length === 0
-            ? 'Casos guardados para revisión: 0 (solo en este teléfono).'
-            : `Casos guardados para revisión: ${misses.length} únicos (${totalMissOccurrences} en total).`}
-        </Text>
-        {misses.length > 0 ? (
-          <View layout={{ gap: spacing.sm }}>
-            <Button
-              title={copiedMisses ? 'Copiado JSONL' : 'Copiar JSONL'}
-              variant="secondary"
-              onPress={handleCopyMisses}
-              fullWidth
-            />
-            <DangerAction
-              title="Limpiar casos de revisión"
-              onConfirm={() => {
-                setCopiedMisses(false)
-                clearMisses()
-              }}
-            />
-          </View>
-        ) : null}
-      </View>
+      {__DEV__ ? (
+        <View layout={{ gap: spacing.xs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            {misses.length === 0
+              ? 'Casos guardados para revisión: 0 (solo en este teléfono).'
+              : `Casos guardados para revisión: ${misses.length} únicos (${totalMissOccurrences} en total).`}
+          </Text>
+          {misses.length > 0 ? (
+            <View layout={{ gap: spacing.sm }}>
+              <Button
+                title={copiedMisses ? 'Copiado JSONL' : 'Copiar JSONL'}
+                variant="secondary"
+                onPress={handleCopyMisses}
+                fullWidth
+              />
+              <DangerAction
+                title="Limpiar casos de revisión"
+                onConfirm={() => {
+                  setCopiedMisses(false)
+                  clearMisses()
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   )
 }

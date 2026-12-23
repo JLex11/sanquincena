@@ -16,7 +16,7 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
   private(set) var authorized = false
   private var pendingDeepLink: String?
   private var pendingAction: String?
-  var onOpen: (() -> Void)?
+  var onOpen: (any Callback<(), Void>)?
 
   // Every sync()/cancelAll() takes a new generation. getPendingNotificationRequests
   // callbacks from an older generation are stale (a newer sync/cancelAll already
@@ -238,7 +238,11 @@ final class ReminderCenter: NSObject, UNUserNotificationCenterDelegate {
       }
       pendingAction = nil
     }
-    onOpen?()
+    if let onOpen {
+      DispatchQueue.main.async {
+        try? onOpen.callSync()
+      }
+    }
     completionHandler()
   }
 
@@ -286,7 +290,7 @@ final class HybridReminders: HybridRemindersSpec {
     ReminderCenter.shared.takeOpenedAction()
   }
 
-  func setOnReminderOpened(callback: @escaping () -> Void) {
+  func setOnReminderOpened(callback: any Callback<(), Void>) {
     ReminderCenter.shared.onOpen = callback
   }
 

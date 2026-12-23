@@ -3,7 +3,7 @@ import { useNavigation } from 'nitro-ui-navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReminderAction } from '../domain/reminders'
 import { isVehicleDocumentKind } from '../domain/vehicleDocuments'
-import { markExplicitSubPageNavigation } from '../navigation/tabReset'
+import { markExplicitSubPageNavigation, tabHomeTarget } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { afterFirstPaint } from './afterFirstPaint'
 import { useReminderPlan, useTodayISO } from './financialSelectors'
@@ -26,7 +26,7 @@ export function ReminderSync() {
       ) => void
       setTimeout(() => {
         if (link === 'plan') {
-          navigateNested('MainTabs', { screen: 'PlanTab', params: { screen: 'PlanHome' } })
+          navigateNested('MainTabs', tabHomeTarget('PlanTab'))
           return
         }
         if (link === 'deudas') {
@@ -69,7 +69,7 @@ export function ReminderSync() {
           navigatePlan('MiMotoHome')
           return
         }
-        navigateNested('MainTabs', { screen: 'HoyTab', params: { screen: 'HoyHome' } })
+        navigateNested('MainTabs', tabHomeTarget('HoyTab'))
       }, LINK_DELAY_MS)
     },
     [navigation],

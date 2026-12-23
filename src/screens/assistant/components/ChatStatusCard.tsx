@@ -46,7 +46,7 @@ export function ChatStatusCard({
           </View>
         ) : null}
         <Text color={accent} {...typography.labelMd} layout={{ flex: 1 }}>
-          {overline.toUpperCase()}
+          {overline}
         </Text>
         {trailing}
       </View>

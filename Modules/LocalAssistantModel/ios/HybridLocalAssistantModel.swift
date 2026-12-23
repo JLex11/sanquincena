@@ -16,9 +16,9 @@ internal import UIKit
  * requires replacing those two engine stubs.
  */
 final class HybridLocalAssistantModel: HybridLocalAssistantModelSpec {
-  private static let modelFileName = "sanquincena-gemma3-270m-v2-q8_0.gguf"
+  private static let modelFileName = "multilingual-e5-small-q8_0.gguf"
   private static let partialFileName = "model.gguf.part"
-  private static let importFileName = "sanquincena-gemma3-270m-v2-q8_0.gguf.import.tmp"
+  private static let importFileName = "model.gguf.import.tmp"
   private static let directoryName = "local-model"
   private static let contextSize = 512
 
@@ -77,17 +77,17 @@ final class HybridLocalAssistantModel: HybridLocalAssistantModelSpec {
     let totalRamMb = Double(ProcessInfo.processInfo.physicalMemory) / 1024 / 1024
     let cpuCores = ProcessInfo.processInfo.activeProcessorCount
     let recommendedThreads = min(4, max(2, cpuCores / 2))
-    let hasEnoughRam = totalRamMb >= 3072
+    let hasEnoughRam = totalRamMb >= 1536
     // iOS inference requires linking llama.xcframework; gate supported=false
-    // until linked so users are not prompted to download 279 MB prematurely.
+    // until linked so users are not prompted to download the model prematurely.
     let supported = false
     let reason = hasEnoughRam
       ? "Motor iOS pendiente de enlazar llama.xcframework."
-      : "RAM insuficiente: se requieren al menos 3072 MB."
+      : "RAM insuficiente: se requieren al menos 1536 MB."
     return LocalModelDeviceProfile(
       totalRamMb: totalRamMb,
       // iOS does not expose a stable per-app free-memory budget, so report the
-      // device total and let the 3 GB gate and getModelStatus() drive the UI.
+      // device total and let the 1536 MB gate and getModelStatus() drive the UI.
       availableRamMb: totalRamMb,
       cpuCores: Double(cpuCores),
       recommendedThreads: Double(recommendedThreads),
@@ -130,7 +130,7 @@ final class HybridLocalAssistantModel: HybridLocalAssistantModelSpec {
     }
     guard
       let scheme = remoteURL.scheme?.lowercased(),
-      scheme == "https" || scheme == "http"
+      scheme == "https"
     else {
       promise.reject(error: RuntimeError("unsupported_protocol"))
       return promise

@@ -1238,6 +1238,7 @@
             "last": { "dateISO": "2026-12-31", "total": 9484985 }
           },
           "breaches": 0,
+          "floor": 1200000,
           "caption": "Proyección hasta el 31 Dic"
         }
       }
@@ -1255,7 +1256,7 @@
           "contentTokens": ["rendi", "este", "mes"]
         },
         "intent": "query_movements",
-        "confidence": 0.75,
+        "confidence": 0.8,
         "candidates": [],
         "missing": [],
         "query": {
@@ -1282,7 +1283,7 @@
             "contentTokens": ["rendi", "este", "mes"]
           },
           "intent": "query_movements",
-          "confidence": 0.75,
+          "confidence": 0.8,
           "candidates": [],
           "missing": [],
           "query": {

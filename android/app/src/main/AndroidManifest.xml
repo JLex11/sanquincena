@@ -22,7 +22,7 @@
       <data android:scheme="sms" />
     </intent>
   </queries>
-  <application android:name=".SanQuincenaApplication" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:theme="@style/NitroUITheme">
+  <application android:name=".SanQuincenaApplication" android:allowBackup="false" android:fullBackupContent="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:label="@string/app_name" android:theme="@style/NitroUITheme">
     <!-- NitroUI observes window sizes. Keep the focused view and the sheet's IME token on resize. -->
     <activity android:name=".MainActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" android:enableOnBackInvokedCallback="true" android:exported="true" android:launchMode="singleTask">
       <intent-filter>

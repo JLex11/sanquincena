@@ -83,11 +83,7 @@ Notas reales:
 
 ### Excepciones/deuda conocidas
 
-Fuera de primitivas, hay dos usos literales que no siguen la escala anterior. Se documentan como deuda, no como permiso para copiarlos:
-
-| Archivo | Literal | Contexto |
-| --- | --- | --- |
-| `src/screens/assistant/components/UserBubble.tsx` | `paddingHorizontal: 14`, `paddingVertical: 10` | Burbuja de mensaje del usuario en el asistente |
+Sin excepciones literales vigentes fuera de primitivas: `src/screens/assistant/components/UserBubble.tsx:17-18` ya usa `paddingHorizontal: spacing.lg` y `paddingVertical: spacing.md` (D-05 resuelta en [05](05-quality.md)).
 
 ## 3. Radios
 
@@ -96,7 +92,7 @@ Elige el radio según la función. Las filas de una lista continua comparten la 
 | Token disponible | Valor | Uso |
 | --- | --- | --- |
 | `radii.sm` | 6 | Barras del calendario y detalles pequeños |
-| `radii.default` | 10 | Reservado |
+| `radii.default` | 10 | Tirador de vista previa de transferencia (`src/screens/movements/TransferPreview.tsx:226`) |
 | `radii.md` | 12 | Campos, iconos de selección y segmento interior de `inset` |
 | `radii.lg` | 20 | Tarjetas independientes (`Card`) |
 | `radii.xl` | 24 | Base de la transición en Mi moto, esquina de `DebtCard` |
@@ -152,7 +148,7 @@ La app usa la **fuente nativa del sistema** en todo el texto: no se declara `fon
 | `Badge` con `tabular` (`src/components/ui/Badge.tsx`) cuando el badge contiene un monto | Pasar `font` a `TextInput`: el input nativo conserva la fuente del sistema |
 
 - No importar los `.ttf` fuera de `tokens.ts`.
-- Excepción observada (no norma): `src/screens/movements/PocketCarousel.tsx:88` aplica `fonts.tabularBold` a una píldora si `label.includes('%')`. Queda registrada como excepción puntual; la regla para UI nueva sigue siendo «sin tabular en porcentajes».
+- La excepción anterior en `PocketCarousel.tsx` (tabular condicional si `label.includes('%')`) quedó resuelta: `src/screens/movements/PocketCarousel.tsx:107` aplica `fonts.tabularBold` únicamente al saldo (`amount`).
 
 **Simulaciones.** `ScenarioResult` y `ScenarioAmount` usan `fonts.textTabular`, una fuente proporcional con cifras tabulares. Conserva esa elección dentro del flujo. Para columnas de importes nuevas utiliza `fonts.tabularRegular` o `fonts.tabularBold` de forma consistente.
 
@@ -264,7 +260,7 @@ Consolida las notas de §1–§9. «Sin uso verificado» = definido en `tokens.t
 | `scrim` | `#00000066` (ambos esquemas) | Definido, sin uso verificado en src | 0 hits `colors.scrim` en UI; los scrims reales son literales `#00000018`/`#00000040` (§7) |
 | `onTertiary`, `onTertiaryContainer` | Ver §1 | Definido, sin uso verificado en src | 0 hits `colors.onTertiary*`; `tertiary` y `tertiaryContainer` sí están en uso |
 | `spacing.section` | 24 | Reservado, sin uso | 0 hits fuera de `tokens.ts`; usar `spacing.xl` (= 24, con uso real) |
-| `radii.default` | 10 | Reservado, sin uso | 0 hits `radii.default` fuera de `tokens.ts` |
+| `radii.default` | 10 | En uso puntual (1 hit) | `src/screens/movements/TransferPreview.tsx:226` (`cornerRadius: radii.default` en el tirador de la vista previa) |
 
 Cómo reverificar este registro:
 

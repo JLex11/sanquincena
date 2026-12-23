@@ -48,7 +48,9 @@ describe('normalizeDebtorKey', () => {
     const decomposed = composed.normalize('NFD')
     expect(decomposed).not.toBe(composed)
     expect(normalizeDebtorKey(decomposed)).toBe(normalizeDebtorKey(composed))
-    expect(groupReceivablesByDebtor([rec({ debtor: composed }), rec({ debtor: decomposed })], TODAY)).toHaveLength(1)
+    expect(
+      groupReceivablesByDebtor([rec({ debtor: composed }), rec({ debtor: decomposed })], TODAY),
+    ).toHaveLength(1)
   })
 })
 
@@ -258,7 +260,14 @@ describe('groupReceivablesByDebtor hasOverduePending', () => {
 
   test('is false when there are no pending accounts, even if collected dates are past', () => {
     const [group] = groupReceivablesByDebtor(
-      [rec({ id: 'c1', collected: true, expectedDateISO: '2026-01-01', collectedAtISO: '2026-01-01' })],
+      [
+        rec({
+          id: 'c1',
+          collected: true,
+          expectedDateISO: '2026-01-01',
+          collectedAtISO: '2026-01-01',
+        }),
+      ],
       TODAY,
     )
 
@@ -291,12 +300,7 @@ describe('groupReceivablesByDebtor ordering within a group', () => {
       TODAY,
     )
 
-    expect(ids(group.pendingReceivables)).toEqual([
-      'p-early-a',
-      'p-early-b',
-      'p-mid',
-      'p-late',
-    ])
+    expect(ids(group.pendingReceivables)).toEqual(['p-early-a', 'p-early-b', 'p-mid', 'p-late'])
     expect(ids(group.collectedReceivables)).toEqual(['c-new', 'c-mid', 'c-old'])
     expect(ids(group.receivables)).toEqual([
       'p-early-a',
