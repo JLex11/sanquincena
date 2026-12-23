@@ -737,8 +737,8 @@ function PlanScreenContent() {
     },
     {
       active: Boolean(moto),
-      icon: 'moto',
-      title: 'Mi moto',
+      icon: moto?.vehicle.kind === 'carro' ? 'car' : 'moto',
+      title: moto ? (moto.vehicle.kind === 'carro' ? 'Mi carro' : 'Mi moto') : 'Mi vehículo',
       subtitle: vehicleSubtitle(moto),
       onPress: () => navigation.navigate('MiMotoHome'),
     },

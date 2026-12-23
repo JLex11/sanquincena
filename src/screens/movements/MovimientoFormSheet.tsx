@@ -1400,11 +1400,7 @@ function MovementEditor({
                     />
                   </View>
                   {computedForeignCop !== undefined ? (
-                    <Text
-                      {...typography.bodySm}
-                      font={fonts.tabularRegular}
-                      color={colors.onSurfaceVariant}
-                    >
+                    <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
                       {`Equivalente calculado: ${formatCOP(computedForeignCop)}`}
                     </Text>
                   ) : null}

@@ -39,7 +39,7 @@ type CsvScope = 'year' | '90d' | 'all'
 
 const CSV_SCOPE_OPTIONS: ReadonlyArray<SegmentedOption<CsvScope>> = [
   { value: 'year', label: 'Este año' },
-  { value: '90d', label: 'Últimos 90 días' },
+  { value: '90d', label: '90 días' },
   { value: 'all', label: 'Todo' },
 ]
 

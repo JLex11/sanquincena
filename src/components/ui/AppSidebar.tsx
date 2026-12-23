@@ -50,6 +50,7 @@ import {
 } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
+  useActiveVehicle,
   useBudgets,
   useFinancialPreferences,
   useFinancialState,
@@ -136,6 +137,7 @@ const RESUMEN_ICON_BY_ID: Record<'spend' | 'next' | 'payday', IconName> = {
 const SIDEBAR_ICON_NAMES = [
   ...new Set([
     ...SIDEBAR_DESTINATIONS.map((destination) => destination.icon),
+    'car' as const,
     ...Object.values(RESUMEN_ICON_BY_ID),
     ...Object.values(PENDING_ICON_BY_KIND),
   ]),
@@ -1517,7 +1519,17 @@ interface SidebarRowProps {
 
 function SidebarRow({ destination, count = 0, onPress, permanent = false }: SidebarRowProps) {
   const { colors, radii, spacing, typography } = useTheme()
+  const activeVehicle = useActiveVehicle()
   const isProfile = destination.id === SIDEBAR_PROFILE.id
+  const isVehicle = destination.id === 'moto'
+  const label = isVehicle
+    ? activeVehicle
+      ? activeVehicle.kind === 'carro'
+        ? 'Mi carro'
+        : 'Mi moto'
+      : 'Mi vehículo'
+    : destination.label
+  const icon = isVehicle && activeVehicle?.kind === 'carro' ? 'car' : destination.icon
   const sidebar = useAppSidebar()
   const sidebarOpen = sidebar?.open ?? true
   const selected = sidebar?.activeRoute != null && sidebar.activeRoute === destination.activeRoute
@@ -1527,7 +1539,7 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
   })
   useAccessibility(
     viewRef,
-    `${destination.label}${count > 0 ? `, ${count} por revisar` : ''}${selected ? ', seleccionada' : ''}`,
+    `${label}${count > 0 ? `, ${count} por revisar` : ''}${selected ? ', seleccionada' : ''}`,
     'button',
     permanent || sidebarOpen,
     false,
@@ -1559,7 +1571,7 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
       }
     >
       <Icon
-        name={destination.icon}
+        name={icon}
         filled={selected}
         resizeMode="contain"
         layout={permanent ? { width: 22, height: 22 } : { width: 26, height: 26 }}
@@ -1572,7 +1584,7 @@ function SidebarRow({ destination, count = 0, onPress, permanent = false }: Side
         lineHeight={permanent ? typography.titleMd.lineHeight : typography.bodyLg.lineHeight}
         fontWeight="medium"
       >
-        {destination.label}
+        {label}
       </Text>
       {count > 0 ? (
         <Badge

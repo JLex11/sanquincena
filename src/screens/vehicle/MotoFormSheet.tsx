@@ -308,7 +308,7 @@ export function MotoFormSheet() {
                 <Image image={photoState.image} resizeMode="cover" layout={{ flex: 1 }} />
               ) : (
                 <Icon
-                  name="moto"
+                  name={kind === 'carro' ? 'car' : 'moto'}
                   resizeMode="contain"
                   layout={{ width: 36, height: 36 }}
                   style={{ tintColor: colors.onPrimaryContainer }}

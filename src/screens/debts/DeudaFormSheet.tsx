@@ -630,25 +630,27 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 }}
               />
             ) : null}
-            <FormRow
-              gap={spacing.md}
-              first={
-                <MoneyInput
-                  label="Cuota de manejo mensual (opcional)"
-                  initialEmptyIfZero
-                  value={monthlyManagementFee}
-                  onChangeValue={setMonthlyManagementFee}
-                />
-              }
-              second={
-                <MoneyInput
-                  label="Seguro mensual (opcional)"
-                  initialEmptyIfZero
-                  value={monthlyInsuranceFee}
-                  onChangeValue={setMonthlyInsuranceFee}
-                />
-              }
-            />
+            <View layout={{ paddingTop: spacing.xs }}>
+              <FormRow
+                gap={spacing.md}
+                first={
+                  <MoneyInput
+                    label="Cuota de manejo mensual (opcional)"
+                    initialEmptyIfZero
+                    value={monthlyManagementFee}
+                    onChangeValue={setMonthlyManagementFee}
+                  />
+                }
+                second={
+                  <MoneyInput
+                    label="Seguro mensual (opcional)"
+                    initialEmptyIfZero
+                    value={monthlyInsuranceFee}
+                    onChangeValue={setMonthlyInsuranceFee}
+                  />
+                }
+              />
+            </View>
           </EnteringView>
         ) : null}
         {schedulePreview &&
