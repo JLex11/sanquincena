@@ -725,11 +725,26 @@ export function FinancialStoreProvider({
   )
 
   const exportBackup = useCallback(() => {
-    return exportBackupJson(stateRef.current, prefsRef.current)
-  }, [])
+    const savedName = loadProfileName(getStore())
+    return exportBackupJson(
+      stateRef.current,
+      prefsRef.current,
+      savedName !== '' ? { profileName: savedName } : undefined,
+    )
+  }, [getStore])
 
   const importBackup = useCallback(
-    (rawJson: string): { ok: true; state: FinancialState } | { ok: false; error: string } => {
+    (
+      rawJson: string,
+    ):
+      | {
+          ok: true
+          state: FinancialState
+          profileName?: string
+          recurrence?: import('../domain/recurrence/types').RecurrenceDocument
+          transferMemory?: import('../domain/types').BackupTransferMemoryRow[]
+        }
+      | { ok: false; error: string } => {
       const parsed = importBackupJson(rawJson)
       if (!parsed.ok) {
         return { ok: false, error: parsed.error }
@@ -754,10 +769,20 @@ export function FinancialStoreProvider({
       if (parsed.preferences) {
         commitPreferences(() => parsed.preferences!)
       }
+      if (parsed.profileName !== undefined) {
+        const saved = saveProfileName(getStore(), parsed.profileName)
+        setProfileNameState(saved)
+      }
       resetScenarios()
-      return { ok: true, state: included }
+      return {
+        ok: true,
+        state: included,
+        ...(parsed.profileName !== undefined ? { profileName: parsed.profileName } : {}),
+        ...(parsed.recurrence !== undefined ? { recurrence: parsed.recurrence } : {}),
+        ...(parsed.transferMemory !== undefined ? { transferMemory: parsed.transferMemory } : {}),
+      }
     },
-    [commitPreferences, commitState, resetScenarios, todayISO],
+    [commitPreferences, commitState, getStore, resetScenarios, todayISO],
   )
 
   const resetFinancialData = useCallback(() => {
@@ -1154,6 +1179,18 @@ export function FinancialStoreProvider({
             existing.paymentDay !== Math.min(Math.max(Math.trunc(input.paymentDay), 1), 31) ||
             existing.paymentStrategy !== nextStrategy)
         const creditor = normalizeDebtorName(input.creditor ?? existing?.creditor ?? '')
+        const nextManagementFee =
+          input.monthlyManagementFee !== undefined &&
+          Number.isFinite(input.monthlyManagementFee) &&
+          input.monthlyManagementFee > 0
+            ? Math.round(input.monthlyManagementFee)
+            : undefined
+        const nextInsuranceFee =
+          input.monthlyInsuranceFee !== undefined &&
+          Number.isFinite(input.monthlyInsuranceFee) &&
+          input.monthlyInsuranceFee > 0
+            ? Math.round(input.monthlyInsuranceFee)
+            : undefined
         savedDebt = {
           id,
           name: input.name,
@@ -1172,6 +1209,8 @@ export function FinancialStoreProvider({
           ...(nextStrategy !== undefined ? { paymentStrategy: nextStrategy } : {}),
           ...(nextMinTerm !== undefined ? { minimumTermMonths: nextMinTerm } : {}),
           colorPreset: nextColorPreset,
+          ...(nextManagementFee !== undefined ? { monthlyManagementFee: nextManagementFee } : {}),
+          ...(nextInsuranceFee !== undefined ? { monthlyInsuranceFee: nextInsuranceFee } : {}),
           ...(input.kind === 'credit_card' && normalizedLast4 !== undefined
             ? { cardLast4: normalizedLast4 }
             : {}),
@@ -1558,6 +1597,18 @@ export function FinancialStoreProvider({
         }
         if (input.semiannualMonths !== undefined) {
           savedRule.semiannualMonths = input.semiannualMonths
+        }
+        if (
+          input.foreignAmount !== undefined &&
+          Number.isFinite(input.foreignAmount) &&
+          input.foreignAmount > 0 &&
+          input.exchangeRate !== undefined &&
+          Number.isFinite(input.exchangeRate) &&
+          input.exchangeRate > 0
+        ) {
+          savedRule.foreignAmount = input.foreignAmount
+          savedRule.foreignCurrency = input.foreignCurrency ?? 'USD'
+          savedRule.exchangeRate = input.exchangeRate
         }
         if (
           input.vehicleId !== undefined &&

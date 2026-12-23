@@ -11,6 +11,7 @@ import type {
 import { useVehicleSummary } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MotoAmount } from './MotoSavingsCards'
+import { vehicleLabels } from './vehicleCopy'
 
 function PlanField({ label, value }: { label: string; value: string }) {
   const { colors, spacing, typography } = useTheme()
@@ -34,6 +35,7 @@ export function MotoDetalleSheet() {
   } = useRoute<ScreenRouteProp<PlanStackParamList, 'MotoDetalleSheet'>>()
   const { colors, fonts, spacing, typography } = useTheme()
   const summary = useVehicleSummary()
+  const labels = vehicleLabels(summary?.vehicle.kind)
   const plan = summary?.savingsPlan
   const item = plan?.items.find((entry) => entry.ruleId === ruleId)
   const close = () => navigation.goBack()
@@ -44,7 +46,7 @@ export function MotoDetalleSheet() {
         <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
           Este gasto ya no tiene pagos pendientes.
         </Text>
-        <Button title="Volver a Mi moto" onPress={close} />
+        <Button title={`Volver a ${labels.title}`} onPress={close} />
       </SheetFormLayout>
     )
   }

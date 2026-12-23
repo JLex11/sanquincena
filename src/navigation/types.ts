@@ -174,6 +174,7 @@ export type PlanStackParamList = {
   VehicleDocumentViewerSheet: { kind: VehicleDocumentKind }
   DeudaPlanSheet: { debtId?: string } | undefined
   CreditSimulatorSheet: undefined
+  ResumenAnualSheet: undefined
 }
 
 export type PlataStackParamList = {

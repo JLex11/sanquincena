@@ -102,6 +102,9 @@ const CreditSimulatorSheet = deferredScreen(
 const DeudaPlanSheet = deferredScreen(
   () => require('../screens/plan/DeudaPlanSheet').DeudaPlanSheet as DeferredScreenComponent,
 )
+const ResumenAnualSheet = deferredScreen(
+  () => require('../screens/plan/ResumenAnualSheet').ResumenAnualSheet as DeferredScreenComponent,
+)
 const MetasScreen = deferredScreen(
   () => require('../screens/plan/MetasScreen').MetasScreen as DeferredScreenComponent,
 )
@@ -466,6 +469,11 @@ function PlanStack() {
         component={CreditSimulatorSheet}
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
+      <Plan.Screen
+        name="ResumenAnualSheet"
+        component={ResumenAnualSheet}
+        options={{ ...sheetOptions, presentation: 'modal' }}
+      />
     </Plan.Navigator>
   )
 }
@@ -476,7 +484,13 @@ function PlataStack() {
       <Plata.Screen name="MovimientosHome" component={MovimientosYBolsillosScreen} />
       <Plata.Screen name="ReglaDetalle" component={ReglaDetalleScreen} />
       <Plata.Screen name="BolsilloDetalle" component={BolsilloDetalleScreen} />
-      <Plata.Screen name="MovimientoDetalle" component={MovimientoDetalleScreen} />
+      <Plata.Screen
+        name="MovimientoDetalle"
+        component={MovimientoDetalleScreen}
+        options={({ route }) => ({
+          sharedElementId: `event-${route.params.occurrenceKey}`,
+        })}
+      />
       <Plata.Screen
         name="ExcepcionPuntualSheet"
         component={ExcepcionPuntualSheet}

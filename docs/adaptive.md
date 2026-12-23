@@ -14,7 +14,7 @@ Línea base en MobileDev API 35 a 720 × 1600, densidad 280. Hoy en ambos temas,
 | EjemploSheet | Cambiar el almuerzo con el teclado abierto, girar y salir sin modificar el saldo personal |
 | BandejaSheet, AnalizarMensajeSheet, Comprobantes, EscanearComprobante, ComprobanteReview, ComprobanteReviewSheet, SharedImageDestinationSheet | Lista, previsualización y revisión, girar durante OCR o recepción sin duplicar |
 | VehicleDocumentCaptureSheet, VehicleDocumentViewerSheet | Previsualización, captura y cierre accesibles en ambos giros |
-| WhatIfSheet, CreditSimulatorSheet, SimularAbonoSheet, DeudaPlanSheet, PlanPrimaSheet, SalarioNetoSheet, VacacionesSheet, LiquidacionSheet, HorasExtraSheet | Entradas y resultados, cambiar valor y girar conservando cálculo |
+| WhatIfSheet, CreditSimulatorSheet, SimularAbonoSheet, DeudaPlanSheet, PlanPrimaSheet, ResumenAnualSheet, SalarioNetoSheet, VacacionesSheet, LiquidacionSheet, HorasExtraSheet | Entradas y resultados, cambiar valor y girar conservando cálculo |
 | RepartoDeudaSheet | Consultar el reparto y sus versiones, editar con teclado y girar sin perder el borrador. Confirmar solo al cuadrar el total, revisar bloqueo con una cuota posterior. |
 | MovimientoFormSheet, DeudaFormSheet, PorCobrarFormSheet, PorCobrarCuentaSheet, RegistrarCobroSheet, TransferirBolsillosSheet, ConfigurarBolsilloSheet, ControlSheet, AjustarSaldoSheet, EditarPisoSheet, ExcepcionPuntualSheet, PagoParcialSheet, CierreQuincenaSheet, MarcarPagoSheet, MetaFormSheet | Formulario, teclado, giro con borrador y cancelar sin escribir |
 | MotoDetalleSheet, MotoCalendarioSheet, MotoFormSheet, MotoAhorroSheet, MotoGastoSheet | Detalle o formulario, comprobar cierre y valores con teclado |

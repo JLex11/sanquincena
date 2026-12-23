@@ -1,9 +1,13 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
+import { useState } from 'react'
 import { Badge, Button, Card, EmptyStateCard, SheetFormLayout } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
+import { estimateMonthlyWithholding } from '../../domain/payroll/calculate'
+import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useFinancialActions } from '../../state/financialSelectors'
 import { usePayrollView } from '../../state/payrollSelectors'
 import { useTheme } from '../../theme/tokens'
 import { PayrollColumns } from './PayrollColumns'
@@ -58,7 +62,10 @@ function Row({
 export function SalarioNetoSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const view = usePayrollView()
+  const { savePayroll } = useFinancialActions()
   const { colors, spacing, typography } = useTheme()
+  const [showUvtEstimate, setShowUvtEstimate] = useState(false)
+  const [appliedEstimate, setAppliedEstimate] = useState(false)
 
   if (!view.isConfigured || !view.calculation) {
     return (
@@ -76,6 +83,21 @@ export function SalarioNetoSheet() {
   }
 
   const net = view.calculation.netSalary
+  const mandatoryContributions = net.health + net.pension + net.fsp
+  const uvtEstimate = estimateMonthlyWithholding(
+    net.gross + net.variable,
+    view.calculation.parameters.uvt,
+    mandatoryContributions,
+  )
+  const applyEstimate = () => {
+    if (!view.profile) return
+    savePayroll({
+      ...view.profile,
+      monthlyWithholding: uvtEstimate.estimatedMonthlyCop,
+    })
+    setAppliedEstimate(true)
+    hapticNotification('success')
+  }
   return (
     <SheetFormLayout
       wide
@@ -119,6 +141,50 @@ export function SalarioNetoSheet() {
         }
         second={
           <>
+            <View layout={{ gap: spacing.sm }}>
+              <Button
+                title={
+                  showUvtEstimate ? 'Ocultar estimación UVT' : 'Estimar con tabla UVT (Art. 383)'
+                }
+                variant="secondary"
+                fullWidth
+                onPress={() => {
+                  setAppliedEstimate(false)
+                  setShowUvtEstimate((open) => !open)
+                }}
+              />
+              {showUvtEstimate ? (
+                <Card variant="low" padding={spacing.md} layout={{ gap: spacing.xs }}>
+                  <Row
+                    label="Base gravable mensual"
+                    value={formatCOP(uvtEstimate.monthlyTaxableCop)}
+                  />
+                  <Row label="Base en UVT" value={`${uvtEstimate.taxableUvt.toFixed(1)} UVT`} />
+                  <Row label="Tramo Art. 383" value={uvtEstimate.bracketLabel} />
+                  <Row
+                    label="Retención estimada"
+                    value={formatCOP(uvtEstimate.estimatedMonthlyCop)}
+                    strong
+                  />
+                  {view.profile && uvtEstimate.estimatedMonthlyCop !== net.withholding ? (
+                    <Button
+                      title={appliedEstimate ? 'Estimación aplicada' : 'Aplicar estimación'}
+                      variant="tonal"
+                      fullWidth
+                      onPress={applyEstimate}
+                    />
+                  ) : null}
+                  <Text
+                    color={colors.onSurfaceVariant}
+                    fontSize={typography.labelSm.fontSize}
+                    lineHeight={typography.labelSm.lineHeight}
+                    fontWeight={typography.labelSm.fontWeight}
+                  >
+                    {`Referencia informativa según tabla UVT (${view.calculation.currentYear}, Art. 383 E.T.) con renta exenta laboral del 25 %. No reemplaza el cálculo de tu empleador ni constituye asesoría tributaria.`}
+                  </Text>
+                </Card>
+              ) : null}
+            </View>
             {net.withholding === 0 ? (
               <Text
                 color={colors.onSurfaceVariant}

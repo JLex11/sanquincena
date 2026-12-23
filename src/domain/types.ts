@@ -1,3 +1,6 @@
+import type { TransferEvidence } from './inbox/transferAccount'
+import type { RecurrenceDocument } from './recurrence/types'
+
 export const SCHEMA_VERSION = 4 as const
 
 /** Pocket ids are dynamic. 'operating' is the protected system pocket. */
@@ -68,6 +71,11 @@ export interface MovementRule {
   /** Vehicle this rule belongs to ('Mi moto'); absent for ordinary rules. */
   vehicleId?: string
   vehicleExpenseKind?: VehicleExpenseKind
+  /** Optional foreign-currency amount converted via manual TRM (`exchangeRate`). */
+  foreignAmount?: number
+  foreignCurrency?: 'USD'
+  /** Manual COP-per-USD exchange rate used when `foreignAmount` is set. */
+  exchangeRate?: number
 }
 
 export type VehicleKind = 'moto' | 'carro'
@@ -226,6 +234,10 @@ export interface Debt {
    * without it resolve a preset by list index and only persist it on edit.
    */
   colorPreset?: DebtColorPreset
+  /** Optional recurring monthly management fee (cuota de manejo) in COP. */
+  monthlyManagementFee?: number
+  /** Optional recurring monthly insurance fee (seguro de vida/deudores) in COP. */
+  monthlyInsuranceFee?: number
 }
 
 export interface DebtPaymentRecord {
@@ -532,7 +544,7 @@ export interface AppPreferences {
   closingsSeen?: string[]
   /** Monthly expense envelopes. Optional so old preferences keep loading. */
   budgets?: Budget[]
-  /** In-app reminder plan. Native scheduling arrives in a later native slice. */
+  /** Whether scheduled reminder notifications are enabled. */
   remindersEnabled?: boolean
   /** Hide COP amounts from reminder bodies. */
   hideAmountsInNotifications?: boolean
@@ -755,10 +767,21 @@ export interface ReconcileBalanceInput {
   totalBalance?: number
 }
 
+export type BackupTransferMemoryRow = TransferEvidence | { account: string; name: string }
+
+export interface BackupExtras {
+  profileName?: string
+  recurrence?: RecurrenceDocument
+  transferMemory?: BackupTransferMemoryRow[]
+}
+
 export type ImportBackupResult =
   | {
       ok: true
       state: FinancialState
       preferences?: AppPreferences
+      profileName?: string
+      recurrence?: RecurrenceDocument
+      transferMemory?: BackupTransferMemoryRow[]
     }
   | { ok: false; error: string }

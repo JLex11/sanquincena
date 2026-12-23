@@ -10,6 +10,7 @@ import { useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { MotoDivider, MotoListRow, MotoSectionTitle } from './MotoListRow'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
+import { vehicleLabels } from './vehicleCopy'
 
 export const VEHICLE_DOCUMENT_ICONS: Record<VehicleDocumentKind, IconName> = {
   soat: 'shield',
@@ -119,13 +120,13 @@ export function VehicleDocumentsCard({
         />
       ))}
       <MotoSectionTitle
-        title="Datos de la moto"
+        title={vehicleLabels(vehicle.kind).dataTitle}
         label="Editar ficha"
         onPress={() => navigation.navigate('MotoFormSheet')}
       />
       {fields.every(([, value]) => !value) ? (
         <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-          Edita la ficha para completar los datos de tu moto.
+          {`Edita la ficha para completar los datos de ${vehicleLabels(vehicle.kind).yourPossessive}.`}
         </Text>
       ) : null}
       {fields.map(([label, value]) =>

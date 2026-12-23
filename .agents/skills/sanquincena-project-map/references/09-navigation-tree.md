@@ -48,11 +48,9 @@ NavigationContainer
    └─ TransferirBolsillosSheet
 ```
 
-**Hoy / Plan / Plata.** La app se organiza por pregunta, no por tipo de dato. `ResumenScreen`
-queda como referencia histórica y no se monta: su gráfico se compone en `PlanScreen` y su héroe
-se reemplazó por el disponible de `HoyScreen`. `LineaTemporalScreen` y `DeudasYPorCobrarScreen`
-se reutilizan dentro de `PlanStack`. El `QuickAddFab` de la app tiene tres acciones (registrar,
-escanear, preguntar); la burbuja Android conserva sus cuatro flujos de captura.
+**Hoy / Plan / Plata / Asistente.** La app se organiza por pregunta, no por tipo de dato. El gráfico
+de proyección vive en `PlanScreen` y el héroe de disponible en `HoyScreen` (`ResumenScreen` ya fue
+eliminada). `LineaTemporalScreen` y `DeudasYPorCobrarScreen` se reutilizan dentro de `PlanStack`. El `QuickAddFab` de la app tiene tres acciones (registrar, escanear, preguntar); la burbuja Android conserva sus cuatro flujos de captura.
 
 Los formularios de alta rápida viven en la **pila raíz** a propósito: el `QuickAddFab` los abre
 desde cualquier pestaña. No los muevas a la pila de una tab.

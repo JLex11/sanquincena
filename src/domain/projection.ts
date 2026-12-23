@@ -6,7 +6,12 @@ import {
   nextPaymentMonthStart,
   openInstallment,
 } from './amortization'
-import { applyPrincipalToDebt, debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
+import {
+  applyPrincipalToDebt,
+  debtMonthlyFees,
+  debtScheduleTotal,
+  usesVariableCardSchedule,
+} from './cardBilling'
 import { addDaysISO, clampDayOfMonth, daysBetweenISO } from './format'
 import { occurrenceTerms } from './occurrenceTerms'
 import { DEFAULT_REMUNERATED_POCKET_ID, OPERATING_POCKET_ID } from './pockets'
@@ -16,7 +21,7 @@ import {
   receivableCollectedAmount,
   receivableRemainingAmount,
 } from './receivable'
-import { isRuleOccurrence, ruleOccurrenceDatesBetween } from './ruleSchedule'
+import { isRuleOccurrence, resolveRuleCopAmount, ruleOccurrenceDatesBetween } from './ruleSchedule'
 import type {
   DailyProjectionPoint,
   Debt,
@@ -317,7 +322,7 @@ export function projectCashFlow(
   for (const rule of state.rules) {
     const adjustment = simEnabled ? sim?.ruleAdjustments?.[rule.id] : undefined
     const adjustedActive = adjustment?.active ?? rule.active
-    const adjustedAmount = adjustment?.amount ?? rule.amount
+    const adjustedAmount = adjustment?.amount ?? resolveRuleCopAmount(rule)
     const adjustedEndDateISO = adjustment?.endDateISO ?? rule.endDateISO
     const projectionRule =
       adjustment === undefined
@@ -908,6 +913,8 @@ export function projectCashFlow(
           }
           const eventDateISO = latestISO(dateISO, startDateISO)
           const uniqueKey = claimUniqueKey(`debt:${runner.debt.id}:${dateISO}`)
+          const monthlyFees = debtMonthlyFees(runner.debt)
+          const cashOutflow = payment + monthlyFees
           addQueuedEvent(eventsByDate, eventDateISO, {
             source: 'debt',
             orderPriority: 2,
@@ -919,8 +926,8 @@ export function projectCashFlow(
             kind: 'expense',
             title: `Cuota ${runner.debt.name}`,
             category: 'Deudas',
-            signedAmount: -payment,
-            displayAmount: -payment,
+            signedAmount: -cashOutflow,
+            displayAmount: -cashOutflow,
             pocketId: 'operating',
             debtId: runner.debt.id,
             paid: false,

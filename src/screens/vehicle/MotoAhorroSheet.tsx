@@ -24,6 +24,7 @@ import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
 import { VEHICLE_KIND_ICONS } from './motoIcons'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
+import { vehicleLabels } from './vehicleCopy'
 
 interface SavingsDraft {
   selected: boolean
@@ -183,9 +184,9 @@ export function MotoAhorroSheet() {
         editing
           ? 'Anticipación del ahorro'
           : configure
-            ? 'Metas de la moto'
+            ? vehicleLabels(summary?.vehicle.kind).goalsTitle
             : contribute
-              ? 'Apartar para mi moto'
+              ? vehicleLabels(summary?.vehicle.kind).contributeTitle
               : 'Cómo calculamos tu aporte'
       }
       subtitle={

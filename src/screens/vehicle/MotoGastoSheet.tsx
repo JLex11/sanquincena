@@ -38,6 +38,7 @@ import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { SavingsLeadField, validLeadDays } from './SavingsLeadField'
+import { vehicleLabels } from './vehicleCopy'
 
 const PRESET_ICONS: Record<VehiclePresetId, IconName> = {
   soat: 'shield',
@@ -91,18 +92,19 @@ export function MotoGastoSheet() {
         )
       : undefined
 
+  const labels = vehicleLabels(vehicle?.kind)
   const dueDay = isValidISODateInput(dueDate)
     ? Number.parseInt(dueDate.slice(8, 10), 10)
     : undefined
   const contextText = isScheduledMaintenance
-    ? 'Se registrará como un pago único. Podrás crear su meta de ahorro en Mi moto.'
+    ? `Se registrará como un pago único. Podrás crear su meta de ahorro en ${labels.title}.`
     : preset.documentDue
       ? isSeguroMonthly
         ? dueDay !== undefined
           ? `Se repetirá cada mes el día ${dueDay}.`
           : 'Se repetirá cada mes el día de la fecha elegida.'
         : 'Se repetirá cada año en esta fecha.'
-      : 'Quedará como estimado mensual de tu moto.'
+      : `Quedará como estimado mensual de ${labels.yourPossessive}.`
 
   const validDayOfMonth = (() => {
     const day = Number.parseInt(dayOfMonthText.trim(), 10)
@@ -161,8 +163,8 @@ export function MotoGastoSheet() {
   if (vehicle === undefined) {
     return (
       <SheetFormLayout
-        title="Gasto de la moto"
-        subtitle="Primero registra tu moto para agregar sus gastos."
+        title="Gasto del vehículo"
+        subtitle="Primero registra tu moto o carro para agregar sus gastos."
         onClose={() => navigation.goBack()}
         footer={<Button title="Volver" variant="primary" onPress={() => navigation.goBack()} />}
       >
@@ -171,7 +173,7 @@ export function MotoGastoSheet() {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
         >
-          Primero registra tu moto
+          Primero registra tu moto o carro
         </Text>
       </SheetFormLayout>
     )
@@ -232,7 +234,7 @@ export function MotoGastoSheet() {
 
   return (
     <SheetFormLayout
-      title={inCalendar ? 'Elegir fecha' : 'Gasto de la moto'}
+      title={inCalendar ? 'Elegir fecha' : labels.expenseTitle}
       subtitle={
         inCalendar ? undefined : `${vehicle.alias} · Elige el tipo y cuánto necesitas apartar.`
       }

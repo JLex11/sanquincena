@@ -13,8 +13,16 @@ import {
 } from './pockets'
 import { normalizeDebtorName } from './receivable'
 import {
+  RECURRENCE_SCHEMA_VERSION,
+  type RecurrenceDecision,
+  type RecurrenceDecisionKind,
+  type RecurrenceDocument,
+} from './recurrence/types'
+import {
   type AppliedPlanInstallment,
   type AppPreferences,
+  type BackupExtras,
+  type BackupTransferMemoryRow,
   type Budget,
   type CardInstallmentPlan,
   type CardPaymentStrategy,
@@ -41,6 +49,7 @@ import {
   type ThemeMode,
   type VehicleExpenseKind,
 } from './types'
+import { ISO_DATE_RE, isValidISODate } from './validation'
 import { sanitizeVehicles } from './vehicles'
 
 const VALID_KINDS: ReadonlySet<string> = new Set<MovementKind>(['income', 'expense'])
@@ -76,7 +85,6 @@ const FORBIDDEN_RECORD_KEYS: ReadonlySet<string> = new Set([
   'constructor',
   'prototype',
 ])
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const VALID_LEDGER_KINDS: ReadonlySet<string> = new Set<LedgerEntryKind>([
   'expense_refund',
   'expense_refund_reversal',
@@ -109,18 +117,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function hasOwn(obj: Record<string, unknown>, key: string): boolean {
   return Object.hasOwn(obj, key)
-}
-
-function isValidISODate(value: unknown): value is string {
-  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) {
-    return false
-  }
-  try {
-    daysBetweenISO(value, value)
-    return true
-  } catch {
-    return false
-  }
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -218,7 +214,12 @@ function isFastRule(value: unknown, pocketIds: ReadonlySet<string>): value is Mo
       (typeof value.vehicleId === 'string' && value.vehicleId.trim() !== '')) &&
     (value.vehicleExpenseKind === undefined ||
       (typeof value.vehicleExpenseKind === 'string' &&
-        VALID_VEHICLE_EXPENSE_KINDS.has(value.vehicleExpenseKind)))
+        VALID_VEHICLE_EXPENSE_KINDS.has(value.vehicleExpenseKind))) &&
+    (value.foreignAmount === undefined ||
+      (isFiniteNumber(value.foreignAmount) && value.foreignAmount >= 0)) &&
+    (value.foreignCurrency === undefined || value.foreignCurrency === 'USD') &&
+    (value.exchangeRate === undefined ||
+      (isFiniteNumber(value.exchangeRate) && value.exchangeRate >= 0))
   )
 }
 
@@ -274,7 +275,11 @@ function isFastDebt(value: unknown): value is Debt {
       isPlainObject(value.currentStatementOverride)) &&
     // Cosmetic field: any string passes the fast path (unknown preset ids
     // resolve by index in the UI); a non-string is malformed data.
-    (value.colorPreset === undefined || typeof value.colorPreset === 'string')
+    (value.colorPreset === undefined || typeof value.colorPreset === 'string') &&
+    (value.monthlyManagementFee === undefined ||
+      (isFiniteNumber(value.monthlyManagementFee) && value.monthlyManagementFee >= 0)) &&
+    (value.monthlyInsuranceFee === undefined ||
+      (isFiniteNumber(value.monthlyInsuranceFee) && value.monthlyInsuranceFee >= 0))
   )
 }
 
@@ -739,12 +744,19 @@ export function createSampleFinancialState(todayISO: string = todayISODate()): F
   }
 }
 
-export function exportBackupJson(state: FinancialState, preferences?: AppPreferences): string {
+export function exportBackupJson(
+  state: FinancialState,
+  preferences?: AppPreferences,
+  extras?: BackupExtras,
+): string {
   const payload: {
     schemaVersion: typeof SCHEMA_VERSION
     exportedAt: string
     state: FinancialState
     preferences?: AppPreferences
+    profileName?: string
+    recurrence?: RecurrenceDocument
+    transferMemory?: BackupTransferMemoryRow[]
   } = {
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
@@ -752,6 +764,16 @@ export function exportBackupJson(state: FinancialState, preferences?: AppPrefere
   }
   if (preferences !== undefined) {
     payload.preferences = preferences
+  }
+  if (extras?.profileName !== undefined) {
+    const trimmed = extras.profileName.trim().slice(0, 48)
+    if (trimmed !== '') payload.profileName = trimmed
+  }
+  if (extras?.recurrence !== undefined) {
+    payload.recurrence = extras.recurrence
+  }
+  if (extras?.transferMemory !== undefined && extras.transferMemory.length > 0) {
+    payload.transferMemory = extras.transferMemory
   }
   return JSON.stringify(payload, null, 2)
 }
@@ -956,6 +978,17 @@ function validateRule(
     ) {
       rule.vehicleExpenseKind = vehicleExpenseKind as VehicleExpenseKind
     }
+  }
+
+  // Optional foreign currency (USD) with manual TRM; tolerate absent or drop invalid values.
+  if (isFiniteNumber(raw.foreignAmount) && raw.foreignAmount > 0) {
+    rule.foreignAmount = raw.foreignAmount
+  }
+  if (raw.foreignCurrency === 'USD') {
+    rule.foreignCurrency = 'USD'
+  }
+  if (isFiniteNumber(raw.exchangeRate) && raw.exchangeRate > 0) {
+    rule.exchangeRate = raw.exchangeRate
   }
 
   return { ok: true, value: rule }
@@ -1286,6 +1319,18 @@ function validateDebt(
   // instead of rejecting the whole document; resolution falls back by index.
   const colorPresetRaw = hasOwn(raw, 'colorPreset') ? raw.colorPreset : undefined
   const colorPreset = isDebtCardPreset(colorPresetRaw) ? colorPresetRaw : undefined
+  const monthlyManagementFee =
+    hasOwn(raw, 'monthlyManagementFee') &&
+    isFiniteNumber(raw.monthlyManagementFee) &&
+    raw.monthlyManagementFee >= 0
+      ? raw.monthlyManagementFee
+      : undefined
+  const monthlyInsuranceFee =
+    hasOwn(raw, 'monthlyInsuranceFee') &&
+    isFiniteNumber(raw.monthlyInsuranceFee) &&
+    raw.monthlyInsuranceFee >= 0
+      ? raw.monthlyInsuranceFee
+      : undefined
 
   const extraPayments: ExtraPaymentRecord[] = []
   for (let i = 0; i < extraPaymentsRaw.length; i++) {
@@ -1318,6 +1363,12 @@ function validateDebt(
       ...(installmentPlans !== undefined ? { installmentPlans } : {}),
       ...(currentStatementOverride !== undefined ? { currentStatementOverride } : {}),
       ...(colorPreset !== undefined ? { colorPreset } : {}),
+      ...(monthlyManagementFee !== undefined && monthlyManagementFee > 0
+        ? { monthlyManagementFee }
+        : {}),
+      ...(monthlyInsuranceFee !== undefined && monthlyInsuranceFee > 0
+        ? { monthlyInsuranceFee }
+        : {}),
     },
   }
 }
@@ -2399,8 +2450,78 @@ export function importBackupJson(rawJson: string): ImportBackupResult {
       ok: true,
       state: validatedState.value,
       preferences: validatedPrefs.value,
+      ...parseBackupExtras(parsed, hasWrappedState),
     }
   }
 
-  return { ok: true, state: validatedState.value }
+  return {
+    ok: true,
+    state: validatedState.value,
+    ...parseBackupExtras(parsed, hasWrappedState),
+  }
+}
+
+const VALID_RECURRENCE_KINDS: ReadonlySet<string> = new Set<RecurrenceDecisionKind>([
+  'snooze',
+  'dismiss',
+  'accept',
+])
+const TRANSFER_ACCOUNT_RE = /^[a-z_]+:\d{8,18}$/
+const MAX_BACKUP_TRANSFER_MEMORY = 300
+
+function normalizeBackupRecurrence(raw: unknown): RecurrenceDocument | undefined {
+  if (!isPlainObject(raw)) return undefined
+  if (raw.schemaVersion !== RECURRENCE_SCHEMA_VERSION) return undefined
+  if (!isPlainObject(raw.decisions)) return undefined
+  const decisions: Record<string, RecurrenceDecision> = {}
+  for (const [key, value] of Object.entries(raw.decisions)) {
+    if (!isPlainObject(value)) continue
+    if (typeof value.kind !== 'string' || !VALID_RECURRENCE_KINDS.has(value.kind)) continue
+    if (!isValidISODate(value.atISO)) continue
+    const decision: RecurrenceDecision = {
+      kind: value.kind as RecurrenceDecisionKind,
+      atISO: value.atISO,
+    }
+    if (isValidISODate(value.untilISO)) decision.untilISO = value.untilISO
+    if (typeof value.ruleId === 'string' && value.ruleId !== '') decision.ruleId = value.ruleId
+    decisions[key] = decision
+  }
+  return { schemaVersion: RECURRENCE_SCHEMA_VERSION, decisions }
+}
+
+function isBackupTransferMemoryRow(row: unknown): row is BackupTransferMemoryRow {
+  if (!isPlainObject(row)) return false
+  if (typeof row.account !== 'string' || !TRANSFER_ACCOUNT_RE.test(row.account)) return false
+  if (hasOwn(row, 'name')) {
+    return typeof row.name === 'string' && row.name.trim() !== '' && !hasOwn(row, 'sourceId')
+  }
+  return (
+    typeof row.sourceId === 'string' &&
+    row.sourceId.trim() !== '' &&
+    Array.isArray(row.links) &&
+    row.links.length > 0 &&
+    row.links.every((id) => typeof id === 'string' && id.trim() !== '')
+  )
+}
+
+function parseBackupExtras(
+  envelope: Record<string, unknown>,
+  hasWrappedState: boolean,
+): BackupExtras {
+  if (!hasWrappedState) return {}
+  const extras: BackupExtras = {}
+  if (hasOwn(envelope, 'profileName') && typeof envelope.profileName === 'string') {
+    extras.profileName = envelope.profileName.trim().slice(0, 48)
+  }
+  if (hasOwn(envelope, 'recurrence')) {
+    const recurrence = normalizeBackupRecurrence(envelope.recurrence)
+    if (recurrence !== undefined) extras.recurrence = recurrence
+  }
+  if (hasOwn(envelope, 'transferMemory') && Array.isArray(envelope.transferMemory)) {
+    const rows = envelope.transferMemory
+      .slice(0, MAX_BACKUP_TRANSFER_MEMORY)
+      .filter(isBackupTransferMemoryRow)
+    extras.transferMemory = rows
+  }
+  return extras
 }

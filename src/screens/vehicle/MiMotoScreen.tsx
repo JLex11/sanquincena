@@ -34,6 +34,7 @@ import { MotoGastos } from './MotoGastos'
 import { MotoSavingsCards } from './MotoSavingsCards'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
 import { VehicleDocumentsCard } from './VehicleDocumentsCard'
+import { vehicleLabels } from './vehicleCopy'
 
 const sections = [
   { value: 'ahorro', label: 'Ahorro' },
@@ -77,8 +78,8 @@ export function MiMotoScreen() {
                     ? { alignSelf: 'center', width: '100%', maxWidth: 560 }
                     : undefined
                 }
-                title="Registra tu moto"
-                description="Registra tu moto y lleva en un solo lugar el SOAT, la revisión técnico-mecánica, el impuesto vehicular y la gasolina."
+                title="Registra tu vehículo"
+                description="Registra tu moto o carro y lleva en un solo lugar el SOAT, la revisión técnico-mecánica, el impuesto vehicular y el combustible."
                 icon={
                   <Icon
                     name="moto"
@@ -88,7 +89,7 @@ export function MiMotoScreen() {
                   />
                 }
                 primaryAction={{
-                  label: 'Registrar mi moto',
+                  label: 'Registrar vehículo',
                   onPress: () => planNavigation.navigate('MotoFormSheet'),
                 }}
               />
@@ -96,7 +97,7 @@ export function MiMotoScreen() {
           </ScrollView>
         </View>
         <FloatingHeader
-          title="Mi moto"
+          title="Mi vehículo"
           blurSourceRef={contentRef}
           showSidebarButton={false}
           leftContent={backButton}
@@ -105,6 +106,7 @@ export function MiMotoScreen() {
     )
   }
   const { vehicle, savingsPlan: plan } = summary
+  const labels = vehicleLabels(vehicle.kind)
   const backdropColor = plan.immediate > 0 ? colors.warningContainer : colors.primaryContainer
   const paddingHorizontal = spacing.lg + spacing.xs
   const caption = [vehicle.plate, vehicle.year].filter(Boolean).join('  ·  ')
@@ -209,7 +211,7 @@ export function MiMotoScreen() {
                   {confirmArchive ? (
                     <View layout={{ gap: spacing.sm }}>
                       <Text {...typography.titleMd} color={colors.error}>
-                        ¿Archivar esta moto?
+                        {`¿Archivar ${labels.thisOne}?`}
                       </Text>
                       <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
                         Se archivará la ficha y se pausarán sus gastos futuros. El historial de
@@ -245,23 +247,23 @@ export function MiMotoScreen() {
         }
       />
       <FloatingHeader
-        title="Mi moto"
+        title={labels.title}
         scroll={header}
         blurSourceRef={contentRef}
         showSidebarButton={false}
         leftContent={backButton}
         actions={{
-          menuAccessibilityLabel: 'Opciones de mi moto',
+          menuAccessibilityLabel: `Opciones de ${labels.myPossessive}`,
           items: [
             {
               id: 'edit',
-              label: 'Editar moto',
+              label: labels.editAction,
               icon: 'edit',
               onPress: () => planNavigation.navigate('MotoFormSheet'),
             },
             {
               id: 'archive',
-              label: 'Archivar moto',
+              label: labels.archiveAction,
               icon: 'trash',
               destructive: true,
               onPress: () => {

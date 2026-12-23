@@ -15,6 +15,7 @@ import {
   SheetBackButton,
   SheetFormLayout,
   sanitizeDayInput,
+  sanitizeDecimalInput,
   TextField,
   ToggleSwitch,
 } from '../../components/ui'
@@ -47,6 +48,7 @@ import { editablePayment, paymentChanges } from '../../domain/recordedEdit'
 import { recurrenceCadenceLabel } from '../../domain/recurrence/cadence'
 import { hasActiveRecurringRuleMatch } from '../../domain/recurrence/suggest'
 import type { RecurrencePattern } from '../../domain/recurrence/types'
+import type { TrmSnapshot } from '../../domain/trm'
 import type { MovementFrequency, MovementKind, PocketId } from '../../domain/types'
 import { vehiclePaymentSource } from '../../domain/vehicleGoalActions'
 import { hapticNotification } from '../../native/haptics'
@@ -64,6 +66,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useRecurrence } from '../../state/RecurrenceStore'
+import { fetchLatestTrm, getCachedTrm } from '../../state/trmService'
 import { useTheme } from '../../theme/tokens'
 import { pocketFunding } from '../timeline/pocketFunding'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
@@ -93,6 +96,8 @@ export interface MovimientoFormSheetProps {
 interface FormErrors {
   title?: string
   amount?: string
+  foreignAmount?: string
+  exchangeRate?: string
   start?: string
   day?: string
   semimonthlyDays?: string
@@ -103,6 +108,11 @@ interface FormErrors {
 type PaymentStatus = 'pending' | 'paid'
 
 const INSTALLMENT_PRESETS = [1, 3, 6, 12] as const
+
+function formatTrmRate(rate: number): string {
+  const rounded = Math.round(rate * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '')
+}
 
 const FREQUENCY_ORDER: ReadonlyArray<MovementFrequency> = [
   'once',
@@ -204,6 +214,43 @@ function MovementEditor({
 
   const [title, setTitle] = useState(initial?.title ?? '')
   const [amount, setAmount] = useState(initial?.amount ?? 0)
+  const [useUsd, setUseUsd] = useState(
+    Boolean(
+      existing?.foreignCurrency === 'USD' &&
+        existing?.foreignAmount !== undefined &&
+        existing.foreignAmount > 0 &&
+        existing?.exchangeRate !== undefined &&
+        existing.exchangeRate > 0,
+    ),
+  )
+  const [usdAmountText, setUsdAmountText] = useState(
+    existing?.foreignAmount !== undefined && existing.foreignAmount > 0
+      ? String(existing.foreignAmount)
+      : '',
+  )
+  const [exchangeRateText, setExchangeRateText] = useState(
+    existing?.exchangeRate !== undefined && existing.exchangeRate > 0
+      ? String(existing.exchangeRate)
+      : '',
+  )
+  const [trmSnapshot, setTrmSnapshot] = useState<TrmSnapshot | null>(() => getCachedTrm())
+  const [trmLoading, setTrmLoading] = useState(false)
+  const [trmStale, setTrmStale] = useState(false)
+  const [trmOffline, setTrmOffline] = useState(false)
+  const exchangeRateEditedManuallyRef = useRef(
+    Boolean(existing?.exchangeRate !== undefined && existing.exchangeRate > 0),
+  )
+  const usdAmountTextRef = useRef(usdAmountText)
+  usdAmountTextRef.current = usdAmountText
+  const exchangeRateTextRef = useRef(exchangeRateText)
+  exchangeRateTextRef.current = exchangeRateText
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const [kind, setKind] = useState<MovementKind>(initial?.kind ?? recordedKind ?? 'expense')
   const [frequency, setFrequency] = useState<MovementFrequency>(
     recordedKind ? 'once' : (initial?.frequency ?? 'once'),
@@ -299,6 +346,8 @@ function MovementEditor({
   const savingRef = useRef(false)
   const titleInput = useRef<TextInputRef | null>(null)
   const amountInput = useRef<MoneyInputHandle | null>(null)
+  const usdAmountInput = useRef<TextInputRef | null>(null)
+  const exchangeRateInput = useRef<TextInputRef | null>(null)
   const installmentsInput = useRef<TextInputRef | null>(null)
   const dayInput = useRef<TextInputRef | null>(null)
   const firstDayInput = useRef<TextInputRef | null>(null)
@@ -325,6 +374,9 @@ function MovementEditor({
     {
       title,
       amount,
+      useUsd,
+      usdAmountText,
+      exchangeRateText,
       kind,
       frequency,
       pocketId,
@@ -347,6 +399,12 @@ function MovementEditor({
     (saved) => {
       setTitle(saved.title)
       setAmount(saved.amount)
+      setUseUsd(saved.useUsd ?? false)
+      setUsdAmountText(saved.usdAmountText ?? '')
+      setExchangeRateText(saved.exchangeRateText ?? '')
+      if (saved.exchangeRateText) {
+        exchangeRateEditedManuallyRef.current = true
+      }
       setKind(saved.kind)
       setFrequency(saved.frequency)
       const validPocket = pocketOptions.some((option) => option.id === saved.pocketId)
@@ -599,6 +657,80 @@ function MovementEditor({
   const entry = recordedKind
     ? recordedMovement(recordedKind, title, start > todayISO, isCardPurchase)
     : undefined
+  const supportsForeignCurrency =
+    !editingKey &&
+    !isCardPurchase &&
+    !entry &&
+    (frequency !== 'once' ||
+      Boolean(route.params?.subscription) ||
+      Boolean(existing?.subscription) ||
+      existing?.foreignCurrency === 'USD')
+  const parsedUsdAmount = useMemo(() => {
+    const value = Number(usdAmountText.replace(',', '.'))
+    return Number.isFinite(value) && value > 0 ? value : undefined
+  }, [usdAmountText])
+  const parsedExchangeRate = useMemo(() => {
+    const value = Number(exchangeRateText.replace(',', '.'))
+    return Number.isFinite(value) && value > 0 ? value : undefined
+  }, [exchangeRateText])
+  const computedForeignCop =
+    parsedUsdAmount !== undefined && parsedExchangeRate !== undefined
+      ? Math.round(parsedUsdAmount * parsedExchangeRate)
+      : undefined
+  const syncForeignAmount = useCallback((nextUsdText: string, nextRateText: string) => {
+    const nextUsd = Number(nextUsdText.replace(',', '.'))
+    const nextRate = Number(nextRateText.replace(',', '.'))
+    if (Number.isFinite(nextUsd) && nextUsd > 0 && Number.isFinite(nextRate) && nextRate > 0) {
+      setAmount(Math.round(nextUsd * nextRate))
+      setErrors((prev) => ({ ...prev, amount: undefined }))
+    }
+  }, [])
+  useEffect(() => {
+    if (!supportsForeignCurrency || !useUsd) return
+    let cancelled = false
+    const cached = getCachedTrm()
+    if (cached) {
+      setTrmSnapshot(cached)
+      if (!exchangeRateEditedManuallyRef.current && exchangeRateTextRef.current === '') {
+        const formatted = formatTrmRate(cached.rate)
+        setExchangeRateText(formatted)
+        syncForeignAmount(usdAmountTextRef.current, formatted)
+      }
+    }
+    setTrmLoading(true)
+    void fetchLatestTrm(todayISO).then((result) => {
+      if (cancelled || !mountedRef.current) return
+      setTrmLoading(false)
+      setTrmSnapshot(result.snapshot)
+      setTrmStale(result.stale)
+      setTrmOffline(Boolean(result.error))
+      if (result.snapshot && !exchangeRateEditedManuallyRef.current) {
+        const formatted = formatTrmRate(result.snapshot.rate)
+        setExchangeRateText(formatted)
+        setErrors((prev) => ({ ...prev, exchangeRate: undefined }))
+        syncForeignAmount(usdAmountTextRef.current, formatted)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [supportsForeignCurrency, useUsd, todayISO, syncForeignAmount])
+  const refreshOfficialTrm = useCallback(async () => {
+    exchangeRateEditedManuallyRef.current = false
+    setTrmLoading(true)
+    const result = await fetchLatestTrm(todayISO, { force: true })
+    if (!mountedRef.current) return
+    setTrmLoading(false)
+    setTrmSnapshot(result.snapshot)
+    setTrmStale(result.stale)
+    setTrmOffline(Boolean(result.error))
+    if (result.snapshot) {
+      const formatted = formatTrmRate(result.snapshot.rate)
+      setExchangeRateText(formatted)
+      setErrors((prev) => ({ ...prev, exchangeRate: undefined }))
+      syncForeignAmount(usdAmountTextRef.current, formatted)
+    }
+  }, [todayISO, syncForeignAmount])
   const paymentStatus = entry?.paymentStatus ?? chosenStatus
   const markAsPaid = canMarkPaid && paymentStatus === 'paid'
   const paymentPocket = pocketOptions.find((pocket) => pocket.id === effectivePocketId)
@@ -666,6 +798,8 @@ function MovementEditor({
   const reportErrors = (issues: FormErrors) => {
     setErrors(issues)
     if (issues.title) titleInput.current?.focus()
+    else if (issues.foreignAmount) usdAmountInput.current?.focus()
+    else if (issues.exchangeRate) exchangeRateInput.current?.focus()
     else if (issues.amount) amountInput.current?.focus()
     else if (issues.start) setContext('startCalendar')
     else if (issues.installments) installmentsInput.current?.focus()
@@ -681,7 +815,19 @@ function MovementEditor({
     if (trimmedTitle.length === 0) {
       nextErrors.title = 'Ingresa un nombre para el movimiento.'
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
+    if (supportsForeignCurrency && useUsd) {
+      if (parsedUsdAmount === undefined) {
+        nextErrors.foreignAmount = 'Ingresa un monto en USD mayor a 0.'
+      }
+      if (parsedExchangeRate === undefined) {
+        nextErrors.exchangeRate = 'Ingresa una TRM válida mayor a 0.'
+      }
+    }
+    const effectiveAmount =
+      supportsForeignCurrency && useUsd && computedForeignCop !== undefined
+        ? computedForeignCop
+        : amount
+    if (!Number.isFinite(effectiveAmount) || effectiveAmount <= 0) {
       nextErrors.amount = 'El monto debe ser mayor a $0.'
     }
     if (isCardPurchase) {
@@ -763,11 +909,23 @@ function MovementEditor({
       navigation.goBack()
       return
     }
+    const foreignFields =
+      supportsForeignCurrency &&
+      useUsd &&
+      parsedUsdAmount !== undefined &&
+      parsedExchangeRate !== undefined
+        ? {
+            foreignAmount: parsedUsdAmount,
+            foreignCurrency: 'USD' as const,
+            exchangeRate: parsedExchangeRate,
+          }
+        : {}
     const savedRule = upsertRule({
       ...(route.params?.subscription ? { subscription: true } : {}),
       ...(existing ? { id: existing.id } : {}),
       title: trimmedTitle,
-      amount,
+      amount: effectiveAmount,
+      ...foreignFields,
       kind,
       pocketId: effectivePocketId,
       ...schedule,
@@ -1108,6 +1266,7 @@ function MovementEditor({
                 value={amount}
                 onChangeValue={(value) => {
                   setAmount(value)
+                  if (useUsd) setUseUsd(false)
                   if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }))
                 }}
                 error={errors.amount}
@@ -1133,6 +1292,126 @@ function MovementEditor({
               />
             }
           />
+
+          {supportsForeignCurrency ? (
+            <View layout={{ gap: spacing.sm }}>
+              <ToggleSwitch
+                label="Monto en USD (TRM automática)"
+                value={useUsd}
+                onValueChange={(next) => {
+                  setUseUsd(next)
+                  setErrors((prev) => ({
+                    ...prev,
+                    foreignAmount: undefined,
+                    exchangeRate: undefined,
+                  }))
+                  if (next) {
+                    let rateToUse = exchangeRateText
+                    if (rateToUse === '') {
+                      const cached = getCachedTrm()
+                      if (cached) {
+                        rateToUse = formatTrmRate(cached.rate)
+                        setExchangeRateText(rateToUse)
+                        setTrmSnapshot(cached)
+                      }
+                    }
+                    syncForeignAmount(usdAmountText, rateToUse)
+                  }
+                }}
+              />
+              {useUsd ? (
+                <>
+                  <FormRow
+                    first={
+                      <TextField
+                        label="Monto en USD"
+                        inputRef={usdAmountInput}
+                        value={usdAmountText}
+                        keyboardType="decimal"
+                        placeholder="Ej. 10.99"
+                        accessibilityLabel="Monto en dólares estadounidenses"
+                        onBeforeTextChange={(edit) =>
+                          sanitizeDecimalInput(usdAmountText, edit.proposedText, 2, 10)
+                        }
+                        onChangeText={(nextText) => {
+                          setUsdAmountText(nextText)
+                          if (errors.foreignAmount) {
+                            setErrors((prev) => ({ ...prev, foreignAmount: undefined }))
+                          }
+                          syncForeignAmount(nextText, exchangeRateText)
+                        }}
+                        error={errors.foreignAmount}
+                      />
+                    }
+                    second={
+                      <TextField
+                        label="TRM (COP por USD)"
+                        inputRef={exchangeRateInput}
+                        value={exchangeRateText}
+                        keyboardType="decimal"
+                        placeholder="Ej. 4100"
+                        accessibilityLabel="Tasa representativa del mercado, pesos por dólar"
+                        onBeforeTextChange={(edit) =>
+                          sanitizeDecimalInput(exchangeRateText, edit.proposedText, 2, 10)
+                        }
+                        onChangeText={(nextText) => {
+                          exchangeRateEditedManuallyRef.current = true
+                          setExchangeRateText(nextText)
+                          if (errors.exchangeRate) {
+                            setErrors((prev) => ({ ...prev, exchangeRate: undefined }))
+                          }
+                          syncForeignAmount(usdAmountText, nextText)
+                        }}
+                        error={errors.exchangeRate}
+                      />
+                    }
+                  />
+                  <View
+                    layout={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: spacing.xs,
+                    }}
+                  >
+                    <Text
+                      {...typography.bodySm}
+                      color={colors.onSurfaceVariant}
+                      layout={{ flex: 1 }}
+                    >
+                      {trmLoading
+                        ? 'Consultando TRM oficial SFC…'
+                        : trmSnapshot && !trmStale && !trmOffline
+                          ? `TRM oficial SFC · vigente hasta ${formatSpanishDate(trmSnapshot.validToISO, 'short').toLowerCase()}`
+                          : trmSnapshot
+                            ? 'Última TRM guardada (sin conexión) — puedes editarla'
+                            : 'Sin conexión — ingresa la TRM manualmente'}
+                    </Text>
+                    <Button
+                      title="Actualizar"
+                      accessibilityLabel="Actualizar TRM oficial SFC"
+                      variant="ghost"
+                      size="sm"
+                      disabled={trmLoading}
+                      layout={{ minHeight: 44, paddingHorizontal: spacing.xs }}
+                      onPress={() => {
+                        void refreshOfficialTrm()
+                      }}
+                    />
+                  </View>
+                  {computedForeignCop !== undefined ? (
+                    <Text
+                      {...typography.bodySm}
+                      font={fonts.tabularRegular}
+                      color={colors.onSurfaceVariant}
+                    >
+                      {`Equivalente calculado: ${formatCOP(computedForeignCop)}`}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          ) : null}
 
           {hintMatch && !isCardPurchase ? (
             <RecurrenceSuggestionRow

@@ -134,6 +134,12 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   const [monthlyPayment, setMonthlyPayment] = useState<number>(
     () => existing?.monthlyPayment ?? prefill?.monthlyPayment ?? 0,
   )
+  const [monthlyManagementFee, setMonthlyManagementFee] = useState<number>(
+    () => existing?.monthlyManagementFee ?? 0,
+  )
+  const [monthlyInsuranceFee, setMonthlyInsuranceFee] = useState<number>(
+    () => existing?.monthlyInsuranceFee ?? 0,
+  )
   const originalRate = existing?.annualRateEA ?? prefill?.annualRateEA
   const [annualRateText, setAnnualRateText] = useState(() => ratePercentText(originalRate))
   const [cutoffDayText, setCutoffDayText] = useState<string>(() =>
@@ -154,6 +160,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       cardLast4Text,
       balance,
       monthlyPayment,
+      monthlyManagementFee,
+      monthlyInsuranceFee,
       annualRateText,
       cutoffDayText,
       paymentDayText,
@@ -167,11 +175,19 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       setCardLast4Text(saved.cardLast4Text)
       setBalance(saved.balance)
       setMonthlyPayment(saved.monthlyPayment)
+      setMonthlyManagementFee(saved.monthlyManagementFee ?? 0)
+      setMonthlyInsuranceFee(saved.monthlyInsuranceFee ?? 0)
       setAnnualRateText(saved.annualRateText)
       setCutoffDayText(saved.cutoffDayText)
       setPaymentDayText(saved.paymentDayText)
       setOptionsOpen(
-        Boolean(saved.cardLast4Text || saved.annualRateText || saved.paymentStrategy !== 'fixed'),
+        Boolean(
+          saved.cardLast4Text ||
+            saved.annualRateText ||
+            (saved.monthlyManagementFee ?? 0) > 0 ||
+            (saved.monthlyInsuranceFee ?? 0) > 0 ||
+            saved.paymentStrategy !== 'fixed',
+        ),
       )
       setErrors({})
     },
@@ -224,6 +240,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
       balance,
       monthlyPayment,
       annualRateEA: parsedRateValue,
+      ...(monthlyManagementFee > 0 ? { monthlyManagementFee } : {}),
+      ...(monthlyInsuranceFee > 0 ? { monthlyInsuranceFee } : {}),
       cutoffDay,
       paymentDay,
       active: true,
@@ -247,6 +265,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
   }, [
     balance,
     monthlyPayment,
+    monthlyManagementFee,
+    monthlyInsuranceFee,
     parsedRateValue,
     requiresFixedPayment,
     cutoffDay,
@@ -298,6 +318,8 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
         balance,
         monthlyPayment: requiresFixedPayment ? monthlyPayment : 0,
         annualRateEA: parsedRateValue,
+        ...(monthlyManagementFee > 0 ? { monthlyManagementFee } : {}),
+        ...(monthlyInsuranceFee > 0 ? { monthlyInsuranceFee } : {}),
         cutoffDay,
         paymentDay,
         colorPreset: colorPresetId,
@@ -608,6 +630,25 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
                 }}
               />
             ) : null}
+            <FormRow
+              gap={spacing.md}
+              first={
+                <MoneyInput
+                  label="Cuota de manejo mensual (opcional)"
+                  initialEmptyIfZero
+                  value={monthlyManagementFee}
+                  onChangeValue={setMonthlyManagementFee}
+                />
+              }
+              second={
+                <MoneyInput
+                  label="Seguro mensual (opcional)"
+                  initialEmptyIfZero
+                  value={monthlyInsuranceFee}
+                  onChangeValue={setMonthlyInsuranceFee}
+                />
+              }
+            />
           </EnteringView>
         ) : null}
         {schedulePreview &&

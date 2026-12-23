@@ -47,7 +47,7 @@ export function VehicleDocumentCaptureSheet() {
           fontSize={typography.bodyMd.fontSize}
           lineHeight={typography.bodyMd.lineHeight}
         >
-          Primero registra tu moto para agregar sus documentos.
+          Primero registra tu moto o carro para agregar sus documentos.
         </Text>
       </SheetFormLayout>
     )

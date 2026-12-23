@@ -756,6 +756,13 @@ function PlanScreenContent() {
       subtitle: 'Recargos nocturnos, domingos y festivos',
       onPress: () => rootNavigation.navigate('HorasExtraSheet'),
     },
+    {
+      active: false,
+      icon: 'chart',
+      title: 'Resumen anual',
+      subtitle: 'Ingresos, gastos y exportación para renta',
+      onPress: () => navigation.navigate('ResumenAnualSheet'),
+    },
   ] as const
   const inactiveTools = tools.filter((tool) => !tool.active)
   const showPlanPaymentAction = !advanced && count > 0

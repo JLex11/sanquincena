@@ -238,6 +238,28 @@ export function applyPrincipalToDebt(debt: Debt, amount: number): Debt {
 }
 
 /**
+ * Non-amortizing monthly fees attached to a debt (cuota de manejo + seguro).
+ * Returns 0 when omitted or invalid, keeping legacy calculations untouched.
+ */
+export function debtMonthlyFees(
+  debt: Pick<Debt, 'monthlyManagementFee' | 'monthlyInsuranceFee'>,
+): number {
+  const management =
+    typeof debt.monthlyManagementFee === 'number' &&
+    Number.isFinite(debt.monthlyManagementFee) &&
+    debt.monthlyManagementFee > 0
+      ? Math.round(debt.monthlyManagementFee)
+      : 0
+  const insurance =
+    typeof debt.monthlyInsuranceFee === 'number' &&
+    Number.isFinite(debt.monthlyInsuranceFee) &&
+    debt.monthlyInsuranceFee > 0
+      ? Math.round(debt.monthlyInsuranceFee)
+      : 0
+  return management + insurance
+}
+
+/**
  * Estimates the final payment dateISO of an active installment plan.
  */
 export function planLastDueDateISO(plan: CardInstallmentPlan, paymentDay: number): string {

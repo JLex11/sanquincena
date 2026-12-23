@@ -239,6 +239,79 @@ export function payoutsBetween(
   return payouts.sort((a, b) => a.payDateISO.localeCompare(b.payDateISO))
 }
 
+export interface WithholdingEstimate {
+  monthlyTaxableCop: number
+  taxableUvt: number
+  estimatedMonthlyCop: number
+  effectiveRate: number
+  bracketLabel: string
+}
+
+const LABOR_EXEMPT_MONTHLY_UVT_CAP = 790 / 12
+
+/**
+ * Estimates monthly income tax withholding using Colombia's progressive Art. 383 ET
+ * UVT brackets after mandatory contributions, optional extra exempt deductions,
+ * and the 25% labor exempt income (capped at 790 UVT/year = 790/12 UVT/month).
+ * Informational only; never overrides a user-entered `monthlyWithholding`.
+ */
+export function estimateMonthlyWithholding(
+  grossMonthlySalary: number,
+  uvtValue: number,
+  mandatoryContributionsCop: number,
+  exemptDeductionsCop?: number,
+): WithholdingEstimate {
+  const gross = safeAmount(grossMonthlySalary)
+  const uvt = Number.isFinite(uvtValue) && uvtValue > 0 ? uvtValue : 0
+  if (gross <= 0 || uvt <= 0) {
+    return {
+      monthlyTaxableCop: 0,
+      taxableUvt: 0,
+      estimatedMonthlyCop: 0,
+      effectiveRate: 0,
+      bracketLabel: '0–95 UVT (0%)',
+    }
+  }
+  const mandatory = safeAmount(mandatoryContributionsCop)
+  const extraExempt = safeAmount(exemptDeductionsCop)
+  const netBeforeLaborExempt = Math.max(0, gross - mandatory - extraExempt)
+  const laborExempt = Math.min(netBeforeLaborExempt * 0.25, LABOR_EXEMPT_MONTHLY_UVT_CAP * uvt)
+  const monthlyTaxableCop = Math.max(0, Math.round(netBeforeLaborExempt - laborExempt))
+  const taxableUvt = monthlyTaxableCop / uvt
+
+  let taxUvt = 0
+  let bracketLabel = '0–95 UVT (0%)'
+  if (taxableUvt > 2300) {
+    taxUvt = (taxableUvt - 2300) * 0.39 + 770
+    bracketLabel = '>2300 UVT (39%)'
+  } else if (taxableUvt > 945) {
+    taxUvt = (taxableUvt - 945) * 0.37 + 268
+    bracketLabel = '945–2300 UVT (37%)'
+  } else if (taxableUvt > 640) {
+    taxUvt = (taxableUvt - 640) * 0.35 + 162
+    bracketLabel = '640–945 UVT (35%)'
+  } else if (taxableUvt > 360) {
+    taxUvt = (taxableUvt - 360) * 0.33 + 69
+    bracketLabel = '360–640 UVT (33%)'
+  } else if (taxableUvt > 150) {
+    taxUvt = (taxableUvt - 150) * 0.28 + 10
+    bracketLabel = '150–360 UVT (28%)'
+  } else if (taxableUvt > 95) {
+    taxUvt = (taxableUvt - 95) * 0.19
+    bracketLabel = '95–150 UVT (19%)'
+  }
+
+  const estimatedMonthlyCop = Math.round(taxUvt * uvt)
+  const effectiveRate = gross > 0 ? estimatedMonthlyCop / gross : 0
+  return {
+    monthlyTaxableCop,
+    taxableUvt,
+    estimatedMonthlyCop,
+    effectiveRate,
+    bracketLabel,
+  }
+}
+
 export function calculateNetSalary(input: NetSalaryInput): NetSalaryBreakdown {
   const gross = safeAmount(input.monthlySalary)
   const variable = safeAmount(input.variableMonthlyPay)

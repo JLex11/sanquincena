@@ -6,10 +6,12 @@ import {
   Button,
   FormChapter,
   isValidISODateInput,
+  SegmentedControl,
   SheetBackButton,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
+import type { VehicleKind } from '../../domain/types'
 import { normalizePlate } from '../../domain/vehicles'
 import { hapticNotification } from '../../native/haptics'
 import type { PlanStackParamList, StackNavigationProp } from '../../navigation/types'
@@ -19,6 +21,7 @@ import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 import { useVehiclePhotoImageState } from './useVehiclePhotoImage'
+import { vehicleLabels } from './vehicleCopy'
 
 type CalendarField = 'purchase' | 'license'
 
@@ -29,6 +32,7 @@ export function MotoFormSheet() {
   const todayISO = useTodayISO()
   const { colors, fonts, radii, spacing, typography } = useTheme()
 
+  const [kind, setKind] = useState<VehicleKind>(existing?.kind ?? 'moto')
   const [alias, setAlias] = useState(existing?.alias ?? '')
   const [brand, setBrand] = useState(existing?.brand ?? '')
   const [model, setModel] = useState(existing?.model ?? '')
@@ -78,6 +82,7 @@ export function MotoFormSheet() {
   const { recovery, clearDraft } = useSheetDraft(
     `vehicle:${existing?.id ?? 'new'}`,
     {
+      kind,
       alias,
       brand,
       model,
@@ -90,6 +95,7 @@ export function MotoFormSheet() {
       licenseExpiry,
     },
     (saved) => {
+      setKind(saved.kind === 'carro' ? 'carro' : 'moto')
       setAlias(saved.alias)
       setBrand(saved.brand)
       setModel(saved.model)
@@ -197,7 +203,7 @@ export function MotoFormSheet() {
     savingRef.current = true
     const result = upsertVehicle({
       ...(existing !== undefined ? { id: existing.id } : {}),
-      kind: existing?.kind ?? 'moto',
+      kind,
       alias: alias.trim(),
       ...(brand.trim() !== '' ? { brand: brand.trim() } : {}),
       ...(model.trim() !== '' ? { model: model.trim() } : {}),
@@ -224,24 +230,33 @@ export function MotoFormSheet() {
     navigation.goBack()
   }
 
+  const labels = vehicleLabels(kind)
   const calendarValue = calendarField === 'license' ? licenseExpiry : purchaseDate
   const hasPhoto = photoFileName !== undefined && photoFileName !== ''
   const previewPlate = normalizePlate(plate)
 
   return (
     <SheetFormLayout
-      title={inCalendar ? 'Elegir fecha' : existing !== undefined ? 'Tu moto' : 'Registra tu moto'}
+      title={
+        inCalendar
+          ? 'Elegir fecha'
+          : existing !== undefined
+            ? labels.yourVehicle
+            : labels.registerTitle
+      }
       subtitle={
         inCalendar
           ? undefined
           : existing !== undefined
-            ? 'Ajusta los datos de tu moto.'
-            : 'Cuéntanos lo básico de tu moto y luego agrega sus gastos.'
+            ? `Ajusta los datos ${labels.ofThe}.`
+            : `Cuéntanos lo básico ${labels.ofThe} y luego agrega sus gastos.`
       }
       onClose={close}
       recovery={!inCalendar && recovery}
       leftAction={
-        inCalendar ? <SheetBackButton label="Volver a la moto" onPress={returnToForm} /> : undefined
+        inCalendar ? (
+          <SheetBackButton label={`Volver ${labels.toThe}`} onPress={returnToForm} />
+        ) : undefined
       }
       footer={
         inCalendar ? undefined : (
@@ -335,7 +350,17 @@ export function MotoFormSheet() {
           </View>
 
           <View layout={{ gap: spacing.md }}>
-            <FormChapter title="Datos de la moto" />
+            <FormChapter title={labels.dataTitle} />
+            <SegmentedControl<VehicleKind>
+              fullWidth
+              variant="inset"
+              options={[
+                { value: 'moto', label: 'Moto' },
+                { value: 'carro', label: 'Carro' },
+              ]}
+              value={kind}
+              onChange={setKind}
+            />
             {error?.field === 'vehicle' ? (
               <Text {...typography.bodySm} color={colors.error}>
                 {error.message}
@@ -345,21 +370,21 @@ export function MotoFormSheet() {
               label="Nombre"
               value={alias}
               onChangeText={setAlias}
-              placeholder="Ej. La Poderosa"
+              placeholder={labels.namePlaceholder}
             />
             <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
               <TextField
                 label="Marca"
                 value={brand}
                 onChangeText={setBrand}
-                placeholder="Ej. Honda"
+                placeholder={labels.brandPlaceholder}
                 layout={{ flex: 1 }}
               />
               <TextField
                 label="Modelo"
                 value={model}
                 onChangeText={setModel}
-                placeholder="Ej. CB 160F"
+                placeholder={labels.modelPlaceholder}
                 layout={{ flex: 1 }}
               />
             </View>
@@ -369,7 +394,7 @@ export function MotoFormSheet() {
                   label="Placa"
                   value={plate}
                   onChangeText={setPlate}
-                  placeholder="Ej. ABC12D"
+                  placeholder={labels.platePlaceholder}
                 />
                 {previewPlate !== '' ? (
                   <View
@@ -415,7 +440,7 @@ export function MotoFormSheet() {
                   setEngineCcText(v)
                 }}
                 keyboardType="numeric"
-                placeholder="Ej. 160"
+                placeholder={labels.ccPlaceholder}
                 layout={{ flex: 1 }}
               />
               <TextField

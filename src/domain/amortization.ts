@@ -5,6 +5,7 @@ import {
   computePlanInstallmentStep,
   DEFAULT_MIN_BASE_PRINCIPAL,
   DEFAULT_MINIMUM_TERM_MONTHS,
+  debtMonthlyFees,
   debtScheduleTotal,
   planMonthlyRate,
   usesVariableCardSchedule,
@@ -137,6 +138,7 @@ export function generateDebtSchedule(
       ? Math.max(0, Math.trunc(horizonMonths))
       : DEFAULT_MAX_HORIZON_MONTHS
 
+  const monthlyFees = debtMonthlyFees(debt)
   const rows: DebtScheduleRow[] = []
   let totalInterest = 0
   let negativeAmortization = false
@@ -146,8 +148,8 @@ export function generateDebtSchedule(
     const dateISO = clampDayOfMonth(curYear, curMonth, safeDay)
     const pending = open?.dueDateISO === dateISO ? open : undefined
     const interest = pending?.interest ?? Math.round(balance * monthlyRate)
-    const payment = Math.min(pending?.payment ?? rawPayment, balance + interest)
-    const principal = payment - interest
+    const debtPayment = Math.min(pending?.payment ?? rawPayment, balance + interest)
+    const principal = debtPayment - interest
 
     if (principal <= 0) {
       negativeAmortization = true
@@ -158,7 +160,7 @@ export function generateDebtSchedule(
       monthIndex,
       dateISO,
       startingBalance: balance,
-      payment,
+      payment: debtPayment + monthlyFees,
       interest,
       principal,
       endingBalance,
@@ -219,6 +221,7 @@ function generateVariableCardSchedule(
   let totalInterest = 0
   let negativeAmortization = false
   let { year: curYear, month: curMonth } = nextPaymentMonthStart(startDateISO, safeDay)
+  const monthlyFees = debtMonthlyFees(debt)
   const maxIterations = maxMonths + 24
 
   const totalRemaining = () => baseBalance + plans.reduce((sum, p) => sum + p.remainingPrincipal, 0)
@@ -346,7 +349,7 @@ function generateVariableCardSchedule(
       monthIndex: rows.length + 1,
       dateISO,
       startingBalance,
-      payment,
+      payment: payment + monthlyFees,
       interest,
       principal,
       endingBalance,

@@ -217,3 +217,24 @@ export function isRecurringFrequency(rule: MovementRule): boolean {
 export function frequencyUsesDayOfMonth(rule: MovementRule): boolean {
   return usesDayOfMonth(rule)
 }
+
+/**
+ * Resolves a rule's effective COP amount: when `foreignAmount > 0` and a manual
+ * `exchangeRate > 0` are present, returns `Math.round(foreignAmount * exchangeRate)`.
+ * Otherwise preserves `rule.amount` untouched.
+ */
+export function resolveRuleCopAmount(
+  rule: Pick<MovementRule, 'amount' | 'foreignAmount' | 'foreignCurrency' | 'exchangeRate'>,
+): number {
+  if (
+    typeof rule.foreignAmount === 'number' &&
+    Number.isFinite(rule.foreignAmount) &&
+    rule.foreignAmount > 0 &&
+    typeof rule.exchangeRate === 'number' &&
+    Number.isFinite(rule.exchangeRate) &&
+    rule.exchangeRate > 0
+  ) {
+    return Math.round(rule.foreignAmount * rule.exchangeRate)
+  }
+  return rule.amount
+}
