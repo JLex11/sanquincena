@@ -1,21 +1,17 @@
-import { daysBetweenISO, todayISODate } from '../format'
+import { todayISODate } from '../format'
 import type {
   MovementRule,
   PayrollParametersOverride,
   PayrollProfile,
   PayrollScheduledRule,
 } from '../types'
+import { isRecord, isValidISODate } from '../validation'
 import { sanitizeSalaryChanges } from './salaryHistory'
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const YEAR_KEY = /^\d{4}$/
 /** COP amounts above this are treated as corrupt payloads. */
 const MAX_SAFE_AMOUNT = 1_000_000_000_000
 const MAX_ACKNOWLEDGED_KEYS = 20
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function nonNegative(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
@@ -29,18 +25,8 @@ function optionalNonNegative(value: unknown): number | undefined {
     : undefined
 }
 
-function isISODate(value: unknown): value is string {
-  return typeof value === 'string' && ISO_DATE.test(value)
-}
-
 function isValidCalendarDate(value: unknown): value is string {
-  if (!isISODate(value)) return false
-  try {
-    daysBetweenISO(value, value)
-    return true
-  } catch {
-    return false
-  }
+  return isValidISODate(value)
 }
 
 function text(value: unknown): string | undefined {

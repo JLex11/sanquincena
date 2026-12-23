@@ -10,5 +10,6 @@ export declare class AccessibilityControl extends HybridObject {
   configure(view: View, label: string, role: string, enabled: boolean, checked: boolean, identifier: string, onActivate: () => void): void
   clear(view: View): void
   getFontScale(): number
+  isReduceMotionEnabled(): boolean
   announce(view: View, message: string): void
 }

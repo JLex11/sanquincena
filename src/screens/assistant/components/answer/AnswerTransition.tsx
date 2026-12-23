@@ -6,7 +6,7 @@ import { animateChatHeight } from '../chatHeight'
 
 /** The row key isolates recycled cells. Only a filter replaces a live turn's query. */
 export function AnswerTransition({ query, children }: { query: QuerySpec; children: ReactNode }) {
-  const { motion } = useTheme()
+  const { motion, reducedMotion } = useTheme()
   const content = useRef<ViewRef>(null)
   const previous = useRef(children)
   const [shown, setShown] = useState(query)
@@ -23,6 +23,12 @@ export function AnswerTransition({ query, children }: { query: QuerySpec; childr
     const view = content.current
     if (!view) return
     if (changing) {
+      if (reducedMotion) {
+        from.current = undefined
+        setHeight(undefined)
+        setShown(query)
+        return
+      }
       view
         .animate(fade, motion.curve, () => {
           view.opacity = 0
@@ -40,6 +46,12 @@ export function AnswerTransition({ query, children }: { query: QuerySpec; childr
     const start = from.current
     if (start === undefined) {
       view.opacity = 1
+      return
+    }
+    if (reducedMotion) {
+      view.opacity = 1
+      from.current = undefined
+      setHeight(undefined)
       return
     }
     view
@@ -60,8 +72,9 @@ export function AnswerTransition({ query, children }: { query: QuerySpec; childr
         from.current = undefined
         setHeight(undefined)
       },
+      reducedMotion,
     )
-  }, [changing, query, fade, motion.curve, motion.stateChange, motion.surfaceEnter])
+  }, [changing, query, fade, motion.curve, motion.stateChange, motion.surfaceEnter, reducedMotion])
 
   return (
     <View layout={height === undefined ? {} : { height, overflow: 'hidden' }}>

@@ -6,14 +6,11 @@ import type {
   ScenarioRuleAdjustment,
   SimulationPatch,
 } from '../domain/types'
+import { isRecord, isValidISODate } from '../domain/validation'
 import type { SyncKeyValueStore } from './kv'
 
 export const SCENARIOS_KEY = 'sanquincena:scenarios'
 export const MAX_SAVED_SCENARIOS = 3
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function finite(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -23,12 +20,8 @@ function optionalFinite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
-function isISODate(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-}
-
 function optionalISODate(value: unknown): string | undefined {
-  return isISODate(value) ? value : undefined
+  return isValidISODate(value) ? value : undefined
 }
 
 function optionalText(value: unknown): string | undefined {

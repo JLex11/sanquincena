@@ -99,6 +99,20 @@ export function clearTransferMemory(store?: SyncKeyValueStore) {
   update(() => [], store)
 }
 
+export function exportTransferMemory(store?: SyncKeyValueStore): Association[] {
+  try {
+    return read(storage(store)).map((row) =>
+      'name' in row ? { account: row.account, name: row.name } : { ...row, links: [...row.links] },
+    )
+  } catch {
+    return []
+  }
+}
+
+export function replaceTransferMemory(rows: readonly Association[], store?: SyncKeyValueStore) {
+  update(() => rows.filter(valid), store)
+}
+
 export function correctTransfer(
   account: string,
   name: string | undefined,

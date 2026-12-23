@@ -28,6 +28,21 @@ class ReceiptScannerFragment : Fragment() {
 
     private const val ARG_MODE = "mode"
     private const val ARG_LIMIT = "limit"
+    private const val STATE_CAMERA_FILE = "pendingCameraFile"
+
+    /**
+     * Process-level callback holder so Activity/Fragment recreation while the
+     * camera, picker or document scanner is open still settles the promise.
+     */
+    internal object PendingSession {
+      @Volatile var onUris: ((List<Uri>) -> Unit)? = null
+      @Volatile var onError: ((Throwable) -> Unit)? = null
+
+      fun clear() {
+        onUris = null
+        onError = null
+      }
+    }
 
     fun newInstance(mode: String, limit: Int): ReceiptScannerFragment =
       ReceiptScannerFragment().apply {
@@ -41,8 +56,6 @@ class ReceiptScannerFragment : Fragment() {
 
   private var mode: String = MODE_SCANNER
   private var limit: Int = 10
-  private var onUris: ((List<Uri>) -> Unit)? = null
-  private var onError: ((Throwable) -> Unit)? = null
   private var pendingCameraFile: File? = null
 
   private lateinit var scannerLauncher: androidx.activity.result.ActivityResultLauncher<IntentSenderRequest>
@@ -54,6 +67,7 @@ class ReceiptScannerFragment : Fragment() {
     super.onCreate(savedInstanceState)
     mode = requireArguments().getString(ARG_MODE) ?: MODE_SCANNER
     limit = requireArguments().getInt(ARG_LIMIT, 10).coerceIn(1, 20)
+    pendingCameraFile = savedInstanceState?.getString(STATE_CAMERA_FILE)?.let { File(it) }
 
     scannerLauncher =
       registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -93,8 +107,13 @@ class ReceiptScannerFragment : Fragment() {
   }
 
   fun begin(onUris: (List<Uri>) -> Unit, onError: (Throwable) -> Unit) {
-    this.onUris = onUris
-    this.onError = onError
+    PendingSession.onUris = onUris
+    PendingSession.onError = onError
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    pendingCameraFile?.absolutePath?.let { outState.putString(STATE_CAMERA_FILE, it) }
   }
 
   fun launch() {
@@ -150,34 +169,36 @@ class ReceiptScannerFragment : Fragment() {
   }
 
   private fun deliver(uris: List<Uri>) {
-    val callback = onUris
-    onUris = null
-    onError = null
+    val callback = PendingSession.onUris
+    PendingSession.clear()
     callback?.invoke(uris)
     removeSelf()
   }
 
   private fun fail(error: Throwable) {
-    val callback = onError
-    onUris = null
-    onError = null
+    val callback = PendingSession.onError
+    PendingSession.clear()
     callback?.invoke(error)
     removeSelf()
   }
 
   private fun removeSelf() {
-    if (isAdded && !parentFragmentManager.isStateSaved) {
-      parentFragmentManager.beginTransaction().remove(this).commit()
+    if (!isAdded) return
+    runCatching {
+      parentFragmentManager.beginTransaction().remove(this).commitAllowingStateLoss()
     }
   }
 
   override fun onDestroy() {
-    val error = onError
-    onUris = null
-    onError = null
-    pendingCameraFile?.delete()
-    pendingCameraFile = null
-    error?.invoke(IllegalStateException("El selector se cerró antes de terminar."))
+    val isRecreating = activity?.isChangingConfigurations == true
+    val permanentRemoval = !isRecreating && (activity?.isFinishing == true || isRemoving)
+    if (permanentRemoval) {
+      val error = PendingSession.onError
+      PendingSession.clear()
+      pendingCameraFile?.delete()
+      pendingCameraFile = null
+      error?.invoke(IllegalStateException("El selector se cerró antes de terminar."))
+    }
     super.onDestroy()
   }
 }

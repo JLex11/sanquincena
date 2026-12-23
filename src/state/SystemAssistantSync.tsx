@@ -52,7 +52,7 @@ export function SystemAssistantSync() {
   }
 
   const drain = useCallback(() => {
-    if (!supported) return
+    if (!supported || !stateRef.current.initialized) return
     try {
       const raw = assistant.takePendingCommandsJson()
       const commands = parseAssistantCommandsJson(raw, todayRef.current)
@@ -126,9 +126,10 @@ export function SystemAssistantSync() {
     }
   }, [assistant, drain, supported])
 
+  const initialized = state.initialized
   const drainedOnce = useRef(false)
   useEffect(() => {
-    if (!supported) return
+    if (!supported || !initialized) return
     if (drainedOnce.current) {
       drain()
       return
@@ -137,12 +138,12 @@ export function SystemAssistantSync() {
       drainedOnce.current = true
       drain()
     })
-  }, [drain, supported])
+  }, [drain, initialized, supported])
 
   const publishedOnce = useRef(false)
   const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!supported) return
+    if (!supported || !initialized) return
     // Touch stateRevision so Biome/React keep it as the explicit change signal.
     if (stateRevision < 0) return
     const publish = () => {
@@ -167,7 +168,7 @@ export function SystemAssistantSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [assistant, projection, state, stateRevision, supported, todayISO])
+  }, [assistant, initialized, projection, state, stateRevision, supported, todayISO])
 
   return null
 }

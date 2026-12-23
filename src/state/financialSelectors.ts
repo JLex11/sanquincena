@@ -153,9 +153,15 @@ export interface FinancialStoreActions extends ChatSettlementActions {
     input: CompleteOnboardingInput,
   ) => { ok: true } | { ok: false; error: string }
   exportBackup: () => string
-  importBackup: (
-    rawJson: string,
-  ) => { ok: true; state: FinancialState } | { ok: false; error: string }
+  importBackup: (rawJson: string) =>
+    | {
+        ok: true
+        state: FinancialState
+        profileName?: string
+        recurrence?: import('../domain/recurrence/types').RecurrenceDocument
+        transferMemory?: import('../domain/types').BackupTransferMemoryRow[]
+      }
+    | { ok: false; error: string }
   resetFinancialData: () => void
   /** Re-reads MMKV after another process (the quick-add overlay) wrote to it. */
   reloadFromStorage: () => void

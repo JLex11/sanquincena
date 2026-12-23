@@ -43,11 +43,13 @@ class HybridReminders : HybridRemindersSpec() {
         return
       }
       prefs.edit().putBoolean(KEY_PERMISSION_ASKED, true).apply()
-      ActivityCompat.requestPermissions(
-        host,
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        PERMISSION_REQUEST_CODE,
-      )
+      host.runOnUiThread {
+        ActivityCompat.requestPermissions(
+          host,
+          arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+          PERMISSION_REQUEST_CODE,
+        )
+      }
       return
     }
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {

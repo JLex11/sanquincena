@@ -490,6 +490,7 @@ class SanQuincenaMotoWidgetProvider : AppWidgetProvider() {
       views.setViewVisibility(R.id.sq_moto_divider, View.GONE)
       views.setViewVisibility(R.id.sq_moto_metrics, View.GONE)
       views.setViewVisibility(R.id.sq_moto_docs, View.GONE)
+      views.setViewVisibility(R.id.sq_moto_docs_grid, View.GONE)
       views.setViewVisibility(R.id.sq_moto_extra, View.GONE)
       views.setViewVisibility(R.id.sq_moto_bg_icon, View.GONE)
 

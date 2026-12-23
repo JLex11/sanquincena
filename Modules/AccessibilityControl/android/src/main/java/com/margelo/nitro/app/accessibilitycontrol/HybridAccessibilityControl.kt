@@ -3,10 +3,12 @@ package com.margelo.nitro.app.accessibilitycontrol
 import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import com.margelo.nitro.core.Callback
+import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.HybridViewSpec
 import com.margelo.nitro.renderer.NativeView
 
@@ -39,6 +41,16 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
 
   override fun getFontScale(): Double = Resources.getSystem().configuration.fontScale.toDouble()
 
+  override fun isReduceMotionEnabled(): Boolean =
+    runCatching {
+      val scale = Settings.Global.getFloat(
+        AndroidHost.context.contentResolver,
+        Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f,
+      )
+      scale == 0f
+    }.getOrDefault(false)
+
   override fun announce(view: HybridViewSpec, message: String) {
     val native = (view as NativeView).nativeState.view
     Handler(Looper.getMainLooper()).post {
@@ -51,7 +63,7 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
       return object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
           super.onInitializeAccessibilityNodeInfo(host, info)
-          info.setViewIdResourceName("com.sanquincena:id/$identifier")
+          info.setViewIdResourceName("${host.context.packageName}:id/$identifier")
         }
       }
     }
@@ -65,7 +77,7 @@ class HybridAccessibilityControl : HybridAccessibilityControlSpec() {
           info.className = className
           info.isEnabled = enabled
           if (identifier.isNotEmpty()) {
-            info.setViewIdResourceName("com.sanquincena:id/$identifier")
+            info.setViewIdResourceName("${host.context.packageName}:id/$identifier")
           }
           if (isSwitch) {
             info.isCheckable = true

@@ -1,4 +1,4 @@
-import { addDaysISO, daysBetweenISO } from './format'
+import { addDaysISO } from './format'
 import { type ResolvedPayCycle, resolvePayCycle } from './payCycle'
 import { deleteRuleFromState } from './ruleLifecycle'
 import type {
@@ -9,11 +9,10 @@ import type {
   VehicleExpenseKind,
   VehicleKind,
 } from './types'
+import { isValidISODate } from './validation'
 import { sanitizeVehicleDocuments } from './vehicleDocuments'
 import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePresets'
 import { buildSavingsItems, isProgrammedExpense, vehicleDues } from './vehicleSavings'
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The single non-archived vehicle shown in "Mi moto" (v1 keeps one). */
 export function activeVehicle(vehicles: readonly Vehicle[] | undefined): Vehicle | undefined {
@@ -52,13 +51,7 @@ export function normalizePlate(raw: string): string {
 }
 
 function isValidISODateField(value: unknown): value is string {
-  if (typeof value !== 'string' || !ISO_DATE_RE.test(value)) return false
-  try {
-    daysBetweenISO(value, value)
-    return true
-  } catch {
-    return false
-  }
+  return isValidISODate(value)
 }
 
 function optionalString(value: unknown): string | undefined {

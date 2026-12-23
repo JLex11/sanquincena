@@ -1,4 +1,4 @@
-import { accruePastPocketYield } from '../domain/advanceDate'
+import { accruePastPocketYield, assertSafePocketYield } from '../domain/advanceDate'
 import {
   createEmptyFinancialState,
   importBackupJson,
@@ -179,7 +179,7 @@ export function loadFinancialState(
   const fast = parseStoredFinancialState(raw)
   if (fast !== undefined) {
     try {
-      accruePastPocketYield(fast, fallbackTodayISO)
+      assertSafePocketYield(fast, fallbackTodayISO)
       return fast
     } catch {
       preserveRecoveryDocument(store, raw)
@@ -187,23 +187,24 @@ export function loadFinancialState(
     }
   }
 
-  // v3 documents migrate losslessly (goals start empty). Anything older is
-  // dropped instead of kept in recovery, because it is old and not corrupt.
+  // v3 documents migrate losslessly (goals start empty). Older versions (< 3)
+  // are dropped without recovery. Future versions (> SCHEMA_VERSION) stay
+  // untouched and are backed up to recovery so a downgrade never wipes data.
   const declaredVersion = storedSchemaVersion(raw)
-  if (
-    declaredVersion !== undefined &&
-    declaredVersion !== 3 &&
-    declaredVersion !== SCHEMA_VERSION
-  ) {
+  if (declaredVersion !== undefined && declaredVersion < 3) {
     store.remove(FINANCIAL_STATE_KEY)
     store.remove(RECOVERY_STATE_KEY)
+    return createEmptyFinancialState(fallbackTodayISO)
+  }
+  if (declaredVersion !== undefined && declaredVersion > SCHEMA_VERSION) {
+    preserveRecoveryDocument(store, raw)
     return createEmptyFinancialState(fallbackTodayISO)
   }
 
   const parsed = importBackupJson(raw)
   if (parsed.ok) {
     try {
-      accruePastPocketYield(parsed.state, fallbackTodayISO)
+      assertSafePocketYield(parsed.state, fallbackTodayISO)
       // Persist the migrated v4 document so the next launch takes the fast path.
       if (declaredVersion !== undefined && declaredVersion !== SCHEMA_VERSION) {
         saveFinancialState(store, parsed.state)

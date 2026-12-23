@@ -11,6 +11,7 @@
   CSS ni librerías de animación. Excepciones puntuales con `requestAnimationFrame`: tweens que
   escriben propiedades imperativamente (`AnimatedHeight` y el total del Resumen).
 - **Solo tokens.** Duraciones y curvas salen de `useTheme().motion`; nunca números sueltos.
+- **Movimiento reducido (`reducedMotion`).** `useTheme().reducedMotion` lee de forma defensiva `AccessibilityControl.isReduceMotionEnabled?.()` (fallback `false` si no está disponible). Cuando es `true`, los tokens de `useTheme().motion` colapsan sus duraciones a `0` y los tweens `requestAnimationFrame` (`MainTabBar.tsx`, `ProjectionChart.tsx`, `TimelineCalendar.tsx` y el parámetro opcional `reducedMotion` de `chatHeight.ts`) saltan directo al valor final.
 - **Entrar con spring, salir corto.** La entrada frena con spring; la salida es un ease-out breve.
   Se siente vivo al abrir y rápido al cerrar.
 - **La superficie sobrevive a su salida.** Nada se desmonta en el mismo render en que se cierra:
@@ -38,7 +39,7 @@
 | `motion.curve`              | EaseOut   | Curva base                               |
 | `motion.sharedElementCurve` | EaseInOut | Solo shared elements                     |
 
-> Nota: `motion.sharedElement` y `motion.sharedElementCurve` son solo para el vuelo de una tarjeta a su nueva posición; el resto de entradas y salidas usa `surfaceEnter`, `stateChange` o `surfaceExit` con `curve`.
+> Nota: `motion.sharedElement` y `motion.sharedElementCurve` son solo para el vuelo de una tarjeta a su nueva posición; el resto de entradas y salidas usa `surfaceEnter`, `stateChange` o `surfaceExit` con `curve`. Con `useTheme().reducedMotion === true`, todas las duraciones de `motion` pasan a `0`.
 
 ## 3. Piezas reutilizables
 
@@ -84,6 +85,7 @@ Resumen; el detalle vive en la receta o principio enlazado.
 | **El `ScrollView` de NitroUI no expone offset ni `scrollTo`** | No se puede recordar la posición ni condicionar los fundidos al scroll sin ampliar el renderer. Los fundidos son estáticos mientras el menú sea scrolleable. | [01 §4.3](motion/01-recipes-menus.md#43-menú-de-un-campo-overlay-en-el-sheet) |
 | **Montar el menú en el flujo dentro de un sheet** | Cambia el detent y salta el formulario; usa `FieldActionMenuHost`. | [01 §4.3](motion/01-recipes-menus.md#43-menú-de-un-campo-overlay-en-el-sheet) |
 | **Timers para animar** | Están prohibidos; solo para desmontar tras la salida o medir el sheet. | [01 §4.4](motion/01-recipes-menus.md#44-sidebar-lateral-overlay-propio) |
+| **Ignorar `reducedMotion`** | Un tween rAF o animación nueva debe respetar `useTheme().reducedMotion` y saltar al estado final cuando es `true`. | [§1 Principios](#1-principios) |
 
 ## 6. Verificación
 

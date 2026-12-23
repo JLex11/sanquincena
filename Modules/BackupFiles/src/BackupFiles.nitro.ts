@@ -8,4 +8,5 @@ export declare class BackupFiles extends HybridObject {
   public constructor()
   importJson(): Promise<string>
   exportJson(json: string): Promise<boolean>
+  exportCsv(csv: string, fileName: string): Promise<boolean>
 }

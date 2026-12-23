@@ -165,11 +165,13 @@ object InboxPromptBridge {
         return
       }
       markPromptPermissionAsked(activity)
-      ActivityCompat.requestPermissions(
-        activity,
-        arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-        PERMISSION_REQUEST_CODE,
-      )
+      activity.runOnUiThread {
+        ActivityCompat.requestPermissions(
+          activity,
+          arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+          PERMISSION_REQUEST_CODE,
+        )
+      }
       return
     }
     // Below Android 13 the app toggle and the channel only change in settings.
@@ -599,17 +601,40 @@ object InboxPromptBridge {
   fun takeActions(context: Context): String =
     synchronized(actionLock) {
       val file = actionsFile(context)
-      if (!file.isFile) {
-        "[]"
-      } else {
-        val entries = readQueuedActions(file)
-        runCatching { file.delete() }
-        val array = JSONArray()
-        for (entry in entries) {
-          array.put(JSONObject().put("itemId", entry.itemId).put("action", entry.action))
+      val directory = file.parentFile
+      val entries = mutableListOf<QueuedAction>()
+      // Recover leftovers from a crash mid-drain before touching the live queue.
+      directory
+        ?.listFiles { candidate ->
+          candidate.name.startsWith("prompt-actions-draining-") &&
+            candidate.name.endsWith(".jsonl")
         }
-        array.toString()
+        ?.sortedBy { it.name }
+        ?.forEach { leftover ->
+          entries.addAll(readQueuedActions(leftover))
+          runCatching { leftover.delete() }
+        }
+      if (file.isFile) {
+        val draining = File(directory, "prompt-actions-draining-${System.currentTimeMillis()}.jsonl")
+        if (file.renameTo(draining)) {
+          entries.addAll(readQueuedActions(draining))
+          runCatching { draining.delete() }
+        } else {
+          entries.addAll(readQueuedActions(file))
+          runCatching { file.delete() }
+        }
       }
+      if (entries.isEmpty()) return@synchronized "[]"
+      val deduped = mutableListOf<QueuedAction>()
+      for (entry in entries) {
+        if (deduped.any { it.itemId == entry.itemId && it.action == entry.action }) continue
+        deduped.add(entry)
+      }
+      val array = JSONArray()
+      for (entry in deduped) {
+        array.put(JSONObject().put("itemId", entry.itemId).put("action", entry.action))
+      }
+      array.toString()
     }
 
   private class QueuedAction(val itemId: String, val action: String)

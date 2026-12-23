@@ -103,19 +103,32 @@ describe('storage/kv & repository', () => {
     }
   })
 
-  test('loadFinancialState falls back safely on corrupt JSON or wrong schemaVersion', () => {
+  test('loadFinancialState preserves future schemaVersion in recovery without deleting stored data', () => {
+    const raw = JSON.stringify({ schemaVersion: 99, initialized: true })
+    const store = createMemoryStore({
+      [FINANCIAL_STATE_KEY]: raw,
+    })
+
+    const future = loadFinancialState(store, TODAY)
+    expect(future.schemaVersion).toBe(SCHEMA_VERSION)
+    expect(future.initialized).toBe(false)
+    expect(store.getString(FINANCIAL_STATE_KEY)).toBe(raw)
+    expect(store.getString(RECOVERY_STATE_KEY)).toBe(raw)
+
+    // Subsequent future-version launch must not overwrite the original recovery copy.
+    const newerRaw = JSON.stringify({ schemaVersion: 100, initialized: true })
+    store.set(FINANCIAL_STATE_KEY, newerRaw)
+    loadFinancialState(store, TODAY)
+    expect(store.getString(FINANCIAL_STATE_KEY)).toBe(newerRaw)
+    expect(store.getString(RECOVERY_STATE_KEY)).toBe(raw)
+  })
+
+  test('loadFinancialState falls back safely on corrupt JSON', () => {
     const store = createMemoryStore({
       [FINANCIAL_STATE_KEY]: '{not json',
     })
     expect(loadFinancialState(store, TODAY).initialized).toBe(false)
     expect(store.getString(RECOVERY_STATE_KEY)).toBe('{not json')
-
-    store.set(FINANCIAL_STATE_KEY, JSON.stringify({ schemaVersion: 99, initialized: true }))
-    const wrongVer = loadFinancialState(store, TODAY)
-    expect(wrongVer.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(wrongVer.initialized).toBe(false)
-    expect(store.getString(FINANCIAL_STATE_KEY)).toBeUndefined()
-    expect(store.getString(RECOVERY_STATE_KEY)).toBeUndefined()
   })
 
   test('preserves unreadable financial data when a new state is subsequently saved', () => {

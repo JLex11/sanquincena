@@ -4,6 +4,7 @@ import {
   type RecurrenceDecisionKind,
   type RecurrenceDocument,
 } from '../domain/recurrence/types'
+import { isValidISODate } from '../domain/validation'
 import type { SyncKeyValueStore } from './kv'
 
 export const RECURRENCE_KEY = 'sanquincena:recurrence'
@@ -13,7 +14,6 @@ const DECISION_KINDS: ReadonlySet<string> = new Set<RecurrenceDecisionKind>([
   'dismiss',
   'accept',
 ])
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export function emptyRecurrenceDocument(): RecurrenceDocument {
   return {
@@ -26,12 +26,12 @@ function normalizeDecision(value: unknown): RecurrenceDecision | undefined {
   if (value === null || typeof value !== 'object') return undefined
   const raw = value as Record<string, unknown>
   if (typeof raw.kind !== 'string' || !DECISION_KINDS.has(raw.kind)) return undefined
-  if (typeof raw.atISO !== 'string' || !ISO_DATE_RE.test(raw.atISO)) return undefined
+  if (!isValidISODate(raw.atISO)) return undefined
   const decision: RecurrenceDecision = {
     kind: raw.kind as RecurrenceDecisionKind,
     atISO: raw.atISO,
   }
-  if (typeof raw.untilISO === 'string' && ISO_DATE_RE.test(raw.untilISO)) {
+  if (isValidISODate(raw.untilISO)) {
     decision.untilISO = raw.untilISO
   }
   if (typeof raw.ruleId === 'string' && raw.ruleId !== '') {

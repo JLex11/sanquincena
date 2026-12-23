@@ -5,7 +5,12 @@ export function animateChatHeight(
   duration: number,
   update: (height: number) => void,
   finish: () => void,
+  reducedMotion = false,
 ) {
+  if (reducedMotion || duration <= 0) {
+    finish()
+    return () => {}
+  }
   let started: number | undefined
   let retries = 0
   let frame: number

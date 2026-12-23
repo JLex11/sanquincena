@@ -96,7 +96,7 @@ export function MainTabBar({
   tabs: { name: TabName; label: string; selected: boolean; onPress: () => void }[]
   blurSourceRef?: RefObject<ViewRef | null>
 }) {
-  const { colors, motion, spacing, radii, typography } = useTheme()
+  const { colors, motion, reducedMotion, spacing, radii, typography } = useTheme()
   const { bottom } = useSafeAreaInsets()
   const keyboardInset = Math.max(useKeyboardInset(), useAppKeyboardInset())
   const layout = useAdaptiveLayout()
@@ -207,7 +207,7 @@ export function MainTabBar({
     }
 
     const fromWidth = dockWidthRef.current
-    if (Math.abs(targetWidth - fromWidth) < WIDTH_EPSILON) {
+    if (reducedMotion || Math.abs(targetWidth - fromWidth) < WIDTH_EPSILON) {
       dockWidthRef.current = targetWidth
       setDockWidth(targetWidth)
     } else {
@@ -230,15 +230,22 @@ export function MainTabBar({
     }
 
     if (expandedRow) {
-      expandedRow
-        .animate(collapsed ? motion.stateChange : motion.surfaceEnter, motion.curve, () => {
-          expandedRow.opacity = collapsed ? 0 : 1
-        })
-        .startAnimation()
+      if (reducedMotion) {
+        expandedRow.opacity = collapsed ? 0 : 1
+      } else {
+        expandedRow
+          .animate(collapsed ? motion.stateChange : motion.surfaceEnter, motion.curve, () => {
+            expandedRow.opacity = collapsed ? 0 : 1
+          })
+          .startAnimation()
+      }
     }
 
     if (compactButton) {
-      if (collapsed) {
+      if (reducedMotion) {
+        compactButton.setTranslation(0, 0, 0)
+        compactButton.opacity = collapsed ? 1 : 0
+      } else if (collapsed) {
         const colWidth = innerRowWidth / Math.max(1, tabCount)
         const activeCenterX = DOCK_INNER_PADDING + (Math.max(0, activeIndex) + 0.5) * colWidth
         const startOffsetX = Math.max(0, activeCenterX - dockHeight / 2)
@@ -268,6 +275,7 @@ export function MainTabBar({
     motion.stateChange,
     motion.surfaceEnter,
     motion.surfaceExit,
+    reducedMotion,
     tabCount,
   ])
 
@@ -288,6 +296,10 @@ export function MainTabBar({
     const previous = placementRef.current
     placementRef.current = { count: tabCount, index: activeIndex }
     if (previous?.count !== tabCount || previous.index === activeIndex) return
+    if (reducedMotion) {
+      indicator.setTranslation(0, 0, 0)
+      return
+    }
     const width = rowWidthRef.current
     if (width <= 0) return
     const columnWidth = width / tabCount
@@ -298,7 +310,7 @@ export function MainTabBar({
         indicator.setTranslation(0, 0, 0)
       })
       .startAnimation()
-  }, [activeIndex, layout.adaptive, motion.selectionSlide, tabCount])
+  }, [activeIndex, layout.adaptive, motion.selectionSlide, reducedMotion, tabCount])
 
   if (layout.adaptive) {
     const expanded = layout.navigationMode === 'sidebar'

@@ -106,6 +106,42 @@ describe('chatHistoryRepository', () => {
     expect(loadChatHistoryDocument(store).active?.turns).toEqual(active.turns)
   })
 
+  test('drops period dates that are not real calendar dates (e.g. 2026-02-31)', () => {
+    const store = createMemoryStore()
+    const raw = {
+      schemaVersion: 1,
+      active: {
+        id: 'bad-date',
+        title: 'Fecha inválida',
+        startedAtISO: STARTED,
+        updatedAtISO: STARTED,
+        turns: [
+          {
+            id: 't1',
+            kind: 'answer',
+            queryText: 'Gastos',
+            query: {
+              kind: 'movements',
+              period: {
+                id: 'custom',
+                startISO: '2026-02-31',
+                endISO: '2026-03-01',
+                label: 'Inválido',
+                direction: 'past',
+              },
+            },
+          },
+        ],
+      },
+      archived: [],
+    }
+    store.set(CHAT_HISTORY_KEY, JSON.stringify(raw))
+    const loaded = loadChatHistoryDocument(store)
+    expect(loaded.active?.turns).toEqual([
+      { id: 't1', kind: 'answer', queryText: 'Gastos', query: { kind: 'movements' } },
+    ])
+  })
+
   test('drops the entire compound if the list or any child is invalid, retaining surrounding turns', () => {
     const store = createMemoryStore()
     const valid = { kind: 'balance' }

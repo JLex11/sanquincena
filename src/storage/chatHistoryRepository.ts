@@ -17,11 +17,11 @@ import {
   MAX_CONVERSATION_TURNS,
   type MovementCardModel,
 } from '../domain/chat/session'
+import { isRecord, isValidISODate } from '../domain/validation'
 import type { SyncKeyValueStore } from './kv'
 
 export const CHAT_HISTORY_KEY = 'sanquincena:chat_history'
 
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T/
 const MAX_ITEM_IDS = 20
 const POCKET_IDS: ReadonlySet<string> = new Set(['operating', 'remunerated'])
@@ -96,10 +96,6 @@ const REFERENCE_KINDS: ReadonlySet<string> = new Set(['recall', 'events', 'compa
 const NOTE_TONES: ReadonlySet<string> = new Set(['neutral', 'warning', 'error'])
 const AMOUNT_TONES: ReadonlySet<string> = new Set(['neutral', 'positive', 'muted'])
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== ''
 }
@@ -113,8 +109,8 @@ function isTimestamp(value: unknown): value is string {
 function normalizePeriod(value: unknown): QuerySpec['period'] | undefined {
   if (!isRecord(value)) return undefined
   if (typeof value.id !== 'string' || !QUERY_PERIOD_IDS.has(value.id)) return undefined
-  if (typeof value.startISO !== 'string' || !ISO_DATE_RE.test(value.startISO)) return undefined
-  if (typeof value.endISO !== 'string' || !ISO_DATE_RE.test(value.endISO)) return undefined
+  if (!isValidISODate(value.startISO)) return undefined
+  if (!isValidISODate(value.endISO)) return undefined
   if (typeof value.label !== 'string') return undefined
   if (typeof value.direction !== 'string' || !QUERY_DIRECTIONS.has(value.direction)) {
     return undefined

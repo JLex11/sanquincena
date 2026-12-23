@@ -144,7 +144,7 @@ export function TimelineCalendar({
   activeMonths,
   onSelect,
 }: TimelineCalendarProps) {
-  const { spacing, motion } = useTheme()
+  const { spacing, motion, reducedMotion } = useTheme()
   const { contentWidth } = useAdaptiveLayout()
   const strip = useRef<ViewRef | null>(null)
   const [cells] = useState(() => new Map<ViewRef, string>())
@@ -233,6 +233,7 @@ export function TimelineCalendar({
         liveOffset.current ?? Math.max(-limit, Math.min(limit, (previous - from) * width))
       if (
         (Math.abs(destination - from) * width < 1 && Math.abs(offset) < 1) ||
+        reducedMotion ||
         motion.surfaceEnter <= 0
       ) {
         setPill({ key })
@@ -254,7 +255,7 @@ export function TimelineCalendar({
       }
       frame.current = requestAnimationFrame(step)
     },
-    [stop, cells, months, edge, width, motion.surfaceEnter],
+    [stop, cells, months, edge, width, motion.surfaceEnter, reducedMotion],
   )
   const renderers = useMemo<ListRenderers<StripRows>>(
     () => ({

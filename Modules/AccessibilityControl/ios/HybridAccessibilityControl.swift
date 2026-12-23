@@ -25,6 +25,10 @@ final class HybridAccessibilityControl: HybridAccessibilityControlSpec {
     return scale
   }
 
+  func isReduceMotionEnabled() throws -> Bool {
+    UIAccessibility.isReduceMotionEnabled
+  }
+
   func announce(view: any HybridViewSpec, message: String) throws {
     guard !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     DispatchQueue.main.async {

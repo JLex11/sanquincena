@@ -15,7 +15,7 @@ export function splitRows<T>(rows: readonly T[], limit: number, mounted: boolean
 }
 
 export function ExpandableRows<T>({ rows, limit, expanded, renderRow }: ExpandableRowsProps<T>) {
-  const { motion } = useTheme()
+  const { motion, reducedMotion } = useTheme()
   const clip = useRef<ViewRef>(null)
   const preview = useRef<ViewRef>(null)
   const extra = useRef<ViewRef>(null)
@@ -46,12 +46,16 @@ export function ExpandableRows<T>({ rows, limit, expanded, renderRow }: Expandab
       setMounted(expanded)
       return
     }
-    if (expanded) view.opacity = 0
-    view
-      .animate(expanded ? motion.stateChange : motion.surfaceExit, motion.curve, () => {
-        view.opacity = expanded ? 1 : 0
-      })
-      .startAnimation()
+    if (reducedMotion) {
+      view.opacity = expanded ? 1 : 0
+    } else {
+      if (expanded) view.opacity = 0
+      view
+        .animate(expanded ? motion.stateChange : motion.surfaceExit, motion.curve, () => {
+          view.opacity = expanded ? 1 : 0
+        })
+        .startAnimation()
+    }
 
     return animateChatHeight(
       start,
@@ -66,8 +70,9 @@ export function ExpandableRows<T>({ rows, limit, expanded, renderRow }: Expandab
         setHeight(undefined)
         setMounted(expanded)
       },
+      reducedMotion,
     )
-  }, [expanded, mounted, motion])
+  }, [expanded, mounted, motion, reducedMotion])
 
   if (!rows.length) return null
   return (

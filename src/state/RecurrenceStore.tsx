@@ -17,6 +17,7 @@ import {
   type DraftQuery,
   RECURRENCE_SCHEMA_VERSION,
   type RecurrenceDecision,
+  type RecurrenceDocument,
   type RecurrenceMatch,
   type RecurrencePattern,
 } from '../domain/recurrence/types'
@@ -130,6 +131,7 @@ export function createRecurrenceCache(
 
 interface RecurrenceStoreContextValue {
   reset: () => void
+  replace: (document: RecurrenceDocument) => void
   cache: RecurrenceCache
   snooze: (patternKey: string) => void
   dismiss: (patternKey: string) => void
@@ -240,9 +242,22 @@ export function RecurrenceProvider({ children, store: propStore }: RecurrencePro
     setDecisions(decisionsRef.current)
   }, [])
 
+  const replace = useCallback(
+    (document: RecurrenceDocument) => {
+      saveRecurrenceDocument(storeRef.current!, document)
+      const loaded = loadRecurrenceDocument(storeRef.current!).decisions
+      decisionsRef.current = loaded
+      inputsRef.current = { ...inputsRef.current, decisions: loaded }
+      cache.setInputs(inputsRef.current)
+      setDecisions(loaded)
+      cache.notify()
+    },
+    [cache],
+  )
+
   const value = useMemo<RecurrenceStoreContextValue>(
-    () => ({ cache, snooze, dismiss, accept, reset }),
-    [cache, snooze, dismiss, accept, reset],
+    () => ({ cache, snooze, dismiss, accept, reset, replace }),
+    [cache, snooze, dismiss, accept, reset, replace],
   )
 
   return <RecurrenceContext.Provider value={value}>{children}</RecurrenceContext.Provider>
@@ -250,6 +265,10 @@ export function RecurrenceProvider({ children, store: propStore }: RecurrencePro
 
 export function useResetRecurrence() {
   return useContext(RecurrenceContext)?.reset
+}
+
+export function useReplaceRecurrence() {
+  return useContext(RecurrenceContext)?.replace
 }
 
 const EMPTY_RECURRENCE_VIEW: RecurrenceView = { patterns: [], suggestions: [] }

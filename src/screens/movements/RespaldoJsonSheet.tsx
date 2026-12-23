@@ -7,23 +7,47 @@ import {
   Card,
   FormChapter,
   InlineNotice,
+  SegmentedControl,
+  type SegmentedOption,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
+import { type CsvExportFilter, exportMovementsCsv } from '../../domain/csvExport'
+import { addDaysISO } from '../../domain/format'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
   useFinancialFlags,
   useFinancialPreferences,
   useFinancialState,
+  useProfileName,
+  useTodayISO,
 } from '../../state/financialSelectors'
+import { exportTransferMemory } from '../../state/transferMemory'
 import { useDataReplacement } from '../../state/useDataReplacement'
+import { createMMKVStore } from '../../storage/kv'
+import { loadRecurrenceDocument } from '../../storage/recurrenceRepository'
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
 type BackupProps = {
   navigation: StackNavigationProp<RootStackParamList, 'RespaldoJsonSheet'>
+}
+
+type CsvScope = 'year' | '90d' | 'all'
+
+const CSV_SCOPE_OPTIONS: ReadonlyArray<SegmentedOption<CsvScope>> = [
+  { value: 'year', label: 'Este año' },
+  { value: '90d', label: 'Últimos 90 días' },
+  { value: 'all', label: 'Todo' },
+]
+
+function csvFilterForScope(scope: CsvScope, todayISO: string): CsvExportFilter | undefined {
+  if (scope === 'all') return undefined
+  if (scope === '90d') return { fromISO: addDaysISO(todayISO, -89), toISO: todayISO }
+  const year = Number(todayISO.slice(0, 4))
+  return Number.isFinite(year) ? { year } : undefined
 }
 
 export function RespaldoJsonSheet({ navigation }: BackupProps) {
@@ -49,6 +73,8 @@ function BackupEditor({
 }) {
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
+  const profileName = useProfileName()
+  const todayISO = useTodayISO()
   const { recoveryRawJson } = useFinancialFlags()
   const { importBackup, resetAllData } = useDataReplacement()
   const { colors, spacing, typography } = useTheme()
@@ -60,7 +86,8 @@ function BackupEditor({
   const [confirmation, setConfirmation] = useState<'import' | 'manual' | 'reset' | null>(null)
   const [selected, setSelected] = useState('')
   const [edited, setEdited] = useState(false)
-  const [section, setSection] = useState<'file' | 'manual' | 'recovery' | 'danger'>('file')
+  const [section, setSection] = useState<'file' | 'csv' | 'manual' | 'recovery' | 'danger'>('file')
+  const [csvScope, setCsvScope] = useState<CsvScope>('year')
   const inputRef = useRef<TextInputRef | null>(null)
   const locked = useRef(false)
   const [showManualJson, setShowManualJson] = useState(false)
@@ -84,7 +111,7 @@ function BackupEditor({
   const back = busy || confirmation ? cancelConfirmation : undefined
   const close = useSheetBack(navigation, back, back)
 
-  const startFileAction = (source: 'file' | 'recovery') => {
+  const startFileAction = (source: 'file' | 'csv' | 'recovery') => {
     if (locked.current) return false
     locked.current = true
     inputRef.current?.blur()
@@ -100,10 +127,56 @@ function BackupEditor({
     return files.current
   }
 
+  const exportCsvFile = async () => {
+    if (locked.current) return
+    const result = exportMovementsCsv(state, todayISO, csvFilterForScope(csvScope, todayISO))
+    if (result.rowCount === 0) {
+      setSection('csv')
+      setError(false)
+      setConfirmation(null)
+      setMessage('No hay movimientos en ese periodo para exportar.')
+      return
+    }
+    if (!startFileAction('csv')) return
+    try {
+      const backupFiles = getFiles()
+      if (typeof backupFiles.exportCsv !== 'function') {
+        setError(true)
+        setMessage('Actualiza la app para guardar archivos CSV.')
+        return
+      }
+      const saved = await backupFiles.exportCsv(result.csv, result.suggestedFileName)
+      const countLabel = result.rowCount === 1 ? '1 movimiento' : `${result.rowCount} movimientos`
+      setError(false)
+      setMessage(saved ? `Archivo CSV guardado (${countLabel}).` : 'Exportación CSV cancelada.')
+    } catch (cause) {
+      setError(true)
+      setMessage(describeBackupFileError(cause, 'write'))
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+
+  const buildBackupPayload = () => {
+    let recurrence: ReturnType<typeof loadRecurrenceDocument> | undefined
+    try {
+      recurrence = loadRecurrenceDocument(createMMKVStore('sanquincena.recurrence'))
+    } catch {
+      // Leave recurrence out when the auxiliary store cannot be read.
+    }
+    const transferMemory = exportTransferMemory()
+    return exportBackupJson(state, preferences, {
+      ...(profileName !== '' ? { profileName } : {}),
+      ...(recurrence !== undefined ? { recurrence } : {}),
+      ...(transferMemory.length > 0 ? { transferMemory } : {}),
+    })
+  }
+
   const exportFile = async () => {
     if (!startFileAction('file')) return
     try {
-      const saved = await getFiles().exportJson(exportBackupJson(state, preferences))
+      const saved = await getFiles().exportJson(buildBackupPayload())
       setError(false)
       setMessage(saved ? 'Archivo de respaldo guardado.' : 'Exportación cancelada.')
     } catch (cause) {
@@ -165,7 +238,7 @@ function BackupEditor({
 
   const generate = () => {
     setSection('manual')
-    const output = exportBackupJson(state, preferences)
+    const output = buildBackupPayload()
     setShowManualJson(true)
     setJson(output)
     setError(false)
@@ -216,7 +289,8 @@ function BackupEditor({
       message === 'Datos reiniciados.' ||
       message === 'Archivo de respaldo guardado.' ||
       message === 'Archivo original de recuperación guardado sin cambios.' ||
-      message === 'El archivo está listo para restaurar.')
+      message === 'El archivo está listo para restaurar.' ||
+      message.startsWith('Archivo CSV guardado ('))
   const feedback = message ? (
     <InlineNotice message={message} tone={error ? 'error' : success ? 'success' : 'neutral'} />
   ) : null
@@ -309,8 +383,9 @@ function BackupEditor({
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            La copia incluye tus números de cuenta. Si cambias de teléfono, vuelve a adjuntar los
-            QR.
+            Incluye tu estado financiero, preferencias, nombre, decisiones de recurrencia, memoria
+            de transferencias y números de cuenta. Los códigos QR de bolsillos, los documentos del
+            vehículo y las imágenes de comprobantes no se incluyen en el JSON.
           </Text>
           <Button
             title="Guardar respaldo"
@@ -342,6 +417,35 @@ function BackupEditor({
             />
           ) : null}
           {section === 'file' ? feedback : null}
+        </Card>
+
+        <FormChapter title="Exportar movimientos (CSV)" />
+        <Card variant="surface" padding={spacing.md} layout={{ gap: spacing.sm }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            Descarga tus movimientos en formato compatible con hojas de cálculo (UTF-8).
+          </Text>
+          <SegmentedControl<CsvScope>
+            options={CSV_SCOPE_OPTIONS}
+            value={csvScope}
+            onChange={setCsvScope}
+            variant="tonal"
+            fullWidth
+          />
+          <Button
+            title="Exportar CSV"
+            variant="secondary"
+            fullWidth
+            disabled={busy}
+            onPress={() => {
+              void exportCsvFile()
+            }}
+          />
+          {section === 'csv' ? feedback : null}
         </Card>
 
         <View layout={{ gap: spacing.sm }}>

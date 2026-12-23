@@ -139,6 +139,8 @@ class QuickAddOverlayService : Service() {
   private var bubbleBackground = "#006950"
   private var bubbleForeground = "#FFFFFF"
   private var devServerUrl: String? = null
+  private val foregroundHandler = Handler(Looper.getMainLooper())
+  private var foregroundCheckRunnable: Runnable? = null
 
   private val screenReceiver =
     object : BroadcastReceiver() {
@@ -146,6 +148,7 @@ class QuickAddOverlayService : Service() {
         when (intent.action) {
           ACTION_APP_FOREGROUND -> {
             appForeground = true
+            cancelForegroundCheck()
             hideBubble()
           }
           ACTION_APP_BACKGROUND -> {
@@ -221,6 +224,7 @@ class QuickAddOverlayService : Service() {
   override fun onDestroy() {
     instance = null
     isRunning = false
+    cancelForegroundCheck()
     removeBubble()
     runCatching { unregisterReceiver(screenReceiver) }
     super.onDestroy()
@@ -271,9 +275,11 @@ class QuickAddOverlayService : Service() {
   }
 
   private fun scheduleForegroundCheck() {
-    Handler(Looper.getMainLooper()).postDelayed(
-      {
-        if (overlayOpen) return@postDelayed
+    cancelForegroundCheck()
+    val runnable =
+      Runnable {
+        foregroundCheckRunnable = null
+        if (overlayOpen) return@Runnable
         val manager = getSystemService(ActivityManager::class.java)
         val main = manager.runningAppProcesses?.firstOrNull { it.processName == packageName }
         val visible =
@@ -283,9 +289,14 @@ class QuickAddOverlayService : Service() {
           appForeground = false
           maybeShowBubble()
         }
-      },
-      1_000,
-    )
+      }
+    foregroundCheckRunnable = runnable
+    foregroundHandler.postDelayed(runnable, 1_000)
+  }
+
+  private fun cancelForegroundCheck() {
+    foregroundCheckRunnable?.let { foregroundHandler.removeCallbacks(it) }
+    foregroundCheckRunnable = null
   }
 
   private fun maybeShowBubble() {
@@ -298,8 +309,12 @@ class QuickAddOverlayService : Service() {
     val density = resources.displayMetrics.density
     val windowSize = (72 * density).toInt()
     val circleSize = (56 * density).toInt()
-    val backgroundColor = bubbleBackground
-    val foregroundColor = bubbleForeground
+    val backgroundColor =
+      runCatching { Color.parseColor(bubbleBackground) }
+        .getOrDefault(Color.parseColor("#006950"))
+    val foregroundColor =
+      runCatching { Color.parseColor(bubbleForeground) }
+        .getOrDefault(Color.parseColor("#FFFFFF"))
 
     val frame = FrameLayout(this)
     val circle =
@@ -307,11 +322,11 @@ class QuickAddOverlayService : Service() {
         text = "+"
         textSize = 30f
         gravity = Gravity.CENTER
-        setTextColor(Color.parseColor(foregroundColor))
+        setTextColor(foregroundColor)
         background =
           GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor(backgroundColor))
+            setColor(backgroundColor)
           }
         elevation = 8 * density
         contentDescription = "Abrir acciones rápidas de SanQuincena"
@@ -463,8 +478,8 @@ class QuickAddOverlayService : Service() {
 
   private fun openOverlay() {
     if (overlayOpen) return
-    overlayOpen = true
     val params = bubbleParams ?: return
+    overlayOpen = true
     val density = resources.displayMetrics.density
     val screen = screenSize()
     val windowSize = params.width

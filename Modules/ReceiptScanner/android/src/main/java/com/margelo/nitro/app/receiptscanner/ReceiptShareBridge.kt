@@ -102,7 +102,11 @@ object ReceiptShareBridge {
   fun notifyIfPending(context: Context) {
     val appContext = context.applicationContext
     executor.execute {
-      if (!pendingFile(appContext).isFile) return@execute
+      val file = pendingFile(appContext)
+      val directory = file.parentFile
+      val hasLeftover =
+        directory?.listFiles { candidate -> candidate.name.startsWith("draining-") }?.isNotEmpty() == true
+      if (!file.isFile && !hasLeftover) return@execute
       notifyCallbacks()
     }
   }
@@ -238,35 +242,72 @@ object ReceiptShareBridge {
 
   private fun drain(context: Context): SharedImagesResult {
     val file = pendingFile(context)
-    if (!file.isFile) return SharedImagesResult(pages = emptyArray(), error = "", destination = "")
-
-    // The queue is removed after it is read. A crash in between can at most
-    // re-deliver the same pages, and JS dedupes them by content hash.
-    val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { "" }
-    if (!file.delete()) Log.w(TAG, "No se pudo borrar la cola de comprobantes compartidos.")
-    if (raw.isBlank()) {
-      return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED, destination = "")
-    }
-
-    val payload =
-      try {
-        JSONObject(raw)
-      } catch (error: Throwable) {
-        Log.w(TAG, "La cola de comprobantes compartidos estaba dañada.", error)
-        return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED, destination = "")
+    val directory = file.parentFile
+    val rawPayloads = mutableListOf<String>()
+    // Recover leftovers from a crash mid-drain before touching the live queue.
+    directory
+      ?.listFiles { candidate -> candidate.name.startsWith("draining-") }
+      ?.sortedBy { it.name }
+      ?.forEach { leftover ->
+        runCatching { leftover.readText(Charsets.UTF_8) }
+          .getOrNull()
+          ?.takeIf { it.isNotBlank() }
+          ?.let { rawPayloads.add(it) }
+        runCatching { leftover.delete() }
       }
+    if (file.isFile) {
+      val draining = File(directory, "draining-${System.currentTimeMillis()}.json")
+      val source =
+        if (file.renameTo(draining)) {
+          draining
+        } else {
+          file
+        }
+      runCatching { source.readText(Charsets.UTF_8) }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?.let { rawPayloads.add(it) }
+      if (!source.delete()) {
+        Log.w(TAG, "No se pudo borrar la cola de comprobantes compartidos.")
+      }
+    }
+    if (rawPayloads.isEmpty()) {
+      return SharedImagesResult(pages = emptyArray(), error = "", destination = "")
+    }
 
     val store = ReceiptImageStore(context)
-    val array = payload.optJSONArray("pages") ?: JSONArray()
     val pages = mutableListOf<ScanPage>()
-    for (index in 0 until array.length()) {
-      val entry = array.optJSONObject(index) ?: continue
-      val page = entry.toScanPage(store) ?: continue
-      pages.add(page)
+    val destinations = LinkedHashSet<String>()
+    var fallbackError = ""
+    var parsedAny = false
+    for (raw in rawPayloads) {
+      val payload =
+        try {
+          JSONObject(raw)
+        } catch (error: Throwable) {
+          Log.w(TAG, "La cola de comprobantes compartidos estaba dañada.", error)
+          continue
+        }
+      parsedAny = true
+      val array = payload.optJSONArray("pages") ?: JSONArray()
+      var payloadHasPage = false
+      for (index in 0 until array.length()) {
+        val entry = array.optJSONObject(index) ?: continue
+        val page = entry.toScanPage(store) ?: continue
+        pages.add(page)
+        payloadHasPage = true
+      }
+      if (payloadHasPage) {
+        destinations.add(payload.optString("destination", ""))
+      } else if (fallbackError.isBlank()) {
+        fallbackError = payload.optString("error", "")
+      }
     }
-    val error =
-      if (pages.isEmpty()) payload.optString("error", "").ifBlank { NOTHING_IMPORTED } else ""
-    val destination = payload.optString("destination", "")
+    if (!parsedAny) {
+      return SharedImagesResult(pages = emptyArray(), error = NOTHING_IMPORTED, destination = "")
+    }
+    val error = if (pages.isEmpty()) fallbackError.ifBlank { NOTHING_IMPORTED } else ""
+    val destination = if (destinations.size == 1) destinations.first() else ""
     return SharedImagesResult(pages = pages.toTypedArray(), error = error, destination = destination)
   }
 

@@ -190,13 +190,34 @@ object SystemAssistantBridge {
   }
 
   fun takePendingCommandsJson(context: Context): String {
+    val directory = pendingFilePath(context).parentFile
     // The common case (JS polls on every resume) has no queue file at all:
     // skip mkdirs() and the lock instead of touching the filesystem.
-    if (!pendingFilePath(context).exists()) return "[]"
+    val hasLeftover =
+      directory?.listFiles { file -> file.name.startsWith("draining-") }?.isNotEmpty() == true
+    if (!pendingFilePath(context).exists() && !hasLeftover) return "[]"
     synchronized(lock) {
-      val file = pendingFile(context)
-      val items = prunePending(readPendingObjectsLocked(file))
-      if (file.exists()) file.delete()
+      val rawItems = mutableListOf<JSONObject>()
+      // Recover leftovers from a crash mid-drain before touching the live queue.
+      directory
+        ?.listFiles { file -> file.name.startsWith("draining-") }
+        ?.sortedBy { it.name }
+        ?.forEach { leftover ->
+          rawItems.addAll(readPendingObjectsLocked(leftover))
+          runCatching { leftover.delete() }
+        }
+      val file = pendingFilePath(context)
+      if (file.isFile) {
+        val draining = File(directory, "draining-${System.currentTimeMillis()}.jsonl")
+        if (file.renameTo(draining)) {
+          rawItems.addAll(readPendingObjectsLocked(draining))
+          runCatching { draining.delete() }
+        } else {
+          rawItems.addAll(readPendingObjectsLocked(file))
+          runCatching { file.delete() }
+        }
+      }
+      val items = prunePending(rawItems)
       val array = JSONArray()
       for (item in items) array.put(item)
       return array.toString()
@@ -401,7 +422,21 @@ object SystemAssistantBridge {
   }
 
   private fun writePendingObjectsLocked(file: File, items: List<JSONObject>) {
+    val directory = file.parentFile ?: return
+    if (!directory.isDirectory && !directory.mkdirs()) return
     val text = items.joinToString(separator = "\n") { it.toString() }
-    file.writeText(if (text.isEmpty()) "" else "$text\n", Charsets.UTF_8)
+    val content = if (text.isEmpty()) "" else "$text\n"
+    val temporary = File(directory, "${file.name}.tmp")
+    try {
+      temporary.writeText(content, Charsets.UTF_8)
+      if (!temporary.renameTo(file)) {
+        file.delete()
+        if (!temporary.renameTo(file)) {
+          file.writeText(content, Charsets.UTF_8)
+        }
+      }
+    } finally {
+      if (temporary.exists()) runCatching { temporary.delete() }
+    }
   }
 }

@@ -252,7 +252,7 @@ export const ProjectionChart = memo(function ProjectionChart({
   width: propWidth,
   height = DEFAULT_HEIGHT,
 }: ProjectionChartProps) {
-  const { colors, spacing, typography, motion, radii } = useTheme()
+  const { colors, spacing, typography, motion, reducedMotion, radii } = useTheme()
   const capital = scenarioOverlay?.capital === true
   const liquidityFloor = capital ? 0 : requestedFloor
   const foregroundSimulation = !!scenarioOverlay && !!simulatedPoints?.length
@@ -599,7 +599,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     const fromRange = activeFrame?.range ?? prevRangeRef.current
     const toRange = targetRangeRef.current
 
-    if (targetPoints.length < 2 || Math.abs(toSpanDays - fromSpanDays) < 1) {
+    if (reducedMotion || targetPoints.length < 2 || Math.abs(toSpanDays - fromSpanDays) < 1) {
       applyZoomFrame(null)
       return
     }
@@ -640,7 +640,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     }
     applyZoomFrame(frameAt(0))
     zoomRafRef.current = requestAnimationFrame(step)
-  }, [horizonDays, applyZoomFrame, cancelHorizonZoom, motion.surfaceEnter])
+  }, [horizonDays, applyZoomFrame, cancelHorizonZoom, motion.surfaceEnter, reducedMotion])
 
   useLayoutEffect(() => {
     prevPointsRef.current = points

@@ -55,7 +55,7 @@ export interface PayrollView {
   warnings: PayrollWarning[]
 }
 
-function buildStatuses(input: {
+export function buildPayrollStatuses(input: {
   profile: PayrollProfile
   payouts: PayrollPayout[]
   rules: ReadonlyArray<MovementRule>
@@ -204,7 +204,7 @@ export function usePayrollView(): PayrollView {
   const paidOccurrenceSnapshots = state.paidOccurrenceSnapshots
   const statuses = useMemo<PayrollPayoutStatus[]>(() => {
     if (base.profile === undefined) return EMPTY_STATUSES
-    return buildStatuses({
+    return buildPayrollStatuses({
       profile: base.profile,
       payouts: base.payouts,
       rules: state.rules,

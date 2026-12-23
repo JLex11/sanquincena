@@ -72,7 +72,7 @@ describe('scenarioRepository', () => {
         active: {
           extraMonthlyIncome: 'not a number',
           oneTimeDeltaToday: 250_000,
-          oneTimeDeltaDateISO: 'not-a-date',
+          oneTimeDeltaDateISO: '2026-02-31',
           newDebt: { principal: -10, termMonths: 0, startDateISO: '2026-13-40' },
           ruleAdjustments: { rent: { active: false, amount: 'bad' } },
         },

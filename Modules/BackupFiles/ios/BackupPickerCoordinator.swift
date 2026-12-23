@@ -31,14 +31,37 @@ final class BackupPickerCoordinator: NSObject, UIDocumentPickerDelegate {
   }
 
   func save(json: String, result: any Promise<Bool>) {
+    saveText(
+      json,
+      fileName: "SanQuincena-respaldo.json",
+      tooLargeMessage: "El respaldo supera el límite de 10 MB y no se puede exportar como archivo.",
+      result: result
+    )
+  }
+
+  func saveCsv(_ csv: String, fileName: String, result: any Promise<Bool>) {
+    let baseName = URL(fileURLWithPath: fileName.trimmingCharacters(in: .whitespacesAndNewlines)).lastPathComponent
+    let resolved =
+      baseName.isEmpty
+      ? "sanquincena-movimientos.csv"
+      : (baseName.lowercased().hasSuffix(".csv") ? baseName : "\(baseName).csv")
+    saveText(
+      csv,
+      fileName: resolved,
+      tooLargeMessage: "El archivo CSV supera el límite de 10 MB y no se puede exportar.",
+      result: result
+    )
+  }
+
+  private func saveText(_ content: String, fileName: String, tooLargeMessage: String, result: any Promise<Bool>) {
     keepAlive = self
     DispatchQueue.global(qos: .userInitiated).async {
       let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
       do {
-        guard json.utf8.count <= 10_000_000 else { throw RuntimeError("El respaldo supera el límite de 10 MB y no se puede exportar como archivo.") }
+        guard content.utf8.count <= 10_000_000 else { throw RuntimeError(tooLargeMessage) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent("SanQuincena-respaldo.json")
-        try json.write(to: url, atomically: true, encoding: .utf8)
+        let url = directory.appendingPathComponent(fileName)
+        try content.write(to: url, atomically: true, encoding: .utf8)
         DispatchQueue.main.async {
           self.temporaryURL = url
           guard let presenter = self.presenter() else {

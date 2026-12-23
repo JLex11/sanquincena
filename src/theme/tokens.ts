@@ -11,6 +11,7 @@ import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf'
 import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf'
 import textTabularFont from '../assets/fonts/OpenSans-Regular.ttf'
 import { getDeviceFontScale, scaleTypography } from './fontScale'
+import { getDeviceReducedMotion, resolveMotion } from './reducedMotion'
 
 export type LayoutProps = NonNullable<ViewProps['layout']>
 export type ViewStyleProps = NonNullable<ViewProps['style']>
@@ -200,15 +201,26 @@ export const fonts: {
   textTabular: textTabularFont,
 }
 
+export interface MotionTokens {
+  readonly stateChange: number
+  readonly selectionSlide: number
+  readonly surfaceEnter: number
+  readonly surfaceExit: number
+  readonly sharedElement: number
+  readonly sharedElementCurve: AnimationCurve
+  readonly curve: AnimationCurve
+}
+
 export interface ThemeTokens {
   readonly scheme: ResolvedColorScheme
   readonly isDark: boolean
   readonly fontScale: number
+  readonly reducedMotion: boolean
   readonly colors: ThemePalette
   readonly spacing: typeof spacing
   readonly radii: typeof radii
   readonly typography: typeof typography
-  readonly motion: typeof motion
+  readonly motion: MotionTokens
   readonly fonts: typeof fonts
 }
 
@@ -216,6 +228,7 @@ const LIGHT_THEME: ThemeTokens = {
   scheme: 'light',
   isDark: false,
   fontScale: 1,
+  reducedMotion: false,
   colors: lightPalette,
   spacing,
   radii,
@@ -228,6 +241,7 @@ const DARK_THEME: ThemeTokens = {
   scheme: 'dark',
   isDark: true,
   fontScale: 1,
+  reducedMotion: false,
   colors: darkPalette,
   spacing,
   radii,
@@ -242,16 +256,22 @@ export function getThemeTokens(scheme: ResolvedColorScheme): ThemeTokens {
   return scheme === 'dark' ? DARK_THEME : LIGHT_THEME
 }
 
-export function getScaledThemeTokens(scheme: ResolvedColorScheme, fontScale: number): ThemeTokens {
-  if (fontScale === 1) return getThemeTokens(scheme)
-  const key = `${scheme}:${fontScale}`
+export function getScaledThemeTokens(
+  scheme: ResolvedColorScheme,
+  fontScale: number,
+  reducedMotion = false,
+): ThemeTokens {
+  if (fontScale === 1 && !reducedMotion) return getThemeTokens(scheme)
+  const key = `${scheme}:${fontScale}:${reducedMotion ? '1' : '0'}`
   const cached = scaledThemeCache.get(key)
   if (cached) return cached
   const base = getThemeTokens(scheme)
   const tokens: ThemeTokens = {
     ...base,
     fontScale,
-    typography: scaleTypography(typography, fontScale),
+    reducedMotion,
+    typography: fontScale === 1 ? typography : scaleTypography(typography, fontScale),
+    motion: resolveMotion(motion, reducedMotion),
   }
   scaledThemeCache.set(key, tokens)
   return tokens
@@ -260,7 +280,8 @@ export function getScaledThemeTokens(scheme: ResolvedColorScheme, fontScale: num
 export function useTheme(): ThemeTokens {
   const scheme = useColorScheme()
   const fontScale = getDeviceFontScale()
-  return getScaledThemeTokens(scheme, fontScale)
+  const reducedMotion = getDeviceReducedMotion()
+  return getScaledThemeTokens(scheme, fontScale, reducedMotion)
 }
 
 // Shadow presets are built from literals at each call site (the color encodes

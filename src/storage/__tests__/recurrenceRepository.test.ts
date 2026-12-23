@@ -47,6 +47,7 @@ describe('recurrenceRepository', () => {
           valid: { kind: 'dismiss', atISO: '2026-12-05' },
           badKind: { kind: 'later', atISO: '2026-12-05' },
           badDate: { kind: 'dismiss', atISO: '05/12/2026' },
+          invalidCalendarDate: { kind: 'dismiss', atISO: '2026-02-31' },
           nullValue: null,
         },
       }),
