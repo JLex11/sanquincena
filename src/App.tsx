@@ -8,6 +8,7 @@ import { AppKeyboardInsetProvider, Button, Card } from './components/ui'
 import { AdaptiveLayoutProvider } from './components/ui/Adaptive'
 import { formatSpanishDate } from './domain/format'
 import { RootNavigator } from './navigation/RootNavigator'
+import { CloudAssistantProvider } from './state/CloudAssistantStore'
 import { FinancialStoreProvider } from './state/FinancialStore'
 import {
   useFinancialActions,
@@ -209,25 +210,27 @@ export function App() {
   return (
     <FinancialStoreProvider>
       <RecurrenceProvider>
-        <LocalModelProvider>
-          <InboxProvider>
-            <ReceiptProvider>
-              <AppKeyboardInsetProvider>
-                <ApplyTheme />
-                <QuickAddDataSync />
-                <QuickAddOverlaySync />
-                <MessageInboxSync />
-                <SystemAssistantSync />
-                <HomeWidgetSync />
-                <MotoWidgetSync />
-                <LiveActivitySync />
-                <AdaptiveLayoutProvider>
-                  <AppContent />
-                </AdaptiveLayoutProvider>
-              </AppKeyboardInsetProvider>
-            </ReceiptProvider>
-          </InboxProvider>
-        </LocalModelProvider>
+        <CloudAssistantProvider>
+          <LocalModelProvider>
+            <InboxProvider>
+              <ReceiptProvider>
+                <AppKeyboardInsetProvider>
+                  <ApplyTheme />
+                  <QuickAddDataSync />
+                  <QuickAddOverlaySync />
+                  <MessageInboxSync />
+                  <SystemAssistantSync />
+                  <HomeWidgetSync />
+                  <MotoWidgetSync />
+                  <LiveActivitySync />
+                  <AdaptiveLayoutProvider>
+                    <AppContent />
+                  </AdaptiveLayoutProvider>
+                </AppKeyboardInsetProvider>
+              </ReceiptProvider>
+            </InboxProvider>
+          </LocalModelProvider>
+        </CloudAssistantProvider>
       </RecurrenceProvider>
     </FinancialStoreProvider>
   )

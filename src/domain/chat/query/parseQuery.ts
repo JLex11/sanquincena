@@ -1,6 +1,6 @@
 import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysInMonth } from '../../format'
-import { hasAnyPhrase } from '../lexicon'
+import { hasAnyPhrase, MERCHANT_CATEGORY_ALIASES } from '../lexicon'
 import {
   isAffirmativeSi,
   type NormalizedToken,
@@ -83,6 +83,10 @@ const BREAKDOWN_MARKERS = [
   'en que',
   'donde gaste',
   'donde se me va',
+  'en que se me esta yendo',
+  'en que se me va',
+  'en que se va mi plata',
+  'en que se me va la plata',
   'desglose',
   'desglosame',
   'por categoria',
@@ -138,6 +142,9 @@ const RECEIVABLE_MARKERS = [
   'me debe',
   'quien me debe',
   'quien tiene',
+  'cuanto preste',
+  'cuanta plata preste',
+  'cuanto he prestado',
   'por cobrar',
   'cuentas por cobrar',
   'cobros',
@@ -263,14 +270,24 @@ const PAYMENT_QUERY_MARKERS = [
 
 const PAST_MARKERS = [
   'gaste',
+  'he gastado',
+  'derroche',
+  'mecatie',
+  'solte',
   'pague',
+  'he pagado',
   'compre',
+  'he comprado',
+  'se me fue',
+  'se me ha ido',
   'recibi',
+  'he recibido',
   'ingrese',
   'cobre',
   'salio',
   'entro',
   'me pagaron',
+  'me han pagado',
   'me llego',
   'vendi',
   'gane',
@@ -465,10 +482,16 @@ const STRICT_QUERY_MARKERS = [
 const EXPENSE_VERBS = [
   'gaste',
   'gasto',
+  'he gastado',
+  'derroche',
+  'mecatie',
+  'solte',
   'pague',
   'pago',
+  'he pagado',
   'compre',
   'compro',
+  'he comprado',
   'salio',
   'saque',
   'abone',
@@ -477,6 +500,7 @@ const EXPENSE_VERBS = [
   'gastar',
   'me costo',
   'se me fue',
+  'se me ha ido',
   'llevo gastado',
   'llevo',
   'me falta',
@@ -491,10 +515,12 @@ const INCOME_VERBS = [
   'ingresos',
   'recibi',
   'recibo',
+  'he recibido',
   'cobre',
   'cobro',
   'entro',
   'me pagaron',
+  'me han pagado',
   'me llego',
   'salario',
   'sueldo',
@@ -980,7 +1006,14 @@ export function parseQuerySpec(
   const detectedMovementKind = isIncomeVsExpense
     ? undefined
     : detectMovementKind(normalized, entities, tokenTexts)
-  const category = explicitCategory ?? entities.categories[0]?.category
+  const merchantEntity =
+    explicitCategory === undefined && (kind === 'movements' || kind === 'events')
+      ? entities.categories.find((item) => MERCHANT_CATEGORY_ALIASES.has(item.alias))
+      : undefined
+  const search = merchantEntity?.alias
+  const category = merchantEntity
+    ? undefined
+    : (explicitCategory ?? entities.categories[0]?.category)
   // A bare category noun ("comida") names expense movements of that
   // category (or income for the Ingresos category), never a net clarify.
   const bareCategoryMovementKind =
@@ -1031,6 +1064,7 @@ export function parseQuerySpec(
     ...(period !== undefined ? { period } : {}),
     ...(movementKind !== undefined && movementKindApplies ? { movementKind } : {}),
     ...(category !== undefined ? { category } : {}),
+    ...(search !== undefined ? { search } : {}),
     ...(pocketId !== undefined ? { pocketId } : {}),
     ...(horizonDays !== undefined || kind === 'upcoming' ? { horizonDays: horizonDays ?? 30 } : {}),
     grouping,

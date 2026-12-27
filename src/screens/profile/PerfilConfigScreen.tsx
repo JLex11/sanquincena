@@ -25,12 +25,14 @@ import {
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
+import type { CloudAssistantModel } from '../../domain/cloudAssistant'
 import type {
   PerfilTabId,
   RootStackParamList,
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
+import { useCloudAssistant } from '../../state/CloudAssistantStore'
 import {
   useFinancialActions,
   useFinancialFlags,
@@ -75,6 +77,222 @@ function downloadFraction(progress: LocalModelDownloadProgress | null): number {
     return Math.min(1, Math.max(0, progress.bytesDownloaded / progress.totalBytes))
   }
   return 0
+}
+
+const CLOUD_MODEL_OPTIONS: Array<{ value: CloudAssistantModel; label: string }> = [
+  { value: 'gemini-3.5-flash-lite', label: 'Flash Lite' },
+  { value: 'gemini-3.5-flash', label: 'Flash' },
+]
+
+/**
+ * Settings for the optional BYOK Gemini NLU assistant.
+ */
+function CloudAssistantSection() {
+  const {
+    enabled,
+    model,
+    hasApiKey,
+    maskedApiKey,
+    setEnabled,
+    setModel,
+    saveApiKey,
+    clearApiKey,
+    testConnection,
+  } = useCloudAssistant()
+  const { colors, spacing, typography } = useTheme()
+  const [editingKey, setEditingKey] = useState(false)
+  const [draftKey, setDraftKey] = useState('')
+  const [keyError, setKeyError] = useState<string | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
+
+  const badgeLabel = enabled ? 'Activa' : hasApiKey ? 'Configurada' : 'Sin clave'
+  const badgeTone = enabled ? 'primary' : 'neutral'
+  const showKeyEditor = !hasApiKey || editingKey
+
+  const handleSaveKey = () => {
+    const trimmed = draftKey.trim()
+    if (trimmed === '') {
+      setKeyError('Pega una clave válida de Gemini.')
+      return
+    }
+    setKeyError(null)
+    setTestResult(null)
+    saveApiKey(trimmed, { enable: true })
+    setDraftKey('')
+    setEditingKey(false)
+  }
+
+  const handleTest = () => {
+    if (!hasApiKey || testing) return
+    setTesting(true)
+    setTestResult(null)
+    void testConnection()
+      .then((result) => {
+        if (result.ok) {
+          setTestResult({ ok: true, message: 'Conexión correcta con Gemini.' })
+        } else {
+          setTestResult({ ok: false, message: result.message })
+        }
+      })
+      .catch(() => {
+        setTestResult({ ok: false, message: 'No se pudo validar la clave. Intenta de nuevo.' })
+      })
+      .finally(() => {
+        setTesting(false)
+      })
+  }
+
+  return (
+    <View layout={{ gap: spacing.md }}>
+      <Text
+        color={colors.onSurface}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        fontWeight={typography.titleMd.fontWeight}
+      >
+        Asistente con Gemini (API propia)
+      </Text>
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        Solo se envía el texto que escribes y los nombres de tus bolsillos, deudas y metas. Nunca
+        tus saldos ni montos.
+      </Text>
+
+      <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Badge label={badgeLabel} tone={badgeTone} />
+        <Badge
+          label={model === 'gemini-3.5-flash' ? 'Gemini 3.5 Flash' : 'Gemini 3.5 Flash Lite'}
+          tone="neutral"
+        />
+      </View>
+
+      <ToggleSwitch
+        value={enabled}
+        onValueChange={setEnabled}
+        disabled={!hasApiKey}
+        label="Activar Gemini en el asistente"
+        accessibilityLabel="Activar Gemini en el asistente"
+      />
+
+      <Text
+        color={colors.onSurfaceVariant}
+        fontSize={typography.bodySm.fontSize}
+        lineHeight={typography.bodySm.lineHeight}
+        fontWeight={typography.bodySm.fontWeight}
+      >
+        Se usa solo cuando las reglas locales no entienden bien una frase. Los cálculos siempre se
+        hacen en el teléfono y cualquier registro exige tu confirmación.
+      </Text>
+
+      {showKeyEditor ? (
+        <View layout={{ gap: spacing.sm }}>
+          <TextField
+            label="Clave API de Gemini"
+            value={draftKey}
+            onChangeText={(text) => {
+              setDraftKey(text)
+              if (keyError) setKeyError(null)
+            }}
+            placeholder="AIza…"
+            error={keyError ?? undefined}
+            hint="Se guarda solo en este dispositivo y no entra en respaldos."
+            accessibilityLabel="Clave API de Gemini"
+          />
+          <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Button title="Guardar clave" variant="tonal" onPress={handleSaveKey} />
+            {hasApiKey ? (
+              <Button
+                title="Cancelar"
+                variant="secondary"
+                onPress={() => {
+                  setDraftKey('')
+                  setKeyError(null)
+                  setEditingKey(false)
+                }}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : (
+        <View layout={{ gap: spacing.sm }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            Clave guardada: {maskedApiKey}
+          </Text>
+          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            <Button
+              title="Cambiar clave"
+              variant="secondary"
+              onPress={() => {
+                setDraftKey('')
+                setKeyError(null)
+                setTestResult(null)
+                setEditingKey(true)
+              }}
+            />
+            <Button
+              title={testing ? 'Probando…' : 'Probar conexión'}
+              variant="secondary"
+              disabled={!hasApiKey || testing}
+              onPress={handleTest}
+            />
+          </View>
+          <DangerAction
+            title="Eliminar clave"
+            onConfirm={() => {
+              setTestResult(null)
+              setKeyError(null)
+              setDraftKey('')
+              setEditingKey(false)
+              clearApiKey()
+            }}
+          />
+        </View>
+      )}
+
+      <View layout={{ gap: spacing.xs }}>
+        <Text
+          color={colors.onSurfaceVariant}
+          fontSize={typography.labelMd.fontSize}
+          lineHeight={typography.labelMd.lineHeight}
+          fontWeight={typography.labelMd.fontWeight}
+        >
+          Modelo
+        </Text>
+        <SegmentedControl<CloudAssistantModel>
+          variant="tonal"
+          options={CLOUD_MODEL_OPTIONS}
+          value={model}
+          onChange={(nextModel) => {
+            setTestResult(null)
+            setModel(nextModel)
+          }}
+          fullWidth
+        />
+      </View>
+
+      {testResult !== null ? (
+        <Text
+          color={testResult.ok ? colors.primary : colors.error}
+          fontSize={typography.bodySm.fontSize}
+          lineHeight={typography.bodySm.lineHeight}
+          fontWeight={typography.bodySm.fontWeight}
+        >
+          {testResult.message}
+        </Text>
+      ) : null}
+    </View>
+  )
 }
 
 /**
@@ -559,6 +777,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
           onAutoRegisterChange={setAutoRegister}
           imageRetentionDays={receiptSettings.imageRetentionDays}
         />
+        <CloudAssistantSection />
         <LocalAssistantSection />
       </View>
     ) : (

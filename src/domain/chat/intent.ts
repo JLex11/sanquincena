@@ -47,6 +47,7 @@ export type IntentReason =
   | 'hypothetical'
   | 'hypothetical_query'
   | 'copilot_query'
+  | 'conversational'
   | 'empty'
 
 export interface IntentDecision {
@@ -84,8 +85,11 @@ const INTERROGATIVE_MARKERS = [
   'en que gaste',
   'en que me gaste',
   'en que se me fue',
+  'en que se me esta yendo',
   'donde se me va',
   'en que se me va',
+  'en que se va mi plata',
+  'en que se me va la plata',
   'cual fue',
   'cual es',
   'cuales son',
@@ -251,6 +255,9 @@ const RECEIVABLE_MARKERS = [
   'me debes',
   'quien me debe',
   'quien tiene',
+  'cuanto preste',
+  'cuanta plata preste',
+  'cuanto he prestado',
   'por cobrar',
   'cuentas por cobrar',
   'cobros',
@@ -402,7 +409,9 @@ const HYPOTHETICAL_QUERY_RE =
 const PAID_ALREADY_QUESTION_RE = /(?:^|\s)(?:me\s+pagaron\s+ya|ya\s+me\s+pagaron)\s*$/
 
 const NON_POCKET_TRANSFER_RE =
-  /\b(?:le\s+(?:pase|pasa|transferi|transfiero|transfiere)|pase\s+por|comprando|gastando|pagando|(?:por|en)\s+(?:nequi|daviplata|breb|pse|efecty))\b/
+  /\b(?:le\s+(?:pase|pasa|transferi|transfiero|transfiere)|pase\s+por|comprando|gastando|pagando|(?:por|en)\s+(?:nequi|daviplata|breb|pse|efecty)|(?:opciones|consejos|ideas|tips)\s+(?:de|para)\s+ahorr\w*)\b/
+const CONVERSATIONAL_OR_HELP_RE =
+  /^(?:hola|buenos dias|buenas tardes|buenas noches|hey|buenas|gracias|muchas gracias|ayuda|como (?:registro|agrego|anoto|creo|funciona|uso|hago))\b/
 
 // Only an article followed by a pocket word is a pocket destination; "a la
 // mamá" (a person with an article) must read as a person transfer.
@@ -715,6 +724,9 @@ export function classifyIntent(
   }
   if (hasAmount) {
     return { intent: 'create_movement', confidence: 0.6, reason: 'amount_without_kind' }
+  }
+  if (!hasAmount && !hasKind && CONVERSATIONAL_OR_HELP_RE.test(text.trim())) {
+    return { intent: 'unknown', confidence: 0, reason: 'conversational' }
   }
   if (entities.contentTokens.length > 0 || entities.categories.length > 0) {
     return { intent: 'create_movement', confidence: 0.45, reason: 'content_only' }

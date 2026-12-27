@@ -41,6 +41,7 @@ import type {
   ChatSlot,
   MovementDraft,
 } from '../../domain/chat/types'
+import { shouldCloudFallback } from '../../domain/cloudAssistant'
 import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
 import type { Debt, PocketId } from '../../domain/types'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
@@ -53,6 +54,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { afterFirstPaint } from '../../state/afterFirstPaint'
+import { useCloudAssistant } from '../../state/CloudAssistantStore'
 import { useChatGeneration } from '../../state/chatHistory'
 import {
   useCommitments,
@@ -485,6 +487,8 @@ function AssistantSession() {
     canCommit,
     missing,
     localInferring,
+    cloudPrefetching,
+    inferringSource,
     localOrigin,
     gateNotice,
     foreignCurrency,
@@ -650,12 +654,20 @@ function AssistantSession() {
   }, [handoff])
   const handoffTo =
     handoff?.intent === 'transfer_pockets' ? (handoffDestination ?? handoff.prefill.to) : undefined
+  const { enabled: cloudEnabled, hasApiKey: cloudHasApiKey } = useCloudAssistant()
+  const cloudFallbackReady = cloudEnabled && cloudHasApiKey
+  const lexicalAwaitingCloud =
+    cloudFallbackReady &&
+    !localOrigin &&
+    interpretation !== null &&
+    shouldCloudFallback(interpretation)
   const liveNote =
     topCandidate || interpretation?.answer || handoff
       ? null
       : liveNoteCopy(interpretation?.parsed.intent ?? 'unknown')
   const showLive =
     !settlement &&
+    !lexicalAwaitingCloud &&
     gateNotice?.kind !== 'overdraft' &&
     !bankActive &&
     (hasUsefulParse || handoff !== undefined || localOrigin) &&
@@ -1119,7 +1131,7 @@ function AssistantSession() {
     foreignBlocksSend ||
     input.trim().length === 0 ||
     bankActive ||
-    (!localFallbackReady && topCandidate !== undefined && !canCommit)
+    (!localFallbackReady && !cloudFallbackReady && topCandidate !== undefined && !canCommit)
 
   const openHistory = () =>
     navigation.navigate('HistorialAsistenteSheet', {
@@ -1443,8 +1455,17 @@ function AssistantSession() {
             onPasteImage={attachments.pasteImage}
             onPickImages={attachments.pickImages}
             attachmentsBusy={attachments.busy}
-            attachmentHint={attachments.hint}
+            attachmentHint={
+              attachments.hint || (cloudPrefetching && !localInferring ? 'Consultando Gemini…' : '')
+            }
             inferring={localInferring}
+            inferringLabel={
+              inferringSource === 'cloud'
+                ? 'Consultando Gemini…'
+                : inferringSource === 'local'
+                  ? 'Analizando en el teléfono…'
+                  : undefined
+            }
             sendDisabled={sendDisabled}
             inputRef={inputRef}
           />

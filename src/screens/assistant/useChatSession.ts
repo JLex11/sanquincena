@@ -21,6 +21,15 @@ import type { SettlementDraft, SettlementOrder } from '../../domain/chat/settlem
 import { reviewSettlement } from '../../domain/chat/settlementReview'
 import type { ChatCandidate, ChatSlot, TransferHandoffPrefill } from '../../domain/chat/types'
 import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
+import {
+  applyCloudChatFallback,
+  CLOUD_PREFETCH_DEBOUNCE_MS,
+  type CloudInferResult,
+  type CloudPromptContext,
+  type CloudPromptTurn,
+  shouldCloudFallback,
+  shouldCloudPrefetch,
+} from '../../domain/cloudAssistant'
 import { formatCOP } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
@@ -34,6 +43,7 @@ import {
 import type { PocketId } from '../../domain/types'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
+import { useCloudAssistant } from '../../state/CloudAssistantStore'
 import { type ChatExecuteResult, useChatActions } from '../../state/chatActions'
 import { useChatHistory } from '../../state/chatHistory'
 import {
@@ -101,9 +111,13 @@ export interface ChatSession {
   selectAlternative: (candidate: ChatCandidate) => void
   canCommit: boolean
   missing: ChatSlot[]
-  /** True while the on-device model is inferring after send. */
+  /** True while the on-device model or Gemini is inferring after send. */
   localInferring: boolean
-  /** The current preview was produced by the on-device model. */
+  /** True while Gemini is prefetching a preview after the user paused typing. */
+  cloudPrefetching: boolean
+  /** Active inference backend while `localInferring` is true. */
+  inferringSource: 'cloud' | 'local' | null
+  /** The current preview was produced by the on-device model or Gemini. */
   localOrigin: boolean
   /** Live warning after the send arrow hit a duplicate/amount gate. */
   gateNotice: GateNotice | null
@@ -240,6 +254,54 @@ function noticeForGate(kind: GateNotice['kind'], candidate: ChatCandidate): Gate
   }
 }
 
+function buildRecentPromptTurns(
+  turns: readonly AssistantTurn[],
+  state: ReturnType<typeof useFinancialState>,
+): CloudPromptTurn[] {
+  const out: CloudPromptTurn[] = []
+  for (let i = turns.length - 1; i >= 0 && out.length < 3; i -= 1) {
+    const turn = turns[i]
+    if (turn?.kind !== 'user') continue
+    const next = turns[i + 1]
+    let summary: string | undefined
+    if (next?.kind === 'answer') {
+      const q = next.query
+      const parts: string[] = [`queryKind=${q.kind}`]
+      if (q.movementKind) parts.push(`movementKind=${q.movementKind}`)
+      if (q.category) parts.push(`category=${q.category}`)
+      if (q.search) parts.push(`search=${q.search}`)
+      if (q.pocketId) parts.push(`pocket=${pocketDisplayLabelById(state, q.pocketId)}`)
+      if (q.period?.startISO && q.period?.endISO) {
+        parts.push(`period=${q.period.startISO}..${q.period.endISO}`)
+      }
+      summary = parts.join(', ')
+    }
+    out.push({ userText: turn.text, ...(summary ? { summary } : {}) })
+  }
+  return out.reverse()
+}
+
+function buildCloudPromptContext(
+  text: string,
+  state: ReturnType<typeof useFinancialState>,
+  todayISO: string,
+  turns: readonly AssistantTurn[],
+): CloudPromptContext {
+  return {
+    text,
+    todayISO,
+    pockets: activePockets(state).map((pocket) => ({
+      name: pocket.name,
+      isOperating: pocket.id === OPERATING_POCKET_ID,
+    })),
+    debtNames: state.debts.filter((debt) => debt.balance > 0).map((debt) => debt.name),
+    goalNames: (state.goals ?? [])
+      .filter((goal) => goal.status === 'active')
+      .map((goal) => goal.title),
+    recentTurns: buildRecentPromptTurns(turns, state),
+  }
+}
+
 export function useChatSession(options?: {
   triage?: TriageSnapshot
   triageRevision?: string
@@ -283,19 +345,48 @@ export function useChatSession(options?: {
   )
   const { execute, undo: undoReceipt, pay, stamp } = useChatActions()
 
+  const cloudAssistant = useCloudAssistant()
+  const cloudAssistantRef = useRef(cloudAssistant)
+  cloudAssistantRef.current = cloudAssistant
+  const cloudAbortRef = useRef<AbortController | null>(null)
+  const cloudPrefetchRef = useRef<{
+    text: string
+    controller: AbortController
+    promise: Promise<CloudInferResult>
+  } | null>(null)
+  const lastPrefetchedTextRef = useRef<string | null>(null)
+  const cloudConfigKey = `${cloudAssistant.enabled}:${cloudAssistant.model}:${cloudAssistant.hasApiKey}`
+  const cloudConfigKeyRef = useRef(cloudConfigKey)
+  if (cloudConfigKeyRef.current !== cloudConfigKey) {
+    cloudConfigKeyRef.current = cloudConfigKey
+    lastPrefetchedTextRef.current = null
+  }
   const localModel = useLocalModel()
   // Async inference reads the latest model availability without making every
   // callback depend on download/status churn.
   const localModelRef = useRef(localModel)
   localModelRef.current = localModel
   const mountedRef = useRef(true)
-  /** Invalidates an in-flight local inference after clear/unmount/new send. */
+  /** Invalidates an in-flight local or cloud inference after clear/unmount/new send. */
   const localRequestRef = useRef(0)
+  const cancelCloudPrefetch = useCallback(() => {
+    const active = cloudPrefetchRef.current
+    if (active) {
+      cloudPrefetchRef.current = null
+      active.controller.abort()
+    }
+    if (mountedRef.current) setCloudPrefetching(false)
+  }, [])
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
       localRequestRef.current += 1
+      cloudAbortRef.current?.abort()
+      cloudAbortRef.current = null
+      cloudPrefetchRef.current?.controller.abort()
+      cloudPrefetchRef.current = null
     }
   }, [])
 
@@ -335,6 +426,8 @@ export function useChatSession(options?: {
   const alternativeRef = useRef<ChatCandidate | undefined>(undefined)
   const [bankResult, setBankResult] = useState<EngineResult | null>(null)
   const [localInferring, setLocalInferring] = useState(false)
+  const [cloudPrefetching, setCloudPrefetching] = useState(false)
+  const [inferringSource, setInferringSource] = useState<'cloud' | 'local' | null>(null)
   const [localPreview, setLocalPreview] = useState<{
     text: string
     interpretation: Interpretation
@@ -404,25 +497,38 @@ export function useChatSession(options?: {
   const skipNextSaveRef = useRef(false)
   const savedTurnsRef = useRef<AssistantTurn[] | null>(null)
   const input = rawInput
-  const setInput = useCallback((nextText: string) => {
-    alternativeRef.current = undefined
-    if (!nextText.trim()) amountPicksRef.current = {}
-    committedTextRef.current = null
-    armedGateKeysRef.current.clear()
-    setGateNotice(null)
-    if (localPreviewRef.current !== null) {
-      localPreviewRef.current = null
-      setLocalPreview(null)
-    }
-    // Editing away from the inferred text cancels the pending answer: the
-    // spinner stops now instead of landing silently when it resolves.
-    if (localPendingTextRef.current !== null && localPendingTextRef.current !== nextText) {
-      localRequestRef.current += 1
-      localPendingTextRef.current = null
-      setLocalInferring(false)
-    }
-    setRawInput(nextText)
-  }, [])
+  const setInput = useCallback(
+    (nextText: string) => {
+      alternativeRef.current = undefined
+      const trimmedNext = nextText.trim()
+      if (!trimmedNext) amountPicksRef.current = {}
+      if (lastPrefetchedTextRef.current !== null && lastPrefetchedTextRef.current !== trimmedNext) {
+        lastPrefetchedTextRef.current = null
+      }
+      if (cloudPrefetchRef.current !== null && cloudPrefetchRef.current.text !== trimmedNext) {
+        cancelCloudPrefetch()
+      }
+      committedTextRef.current = null
+      armedGateKeysRef.current.clear()
+      setGateNotice(null)
+      if (localPreviewRef.current !== null) {
+        localPreviewRef.current = null
+        setLocalPreview(null)
+      }
+      // Editing away from the inferred text cancels the pending answer: the
+      // spinner stops now instead of landing silently when it resolves.
+      if (localPendingTextRef.current !== null && localPendingTextRef.current !== nextText) {
+        localRequestRef.current += 1
+        cloudAbortRef.current?.abort()
+        cloudAbortRef.current = null
+        localPendingTextRef.current = null
+        setLocalInferring(false)
+        setInferringSource(null)
+      }
+      setRawInput(nextText)
+    },
+    [cancelCloudPrefetch],
+  )
 
   /** Local-model preview kept in state + ref so stable callbacks can read it. */
   const setLocalPreviewState = useCallback(
@@ -732,6 +838,7 @@ export function useChatSession(options?: {
       localRequestRef.current = requestId
       localPendingTextRef.current = text
       setLocalPreviewState(null)
+      setInferringSource('local')
       setLocalInferring(true)
 
       let request: ReturnType<typeof model.routeText>
@@ -740,6 +847,7 @@ export function useChatSession(options?: {
       } catch {
         localPendingTextRef.current = null
         setLocalInferring(false)
+        setInferringSource(null)
         return false
       }
 
@@ -747,7 +855,10 @@ export function useChatSession(options?: {
         .then((route) => {
           if (requestId === localRequestRef.current) {
             localPendingTextRef.current = null
-            if (mountedRef.current) setLocalInferring(false)
+            if (mountedRef.current) {
+              setLocalInferring(false)
+              setInferringSource(null)
+            }
           }
           if (!mountedRef.current || requestId !== localRequestRef.current) return
           if (inputValueRef.current.trim() !== text) return
@@ -786,7 +897,10 @@ export function useChatSession(options?: {
         .catch(() => {
           if (requestId === localRequestRef.current) {
             localPendingTextRef.current = null
-            if (mountedRef.current) setLocalInferring(false)
+            if (mountedRef.current) {
+              setLocalInferring(false)
+              setInferringSource(null)
+            }
           }
           if (!mountedRef.current || requestId !== localRequestRef.current) return
           if (inputValueRef.current.trim() !== text) return
@@ -802,6 +916,224 @@ export function useChatSession(options?: {
       return true
     },
     [applyLocalInterpretation, setLocalPreviewState],
+  )
+
+  useEffect(() => {
+    const trimmed = input.trim()
+    if (
+      !cloudAssistant.enabled ||
+      !cloudAssistant.hasApiKey ||
+      trimmed === '' ||
+      interpretation === null ||
+      parsedInputRef.current !== input ||
+      localPendingTextRef.current !== null ||
+      bankResult !== null
+    ) {
+      if (cloudPrefetchRef.current !== null && cloudPrefetchRef.current.text !== trimmed) {
+        cancelCloudPrefetch()
+      }
+      return
+    }
+    if (localPreviewRef.current?.text === trimmed) return
+    if (lastPrefetchedTextRef.current === trimmed) return
+    if (!shouldCloudPrefetch(trimmed, interpretation)) {
+      cancelCloudPrefetch()
+      return
+    }
+    if (cloudPrefetchRef.current?.text === trimmed) return
+
+    const timer = setTimeout(() => {
+      if (!mountedRef.current) return
+      if (inputValueRef.current.trim() !== trimmed) return
+      if (localPendingTextRef.current !== null) return
+      if (localPreviewRef.current?.text === trimmed) return
+      if (lastPrefetchedTextRef.current === trimmed) return
+
+      const cloud = cloudAssistantRef.current
+      if (!cloud.enabled || !cloud.hasApiKey) return
+
+      cancelCloudPrefetch()
+      lastPrefetchedTextRef.current = trimmed
+      const controller = new AbortController()
+      const context = buildCloudPromptContext(
+        trimmed,
+        stateRef.current,
+        todayISORef.current,
+        turnsRef.current,
+      )
+      const promise = cloud.inferChat(context, controller.signal)
+      cloudPrefetchRef.current = { text: trimmed, controller, promise }
+      setCloudPrefetching(true)
+
+      void promise
+        .then((result) => {
+          if (cloudPrefetchRef.current?.controller === controller) {
+            cloudPrefetchRef.current = null
+            if (mountedRef.current) setCloudPrefetching(false)
+          }
+          if (!mountedRef.current) return
+          if (inputValueRef.current.trim() !== trimmed) return
+          if (localPendingTextRef.current !== null) return
+          if (!result.ok) return
+
+          const routed = applyCloudChatFallback(result.data, interpretation, {
+            rawText: trimmed,
+            state: stateRef.current,
+            todayISO: todayISORef.current,
+            projection: fullYearProjectionRef.current,
+            payCycleDays: preferencesRef.current.payCycleDays,
+            budgets: preferencesRef.current.budgets,
+            triage: triageRef.current,
+          })
+          if (routed !== null && isUsefulLocalInterpretation(routed)) {
+            setLocalPreviewState({ text: trimmed, interpretation: routed })
+          }
+        })
+        .catch(() => {
+          if (cloudPrefetchRef.current?.controller === controller) {
+            cloudPrefetchRef.current = null
+            if (mountedRef.current) setCloudPrefetching(false)
+          }
+        })
+    }, CLOUD_PREFETCH_DEBOUNCE_MS)
+
+    return () => clearTimeout(timer)
+  }, [
+    bankResult,
+    cancelCloudPrefetch,
+    cloudAssistant.enabled,
+    cloudAssistant.hasApiKey,
+    input,
+    interpretation,
+    setLocalPreviewState,
+  ])
+
+  const startAsyncFallback = useCallback(
+    (text: string, current: Interpretation, onLexicalFallback: () => void): boolean => {
+      if (text === '' || detectForeignCurrency(text)) return false
+      const cloud = cloudAssistantRef.current
+      if (cloud.enabled && cloud.hasApiKey && shouldCloudFallback(current)) {
+        if (localPendingTextRef.current === text) return true
+
+        cloudAbortRef.current?.abort()
+        let controller: AbortController
+        let requestPromise: Promise<CloudInferResult>
+        if (cloudPrefetchRef.current?.text === text) {
+          controller = cloudPrefetchRef.current.controller
+          requestPromise = cloudPrefetchRef.current.promise
+          cloudPrefetchRef.current = null
+          setCloudPrefetching(false)
+        } else {
+          cancelCloudPrefetch()
+          controller = new AbortController()
+          const context = buildCloudPromptContext(
+            text,
+            stateRef.current,
+            todayISORef.current,
+            turnsRef.current,
+          )
+          requestPromise = cloud.inferChat(context, controller.signal)
+        }
+        cloudAbortRef.current = controller
+        const requestId = localRequestRef.current + 1
+        localRequestRef.current = requestId
+        localPendingTextRef.current = text
+        setLocalPreviewState(null)
+        setInferringSource('cloud')
+        setLocalInferring(true)
+
+        void requestPromise
+          .then((result) => {
+            if (requestId === localRequestRef.current) {
+              cloudAbortRef.current = null
+              localPendingTextRef.current = null
+              if (mountedRef.current) {
+                setLocalInferring(false)
+                setInferringSource(null)
+              }
+            }
+            if (!mountedRef.current || requestId !== localRequestRef.current) return
+            if (inputValueRef.current.trim() !== text) return
+
+            if (!result.ok) {
+              if (result.code === 'aborted') return
+              if (result.code === 'invalid_key' || result.code === 'rate_limited') {
+                appendPair(text, (id) => ({
+                  id,
+                  kind: 'note',
+                  tone: 'warning',
+                  title:
+                    result.code === 'invalid_key'
+                      ? 'Revisa tu clave de Gemini'
+                      : 'Límite de Gemini alcanzado',
+                  body: result.message,
+                }))
+                setInput('')
+                setInterpretation(null)
+                inputRef.current?.blur()
+                return
+              }
+              if (startLocalFallback(text, current, onLexicalFallback)) return
+              if (result.code === 'network' || result.code === 'timeout') {
+                appendPair(text, (id) => ({
+                  id,
+                  kind: 'note',
+                  tone: 'warning',
+                  title: result.code === 'timeout' ? 'Gemini tardó demasiado' : 'Sin conexión',
+                  body: result.message,
+                }))
+                setInput('')
+                setInterpretation(null)
+                inputRef.current?.blur()
+                return
+              }
+              onLexicalFallback()
+              return
+            }
+
+            const routed = applyCloudChatFallback(result.data, current, {
+              rawText: text,
+              state: stateRef.current,
+              todayISO: todayISORef.current,
+              projection: fullYearProjectionRef.current,
+              payCycleDays: preferencesRef.current.payCycleDays,
+              budgets: preferencesRef.current.budgets,
+              triage: triageRef.current,
+            })
+
+            if (routed === null || !isUsefulLocalInterpretation(routed)) {
+              if (startLocalFallback(text, current, onLexicalFallback)) return
+              onLexicalFallback()
+              return
+            }
+            if (!applyLocalInterpretation(text, routed)) onLexicalFallback()
+          })
+          .catch(() => {
+            if (requestId === localRequestRef.current) {
+              cloudAbortRef.current = null
+              localPendingTextRef.current = null
+              if (mountedRef.current) {
+                setLocalInferring(false)
+                setInferringSource(null)
+              }
+            }
+            if (!mountedRef.current || requestId !== localRequestRef.current) return
+            if (inputValueRef.current.trim() !== text) return
+            if (!startLocalFallback(text, current, onLexicalFallback)) onLexicalFallback()
+          })
+        return true
+      }
+
+      return startLocalFallback(text, current, onLexicalFallback)
+    },
+    [
+      appendPair,
+      applyLocalInterpretation,
+      cancelCloudPrefetch,
+      setInput,
+      setLocalPreviewState,
+      startLocalFallback,
+    ],
   )
 
   // A payment updates the store asynchronously. Recompute the frozen answer on
@@ -861,6 +1193,8 @@ export function useChatSession(options?: {
   )
 
   const dismissPreviewAfterFormSave = useCallback(() => {
+    cancelCloudPrefetch()
+    lastPrefetchedTextRef.current = null
     setPendingSettlement(undefined)
     committedTextRef.current = null
     setRawInput('')
@@ -869,7 +1203,7 @@ export function useChatSession(options?: {
     setLocalPreviewState(null)
     armedGateKeysRef.current.clear()
     setGateNotice(null)
-  }, [setLocalPreviewState])
+  }, [cancelCloudPrefetch, setLocalPreviewState])
 
   const cancelSettlement = useCallback(() => {
     setPendingSettlement(undefined)
@@ -1169,10 +1503,17 @@ export function useChatSession(options?: {
 
       if (!chosen) {
         if (current?.answer && current.query) {
-          appendAnswerPair(text, current.answer, current.query, current.reference)
-          setInput('')
-          setInterpretation(null)
-          inputRef.current?.blur()
+          const answer = current.answer
+          const query = current.query
+          const reference = current.reference
+          const finishAnswer = () => {
+            appendAnswerPair(text, answer, query, reference)
+            setInput('')
+            setInterpretation(null)
+            inputRef.current?.blur()
+          }
+          if (preview === null && startAsyncFallback(text, current, finishAnswer)) return
+          finishAnswer()
           return
         }
 
@@ -1201,9 +1542,14 @@ export function useChatSession(options?: {
           setInterpretation(null)
           inputRef.current?.blur()
         }
-        // Sending is the only inference point: the opt-in local model gets a
-        // chance when the lexical engine understood nothing usable.
-        if (current !== null && startLocalFallback(text, current, finishUnavailable)) return
+        // Sending is the only inference point: Gemini (if configured) or the
+        // opt-in local model gets a chance when the lexical engine failed.
+        if (
+          preview === null &&
+          current !== null &&
+          startAsyncFallback(text, current, finishUnavailable)
+        )
+          return
         finishUnavailable()
         return
       }
@@ -1234,7 +1580,12 @@ export function useChatSession(options?: {
           finishForeign()
           return
         }
-        if (current !== null && startLocalFallback(text, current, finishMissing)) return
+        if (
+          preview === null &&
+          current !== null &&
+          startAsyncFallback(text, current, finishMissing)
+        )
+          return
         finishMissing()
         return
       }
@@ -1347,7 +1698,7 @@ export function useChatSession(options?: {
       interpretNow,
       setInput,
       setLocalPreviewState,
-      startLocalFallback,
+      startAsyncFallback,
     ],
   )
 
@@ -1453,32 +1804,57 @@ export function useChatSession(options?: {
     (turnId: string, patch: Partial<QuerySpec>) => {
       if (localPendingTextRef.current !== null) return
       const turn = turnsRef.current.find((item) => item.id === turnId)
-      if (turn?.kind === 'answer') respondSync(patch, turn.query, turnId)
+      if (turn?.kind !== 'answer') return
+      if (
+        turn.answer.kind === 'clarify' &&
+        patch.kind !== undefined &&
+        patch.kind !== turn.query.kind
+      ) {
+        const fresh = patch as QuerySpec
+        const answer = buildAnswerWithBudgets(fresh)
+        appendAnswerPair(queryPatchLabel(patch), answer, fresh)
+        setInput('')
+        setInterpretation(null)
+        inputRef.current?.blur()
+        return
+      }
+      respondSync(patch, turn.query, turnId)
     },
-    [respondSync],
+    [appendAnswerPair, buildAnswerWithBudgets, respondSync, setInput],
   )
 
   /**
-   * Sending a weak lexical message can use the opt-in on-device model; the
-   * synchronous lexical path stays untouched when no model is installed.
+   * Sending a weak lexical message can use Gemini (BYOK) or the opt-in
+   * on-device model; the synchronous lexical path stays untouched otherwise.
    */
   const respond = useCallback(
     (patch?: Partial<QuerySpec>, sourceQuery?: QuerySpec) => {
       if (localPendingTextRef.current !== null) return
       if (patch === undefined) {
         const typed = inputValueRef.current.trim()
-        const current = typed !== '' ? interpretNow(typed) : interpretationRef.current
+        const prefetched =
+          localPreviewRef.current !== null && localPreviewRef.current.text === typed
+            ? localPreviewRef.current
+            : null
+        const current =
+          prefetched?.interpretation ??
+          (typed !== '' ? interpretNow(typed) : interpretationRef.current)
         if (
+          prefetched === null &&
           typed !== '' &&
           current !== null &&
-          startLocalFallback(typed, current, () => respondSync(undefined, sourceQuery))
+          startAsyncFallback(typed, current, () => respondSync(undefined, sourceQuery))
         ) {
+          return
+        }
+        if (prefetched !== null && sourceQuery === undefined && prefetched.interpretation.query) {
+          respondSync(undefined, prefetched.interpretation.query)
           return
         }
       }
       respondSync(patch, sourceQuery)
     },
-    [interpretNow, respondSync, startLocalFallback],
+    [interpretNow, respondSync, startAsyncFallback],
   )
 
   const markPaid = useCallback(
@@ -1882,6 +2258,13 @@ export function useChatSession(options?: {
     setPendingSettlement(undefined)
     // A model answer for the cleared conversation must never land later.
     localRequestRef.current += 1
+    cancelCloudPrefetch()
+    lastPrefetchedTextRef.current = null
+    cloudAbortRef.current?.abort()
+    cloudAbortRef.current = null
+    localPendingTextRef.current = null
+    setLocalInferring(false)
+    setInferringSource(null)
     chatHistory.archiveActive(toStoredTurns(turnsRef.current))
     skipNextSaveRef.current = true
     turnPrefixRef.current = createTurnPrefix()
@@ -1902,7 +2285,7 @@ export function useChatSession(options?: {
     amountPicksRef.current = {}
     setAmountPicks({})
     inputRef.current?.blur()
-  }, [chatHistory.archiveActive, setInput])
+  }, [cancelCloudPrefetch, chatHistory.archiveActive, setInput])
 
   const resumeHistory = useCallback(
     (id: string) => {
@@ -1910,6 +2293,13 @@ export function useChatSession(options?: {
       if (conversation === null) return false
       setPendingSettlement(undefined)
       localRequestRef.current += 1
+      cancelCloudPrefetch()
+      lastPrefetchedTextRef.current = null
+      cloudAbortRef.current?.abort()
+      cloudAbortRef.current = null
+      localPendingTextRef.current = null
+      setLocalInferring(false)
+      setInferringSource(null)
       const rebuilt = fromStoredTurns(
         conversation.turns,
         buildAnswerWithBudgets,
@@ -1936,7 +2326,7 @@ export function useChatSession(options?: {
       setAmountPicks({})
       return true
     },
-    [buildAnswerWithBudgets, chatHistory.resumeArchived, setInput],
+    [buildAnswerWithBudgets, cancelCloudPrefetch, chatHistory.resumeArchived, setInput],
   )
 
   const clearArchivedHistory = useCallback(
@@ -1978,6 +2368,8 @@ export function useChatSession(options?: {
     canCommit,
     missing,
     localInferring,
+    cloudPrefetching,
+    inferringSource,
     localOrigin: localPreviewValid !== null,
     gateNotice,
     foreignCurrency,

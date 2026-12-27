@@ -18,6 +18,7 @@ import { receivableRemainingAmount } from '../../receivable'
 import { computeSafeToSpend, pocketAvailability } from '../../safeToSpend'
 import { spendingForecast } from '../../spendingForecast'
 import type { Budget, FinancialState, ProjectionResult } from '../../types'
+import { normalizeText } from '../normalize'
 import {
   availabilityPeriod,
   buildBriefingAnswer,
@@ -357,6 +358,30 @@ function matchesPocket(entry: QueryLedgerEntry, pocketId: QuerySpec['pocketId'])
   return entry.pocketId === pocketId
 }
 
+function matchesSearch(entry: QueryLedgerEntry, search: string | undefined): boolean {
+  const trimmed = search?.trim()
+  if (!trimmed) return true
+  const query = normalizeText(trimmed).text.trim()
+  if (query.length === 0) return true
+  const title = normalizeText(entry.title).text.trim()
+  if (title.includes(query)) return true
+  const tokens = query.split(/\s+/).filter((token) => token.length >= 2)
+  return tokens.length > 0 && tokens.every((token) => title.includes(token))
+}
+
+function matchesLedgerFilters(entry: QueryLedgerEntry, spec: QuerySpec): boolean {
+  return (
+    matchesCategory(entry, spec.category) &&
+    matchesPocket(entry, spec.pocketId) &&
+    matchesSearch(entry, spec.search)
+  )
+}
+
+function withSearchSuffix(base: string, search: string | undefined): string {
+  const trimmed = search?.trim()
+  return trimmed ? `${base} · ${trimmed}` : base
+}
+
 function baseFilter(
   spec: QuerySpec,
   period: QueryPeriod,
@@ -370,6 +395,8 @@ function baseFilter(
   if (movementKind === 'income' || movementKind === 'expense') filter.kind = movementKind
   if (spec.category)
     filter.category = movementKind === 'expense' ? expenseCategory(spec.category) : spec.category
+  const trimmedSearch = spec.search?.trim()
+  if (trimmedSearch) filter.search = trimmedSearch
   if (spec.pocketId) filter.pocketId = spec.pocketId
   if (scope === 'paid') filter.source = 'ledger'
   return filter
@@ -675,11 +702,11 @@ function buildMovements(
     }
   }
 
-  const paidEntries = (paidLedger?.entries ?? []).filter(
-    (entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId),
+  const paidEntries = (paidLedger?.entries ?? []).filter((entry) =>
+    matchesLedgerFilters(entry, spec),
   )
-  const registeredEntries = (registeredLedger?.entries ?? []).filter(
-    (entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId),
+  const registeredEntries = (registeredLedger?.entries ?? []).filter((entry) =>
+    matchesLedgerFilters(entry, spec),
   )
 
   const paidRows = entriesForKind(paidEntries, movementKind)
@@ -697,7 +724,7 @@ function buildMovements(
   if (shouldClarify) {
     return {
       kind: 'clarify',
-      title: 'Sin movimientos',
+      title: withSearchSuffix('Sin movimientos', spec.search),
       body: noRowsBody(scope, movementKind, period.label),
       suggestions: movementSuggestions(todayISO, period, scope),
     }
@@ -707,8 +734,10 @@ function buildMovements(
     primaryCountRows.length,
     scope === 'registered' ? 'registered' : 'paid',
   )
-  let title =
-    movementKind === 'income' ? 'Ingresos' : movementKind === 'expense' ? 'Gastos' : 'Movimientos'
+  let title = withSearchSuffix(
+    movementKind === 'income' ? 'Ingresos' : movementKind === 'expense' ? 'Gastos' : 'Movimientos',
+    spec.search,
+  )
   let amount = primaryAmount
   const scopeLabel =
     scope === 'paid' ? 'Pagado' : scope === 'registered' ? 'Registrado' : 'Pagado + registrado'
@@ -812,7 +841,7 @@ function buildMovementEvents(
   )
 
   const rows = ledger.entries
-    .filter((entry) => matchesCategory(entry, spec.category) && matchesPocket(entry, spec.pocketId))
+    .filter((entry) => matchesLedgerFilters(entry, spec))
     .filter((entry) => bucketOf(entry) === movementKind)
 
   // Reversals are corrections, not movements: drop the reversal and the row it
@@ -822,7 +851,7 @@ function buildMovementEvents(
   if (activeRows.length === 0) {
     return {
       kind: 'clarify',
-      title: 'Sin movimientos',
+      title: withSearchSuffix('Sin movimientos', spec.search),
       // The list would show the paid series even when the requested scope was
       // 'all', so the empty copy must describe that same series.
       body: noRowsBody(dataScope, movementKind, period.label),
@@ -855,12 +884,14 @@ function buildMovementEvents(
     return event
   })
 
-  const title =
+  const title = withSearchSuffix(
     spec.movementKind === 'income'
       ? 'Ingresos'
       : spec.movementKind === 'expense'
         ? 'Gastos'
-        : 'Movimientos'
+        : 'Movimientos',
+    spec.search,
+  )
 
   const answer: ChatAnswer = {
     kind: 'events',
@@ -905,8 +936,7 @@ function groupLedgerByCategory(
   const grouped = new Map<string, number>()
   for (const entry of entries) {
     if (bucketOf(entry) !== movementKind) continue
-    if (!matchesCategory(entry, spec.category)) continue
-    if (!matchesPocket(entry, spec.pocketId)) continue
+    if (!matchesLedgerFilters(entry, spec)) continue
     const category = categoryLabel(entry.category, movementKind)
     const magnitude = entryMagnitude(entry)
     const previous = grouped.get(category) ?? 0
@@ -1562,8 +1592,7 @@ function buildTrend(
     buckets.set(slot.monthISO, { income: 0, expense: 0 })
   }
   for (const entry of ledger.entries) {
-    if (!matchesCategory(entry, spec.category)) continue
-    if (!matchesPocket(entry, spec.pocketId)) continue
+    if (!matchesLedgerFilters(entry, spec)) continue
     const bucket = buckets.get(entry.dateISO.slice(0, 7))
     if (bucket === undefined) continue
     const bucketKind = bucketOf(entry)

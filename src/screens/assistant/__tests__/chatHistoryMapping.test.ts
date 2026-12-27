@@ -81,6 +81,39 @@ describe('toStoredTurns', () => {
       { id: 's', kind: 'receipts', itemIds: ['x'] },
     ])
   })
+
+  test('persists clarify turns with placeholder balance query as plain notes', () => {
+    const clarifyAnswer: ChatAnswer = {
+      kind: 'clarify',
+      title: '¿Saldo o deudas?',
+      body: 'Indica qué quieres consultar.',
+      suggestions: [],
+    }
+    const stored = toStoredTurns([
+      {
+        id: 'c1',
+        kind: 'answer',
+        answer: clarifyAnswer,
+        query: { kind: 'balance' },
+        queryText: 'actualmente cual es mi debito',
+        stateRevision: 1,
+      },
+    ])
+    expect(stored).toEqual([
+      {
+        id: 'c1',
+        kind: 'note',
+        title: '¿Saldo o deudas?',
+        body: 'Indica qué quieres consultar.',
+      },
+    ])
+  })
+
+  test('queryHistoryKey distinguishes different search terms', () => {
+    const rappi = queryHistoryKey({ kind: 'movements', movementKind: 'expense', search: 'rappi' })
+    const d1 = queryHistoryKey({ kind: 'movements', movementKind: 'expense', search: 'd1' })
+    expect(rappi).not.toBe(d1)
+  })
 })
 
 describe('fromStoredTurns', () => {

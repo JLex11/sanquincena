@@ -3,6 +3,7 @@ import type { RecurrenceDocument } from '../domain/recurrence/types'
 import type { BackupTransferMemoryRow, FinancialState } from '../domain/types'
 import { vehicleStoredFileNames } from '../domain/vehicleDocuments'
 import { createDefaultLocalModelSettings } from '../storage/localModelRepository'
+import { useCloudAssistant } from './CloudAssistantStore'
 import { clearChatHistory } from './chatHistory'
 import { useFinancialActions, useFinancialState } from './financialSelectors'
 import { useInbox } from './InboxStore'
@@ -46,6 +47,7 @@ export interface DataReplacementDeps {
   resetInbox: () => void
   clearModelMisses: () => void
   resetLocalModelSettings: () => void
+  resetCloudAssistantSettings?: () => void
   clearPocketQrFiles: () => void
   deletePocketQrFile: (fileName: string) => void
   resetNativeInbox: () => void
@@ -67,6 +69,7 @@ export function createDataReplacement(deps: DataReplacementDeps) {
     clearRelatedData(true)
     deps.resetInbox()
     deps.resetLocalModelSettings()
+    deps.resetCloudAssistantSettings?.()
     deps.clearPocketQrFiles()
     deps.resetNativeInbox()
   }
@@ -101,6 +104,7 @@ export function useDataReplacement() {
   const resetRecurrence = useResetRecurrence()
   const replaceRecurrence = useReplaceRecurrence()
   const model = useLocalModel()
+  const cloudAssistant = useCloudAssistant()
 
   return createDataReplacement({
     previous,
@@ -120,6 +124,7 @@ export function useDataReplacement() {
       model.setEnabled(defaults.enabled)
       model.setModelConfig(defaults.modelUrl, defaults.expectedSha256)
     },
+    resetCloudAssistantSettings: () => cloudAssistant.resetSettings(),
     clearPocketQrFiles: () => {
       void clearPocketQrFiles()
     },

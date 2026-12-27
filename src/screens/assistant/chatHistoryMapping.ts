@@ -36,6 +36,7 @@ export function queryHistoryKey(query: QuerySpec): string {
     periodKey(query.period),
     query.movementKind ?? null,
     query.category ?? null,
+    query.search ?? null,
     query.pocketId ?? null,
     query.horizonDays ?? null,
     query.grouping ?? null,
@@ -54,6 +55,17 @@ export function toStoredTurns(turns: readonly AssistantTurn[]): ChatStoredTurn[]
       case 'user':
         return { id: turn.id, kind: 'user', text: turn.text }
       case 'answer': {
+        // Cloud clarify cards store a placeholder `{ kind: 'balance' }` query;
+        // persist them as plain notes so restarting the app never turns a
+        // clarification prompt into a fake "Saldo actual" card.
+        if (turn.answer.kind === 'clarify' && turn.query.kind === 'balance') {
+          return {
+            id: turn.id,
+            kind: 'note',
+            title: turn.answer.title,
+            body: turn.answer.body,
+          }
+        }
         const stored: Extract<ChatStoredTurn, { kind: 'answer' }> = {
           id: turn.id,
           kind: 'answer',

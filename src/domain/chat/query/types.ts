@@ -120,6 +120,8 @@ export interface QuerySpec {
   period?: QueryPeriod
   movementKind?: 'income' | 'expense'
   category?: string
+  /** Free-text merchant/title filter, e.g. "Rappi", "D1", "Uber". */
+  search?: string
   pocketId?: PocketId
   horizonDays?: number
   grouping?: 'none' | 'category' | 'month'
@@ -151,6 +153,8 @@ export interface AnswerFilter {
   kind?: 'income' | 'expense'
   period?: { startISO: string; endISO: string }
   category?: string
+  /** Free-text merchant/title filter propagated from QuerySpec. */
+  search?: string
   pocketId?: PocketId
   source?: 'ledger' | 'rule' | 'debt' | 'receivable' | 'yield'
   scope?: QueryScope

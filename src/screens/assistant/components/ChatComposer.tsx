@@ -35,8 +35,10 @@ export interface ChatComposerProps {
   inputRef: RefObject<TextInputRef | null>
   /** Placeholder shown in the input; defaults to the movement hint. */
   placeholder?: string
-  /** Local-model inference in progress; disables send and drives the busy indicator. */
+  /** Local-model or cloud inference in progress; disables send and drives the busy indicator. */
   inferring?: boolean
+  /** Optional status copy shown while `inferring` is true. */
+  inferringLabel?: string
 }
 
 interface ComposerMenuRowProps {
@@ -121,6 +123,7 @@ export function ChatComposer({
   inputRef,
   placeholder = 'Pregunta o registra algo',
   inferring = false,
+  inferringLabel,
 }: ChatComposerProps) {
   const { colors, fontScale, isDark, motion, radii, spacing, typography } = useTheme()
   const blurRef = useRef<ViewRef | null>(null)
@@ -476,7 +479,7 @@ export function ChatComposer({
                 numberOfLines={1}
                 layout={{ paddingHorizontal: spacing.sm }}
               >
-                Interpretando…
+                {inferringLabel ?? 'Interpretando…'}
               </Text>
             </EnteringView>
           ) : attachmentHint !== '' ? (

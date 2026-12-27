@@ -152,6 +152,8 @@ export const UPCOMING_MARKERS = [
   'que me falta por pagar',
   'que falta por pagar',
   'me falta por pagar',
+  'que me toca pagar',
+  'me toca pagar',
   'que viene',
   'que vienen',
   'pagos vienen',

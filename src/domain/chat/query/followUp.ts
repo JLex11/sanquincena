@@ -1,6 +1,12 @@
 import type { Pocket } from '../../types'
 import { parseAmounts } from '../amounts'
-import { findPockets, hasAnyPhrase, isStopword, scanCategoryEntities } from '../lexicon'
+import {
+  findPockets,
+  hasAnyPhrase,
+  isStopword,
+  MERCHANT_CATEGORY_ALIASES,
+  scanCategoryEntities,
+} from '../lexicon'
 import type { NormalizedToken } from '../normalize'
 import { normalizeText, tokenizeNormalized } from '../normalize'
 import { segmentGluedText } from '../segment'
@@ -587,7 +593,8 @@ export function parseFollowUp(
   let categories = categoryWithoutMovementKind(scan.categories, tokens)
   categories = categories.filter((category) => !overlapsAny(category, pocketEntities))
 
-  const category = categories[0]?.category
+  const merchantEntity = categories.find((item) => MERCHANT_CATEGORY_ALIASES.has(item.alias))
+  const category = merchantEntity ? undefined : categories[0]?.category
   const pocketId = pocketEntities[0]?.pocketId
 
   if (
@@ -618,9 +625,26 @@ export function parseFollowUp(
   }
   if (movementKind !== undefined) patch.movementKind = movementKind
   if (scope !== undefined) patch.scope = scope
-  if (category !== undefined) patch.category = category
+  if (merchantEntity !== undefined) {
+    patch.search = merchantEntity.alias
+    if (lastQuery.category !== undefined) patch.category = undefined
+  } else if (category !== undefined) {
+    patch.category = category
+    if (lastQuery.search !== undefined) patch.search = undefined
+  }
+  if (lastQuery.search !== undefined && patch.search === undefined) {
+    const switchedDirection =
+      movementKind !== undefined &&
+      lastQuery.movementKind !== undefined &&
+      movementKind !== lastQuery.movementKind
+    const wantsAll = /\b(?:en total|todos|todas|general)\b/.test(stripped)
+    if (switchedDirection || wantsAll) patch.search = undefined
+  }
   if (pocketId !== undefined) patch.pocketId = pocketId
-  if (kind !== undefined) patch.kind = kind
+  if (kind !== undefined) {
+    patch.kind = kind
+    if (kind === 'breakdown' && lastQuery.search !== undefined) patch.search = undefined
+  }
 
   return Object.keys(patch).length > 0 ? patch : null
 }

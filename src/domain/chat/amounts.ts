@@ -277,6 +277,9 @@ function parseSpelledAmount(words: NormalizedToken[], startIndex: number): Parse
     }
 
     if (word === 'mil' || isThousandSlangWord(word)) {
+      // Plural "lucas"/"luquitas" without a leading number is generic slang
+      // ("mis lucas"), not 1.000 COP.
+      if (current === null && (word === 'lucas' || word === 'luquitas')) break
       total += (current ?? 1) * 1_000
       current = null
       sawScale = true
@@ -454,6 +457,11 @@ function applyArithmetic(text: string, amounts: AmountEntity[]): AmountEntity[] 
   return result.filter((_, index) => !dropped.has(index))
 }
 
+const NON_MONEY_COUNT_AFTER_RE =
+  /^\s*(?:dias?|semanas?|quincenas?|mes(?:es)?|anos?|horas?|minutos?|cuotas?|tarjetas?|cuentas?|bolsillos?|opciones?|veces|vez|personas?|amigos?|hijos?|pagos?|deudas?|metas?)\b/
+const EXPLICIT_MONEY_RAW_RE =
+  /\$|\b(?:k|mil|luca|lucas|luquita|luquitas|millon|millones|palo|palos|m|mm)\b/
+
 export function parseAmounts(text: string): AmountEntity[] {
   if (text === '') return []
 
@@ -477,5 +485,8 @@ export function parseAmounts(text: string): AmountEntity[] {
     consumedUntil = candidate.end
   }
 
-  return applyArithmetic(prepared, amounts)
+  return applyArithmetic(prepared, amounts).filter((item) => {
+    if (item.value >= 100 || EXPLICIT_MONEY_RAW_RE.test(item.raw)) return true
+    return !NON_MONEY_COUNT_AFTER_RE.test(prepared.slice(item.end))
+  })
 }

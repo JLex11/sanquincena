@@ -320,6 +320,42 @@ export const CATEGORY_ALIASES: ReadonlyArray<{ alias: string; category: string }
     category,
   }))
 
+/**
+ * Brand/merchant aliases kept inside `CATEGORY_ALIASES` for expense creation
+ * (`gasté 30k en Rappi` -> Comida), while read queries use `QuerySpec.search`
+ * so `cuánto gasté en Rappi antier` does not sum the whole parent category.
+ */
+export const MERCHANT_CATEGORY_ALIASES: ReadonlySet<string> = new Set([
+  'rappi',
+  'd1',
+  'ara',
+  'exito',
+  'jumbo',
+  'carulla',
+  'olimpica',
+  'frisby',
+  'crepes',
+  'corral',
+  'tostao',
+  'uber',
+  'didi',
+  'indriver',
+  'indrive',
+  'cabify',
+  'picap',
+  'claro',
+  'movistar',
+  'tigo',
+  'wom',
+  'etb',
+  'epm',
+  'enel',
+  'codensa',
+  'vanti',
+  'netflix',
+  'spotify',
+])
+
 const FREQUENCY_MARKER_SOURCE: ReadonlyArray<readonly [string, MovementFrequency]> = [
   ['por unica vez', 'once'],
   ['solo esta vez', 'once'],
