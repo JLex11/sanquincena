@@ -702,6 +702,7 @@ export function LineaTemporalScreen({
   const [overdueBeforeISO, setOverdueBeforeISO] = useState(initialOverdueBeforeISO)
   const initialMonthKey = route.params?.initialMonthKey
   const initialCategory = route.params?.initialCategory
+  const initialSearch = route.params?.initialSearch
   const initialRange = route.params?.initialRange
 
   const [filter, setFilter] = useState<TimelineFilterValue>(() => initialFilter ?? 'all')
@@ -710,6 +711,7 @@ export function LineaTemporalScreen({
   )
   const [monthKey, setMonthKey] = useState<string | undefined>(() => initialMonthKey)
   const [category, setCategory] = useState<string | undefined>(() => initialCategory)
+  const [search, setSearch] = useState<string | undefined>(() => initialSearch)
   const [range, setRange] = useState(initialRange)
   const [paymentError, setPaymentError] = useState<string | null>(null)
 
@@ -727,10 +729,19 @@ export function LineaTemporalScreen({
     recordStatus,
     monthKey,
     category,
+    search,
     range,
     overdueBeforeISO,
   })
-  latestCriteriaRef.current = { filter, recordStatus, monthKey, category, range, overdueBeforeISO }
+  latestCriteriaRef.current = {
+    filter,
+    recordStatus,
+    monthKey,
+    category,
+    search,
+    range,
+    overdueBeforeISO,
+  }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: A repeated link restores a cleared filter.
   useEffect(() => {
@@ -768,6 +779,13 @@ export function LineaTemporalScreen({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
   useEffect(() => {
+    if (initialSearch === latestCriteriaRef.current.search) return
+    animateNextReplaceRef.current = true
+    setSearch(initialSearch)
+  }, [initialSearch, initialLinkId])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: initialLinkId re-applies the route filter when a new link arrives
+  useEffect(() => {
     const currentRange = latestCriteriaRef.current.range
     if (
       currentRange?.startISO === initialRange?.startISO &&
@@ -780,8 +798,8 @@ export function LineaTemporalScreen({
   }, [initialRange, initialLinkId])
 
   const filterCriteria = useMemo<TimelineFilterCriteria>(
-    () => ({ filter, recordStatus, monthKey, category, range, overdueBeforeISO }),
-    [filter, recordStatus, monthKey, category, range, overdueBeforeISO],
+    () => ({ filter, recordStatus, monthKey, category, search, range, overdueBeforeISO }),
+    [filter, recordStatus, monthKey, category, search, range, overdueBeforeISO],
   )
   // The embedded copy edits the original timeline route, never the active detail's params.
   const updateOrigin = useCallback(
@@ -804,9 +822,10 @@ export function LineaTemporalScreen({
     if (recordStatus === 'pending') parts.push('Pendiente')
     if (monthKey) parts.push(formatMonthKeyLabel(monthKey))
     if (category?.trim()) parts.push(category.trim())
+    if (search?.trim()) parts.push(search.trim())
     if (range) parts.push(formatDateRangeLabel(range))
     return parts
-  }, [recordStatus, monthKey, category, range, overdueBeforeISO])
+  }, [recordStatus, monthKey, category, search, range, overdueBeforeISO])
 
   const activeFilterSummary = activeFilterParts.join(' · ')
 
@@ -912,6 +931,7 @@ export function LineaTemporalScreen({
       !current.recordStatus &&
       !current.monthKey &&
       !current.category &&
+      !current.search &&
       !current.range &&
       !current.overdueBeforeISO
     )
@@ -921,6 +941,7 @@ export function LineaTemporalScreen({
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
+    setSearch(undefined)
     setRange(undefined)
     updateOrigin({ filter: current.filter })
   }, [updateOrigin])
@@ -933,6 +954,7 @@ export function LineaTemporalScreen({
       !current.recordStatus &&
       !current.monthKey &&
       !current.category &&
+      !current.search &&
       !current.range
     ) {
       return
@@ -943,6 +965,7 @@ export function LineaTemporalScreen({
     setRecordStatus(undefined)
     setMonthKey(undefined)
     setCategory(undefined)
+    setSearch(undefined)
     setRange(undefined)
     updateOrigin({ filter: 'all' })
   }, [updateOrigin])
@@ -990,6 +1013,7 @@ export function LineaTemporalScreen({
   const linked = Boolean(
     (initialFilter && initialFilter !== 'all') ||
       initialCategory ||
+      initialSearch ||
       initialMonthKey ||
       initialRange ||
       initialRecordStatus ||

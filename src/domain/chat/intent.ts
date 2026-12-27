@@ -660,6 +660,13 @@ export function classifyIntent(
     }
   }
 
+  const FILTERED_MOVEMENT_QUERY_RE =
+    /\b(?:top\s+\d{1,2}|(?:los\s+|mis\s+)?\d{1,2}\s+(?:gastos|movimientos|compras)\s+(?:mas\s+grandes|mayores)|(?:gastos|movimientos|compras|pagos|ingresos)\s+(?:mayores?|menores?|mas\s+de|menos\s+de|por\s+encima\s+de|por\s+debajo\s+de|arriba\s+de|abajo\s+de|sobre|hasta)\s+(?:a\s+)?\$?\d[\d.,]*(?:\s*(?:k|mil|m|mm|millon(?:es)?|lucas?|palos?))?)\b/
+
+  if (!isBarePaymentCommitment(text) && FILTERED_MOVEMENT_QUERY_RE.test(text)) {
+    return { intent: 'query_movements', confidence: 0.85, reason: 'query_movements' }
+  }
+
   if (!isBarePaymentCommitment(text) && isInterrogative(text)) {
     const query = firstQueryIntent(text)
     if (query) return query

@@ -358,22 +358,46 @@ function matchesPocket(entry: QueryLedgerEntry, pocketId: QuerySpec['pocketId'])
   return entry.pocketId === pocketId
 }
 
-function matchesSearch(entry: QueryLedgerEntry, search: string | undefined): boolean {
+function matchesTextQuery(haystack: string, search: string | undefined): boolean {
   const trimmed = search?.trim()
   if (!trimmed) return true
   const query = normalizeText(trimmed).text.trim()
   if (query.length === 0) return true
-  const title = normalizeText(entry.title).text.trim()
-  if (title.includes(query)) return true
+  const target = normalizeText(haystack).text.trim()
+  if (target.includes(query)) return true
   const tokens = query.split(/\s+/).filter((token) => token.length >= 2)
-  return tokens.length > 0 && tokens.every((token) => title.includes(token))
+  return tokens.length > 0 && tokens.every((token) => target.includes(token))
+}
+
+function matchesSearch(entry: QueryLedgerEntry, search: string | undefined): boolean {
+  return matchesTextQuery(entry.title, search)
+}
+
+function matchesSourceFilter(
+  entry: QueryLedgerEntry,
+  sourceFilter: QuerySpec['sourceFilter'],
+): boolean {
+  if (!sourceFilter) return true
+  if (sourceFilter === 'debt') return entry.source === 'debt'
+  if (sourceFilter === 'recurring') return entry.recurring === true
+  return entry.source !== 'debt' && entry.recurring !== true
 }
 
 function matchesLedgerFilters(entry: QueryLedgerEntry, spec: QuerySpec): boolean {
+  const magnitude = entryMagnitude(entry)
+  if (spec.minAmount !== undefined && magnitude < spec.minAmount) return false
+  if (spec.maxAmount !== undefined && magnitude > spec.maxAmount) return false
+  if (
+    spec.excludeCategory &&
+    categoryMatches(entry.category, bucketOf(entry), spec.excludeCategory)
+  ) {
+    return false
+  }
   return (
     matchesCategory(entry, spec.category) &&
     matchesPocket(entry, spec.pocketId) &&
-    matchesSearch(entry, spec.search)
+    matchesSearch(entry, spec.search) &&
+    matchesSourceFilter(entry, spec.sourceFilter)
   )
 }
 
@@ -860,12 +884,24 @@ function buildMovementEvents(
   }
 
   const sorted = [...activeRows].sort((a, b) => {
+    if (spec.sortBy === 'amount') {
+      const byAmount = entryMagnitude(b) - entryMagnitude(a)
+      if (byAmount !== 0) return byAmount
+      const byDate = b.dateISO.localeCompare(a.dateISO)
+      return byDate !== 0 ? byDate : a.key.localeCompare(b.key)
+    }
     const byDate = a.dateISO.localeCompare(b.dateISO)
     const order = byDate !== 0 ? byDate : a.key.localeCompare(b.key)
     return period.direction === 'future' ? order : -order
   })
 
-  const events: AnswerEvent[] = sorted.slice(0, MAX_MOVEMENT_EVENTS).map((entry) => {
+  const maxRows =
+    spec.limit !== undefined
+      ? Math.max(1, Math.min(MAX_MOVEMENT_EVENTS, Math.floor(spec.limit)))
+      : MAX_MOVEMENT_EVENTS
+  const sliced = sorted.slice(0, maxRows)
+
+  const events: AnswerEvent[] = sliced.map((entry) => {
     const event: AnswerEvent = {
       key: entry.key,
       dateISO: entry.dateISO,
@@ -893,13 +929,14 @@ function buildMovementEvents(
     spec.search,
   )
 
+  const totalRows = spec.limit !== undefined ? sliced : sorted
   const answer: ChatAnswer = {
     kind: 'events',
     title,
     periodLabel: period.label,
     events,
-    total: safeSum(sorted.map((entry) => entryMagnitude(entry))),
-    hasMore: sorted.length > MAX_MOVEMENT_EVENTS,
+    total: safeSum(totalRows.map((entry) => entryMagnitude(entry))),
+    hasMore: sorted.length > maxRows,
     filter: baseFilter(spec, period, dataScope, movementKind),
     scope: dataScope,
   }
@@ -966,17 +1003,75 @@ function groupLedgerByCategory(
   }
 }
 
-function breakdownRows(grouped: GroupedBreakdown, filterBase: AnswerFilter): AnswerBreakdownRow[] {
+function groupLedgerByMerchant(
+  entries: readonly QueryLedgerEntry[],
+  spec: QuerySpec,
+  movementKind: MovementBucket,
+): GroupedBreakdown | null {
+  const grouped = new Map<string, { label: string; amount: number }>()
+  for (const entry of entries) {
+    if (bucketOf(entry) !== movementKind) continue
+    if (!matchesLedgerFilters(entry, spec)) continue
+    const display = entry.title.trim() || 'Sin nombre'
+    const key = normalizeText(display).text.trim() || display.toLowerCase()
+    const magnitude = entryMagnitude(entry)
+    const previous = grouped.get(key)
+    const delta = entry.isReversal ? -magnitude : magnitude
+    if (previous) {
+      previous.amount += delta
+    } else {
+      grouped.set(key, { label: display, amount: delta })
+    }
+  }
+
+  const merchants = [...grouped.values()]
+    .map((row) => ({ label: row.label, amount: finiteOrZero(row.amount) }))
+    .filter((row) => row.amount > 0)
+    .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, 'es'))
+
+  if (merchants.length === 0) return null
+
+  const top = merchants.slice(0, MAX_BREAKDOWN_ROWS)
+  const rest = merchants.slice(MAX_BREAKDOWN_ROWS)
+  const rows = top.map((row) => ({ ...row }))
+  if (rest.length > 0) {
+    rows.push({
+      label: top.some((row) => row.label === 'Otros') ? 'Más comercios' : 'Otros',
+      amount: safeSum(rest.map((row) => row.amount)),
+    })
+  }
+  return {
+    rows,
+    total: safeSum(rows.map((row) => row.amount)),
+    categoryCount: merchants.length,
+  }
+}
+
+function breakdownRows(
+  grouped: GroupedBreakdown,
+  filterBase: AnswerFilter,
+  byMerchant = false,
+): AnswerBreakdownRow[] {
   return grouped.rows.map((row, index) => {
     const share = grouped.total > 0 ? Math.min(1, Math.max(0, row.amount / grouped.total)) : 0
     const filter: AnswerFilter = { ...filterBase }
-    if (index < MAX_BREAKDOWN_ROWS) filter.category = row.label
+    if (index < MAX_BREAKDOWN_ROWS) {
+      if (byMerchant) filter.search = row.label
+      else filter.category = row.label
+    }
     return { label: row.label, amount: row.amount, share, filter }
   })
 }
 
-function breakdownCaption(grouped: GroupedBreakdown, period: QueryPeriod): string {
-  return `${plural(grouped.categoryCount, 'categoría', 'categorías')} · ${period.label}`
+function breakdownCaption(
+  grouped: GroupedBreakdown,
+  period: QueryPeriod,
+  byMerchant = false,
+): string {
+  const noun = byMerchant
+    ? plural(grouped.categoryCount, 'comercio', 'comercios')
+    : plural(grouped.categoryCount, 'categoría', 'categorías')
+  return `${noun} · ${period.label}`
 }
 
 function buildBreakdown(
@@ -988,7 +1083,17 @@ function buildBreakdown(
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
   const movementKind: MovementBucket = spec.movementKind === 'income' ? 'income' : 'expense'
-  const title = movementKind === 'income' ? 'En qué ingresé' : 'En qué gasté'
+  const byMerchant = spec.grouping === 'merchant'
+  const groupEntries = byMerchant ? groupLedgerByMerchant : groupLedgerByCategory
+  const title = byMerchant
+    ? spec.category
+      ? `Por comercio · ${categoryLabel(spec.category, movementKind)}`
+      : movementKind === 'income'
+        ? 'Por concepto'
+        : 'Por comercio'
+    : movementKind === 'income'
+      ? 'En qué ingresé'
+      : 'En qué gasté'
 
   if (scope === 'all') {
     const paidLedger = buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
@@ -1000,8 +1105,8 @@ function buildBreakdown(
       todayISO,
       projection,
     )
-    const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
-    const registeredGrouped = groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+    const paidGrouped = groupEntries(paidLedger.entries, spec, movementKind)
+    const registeredGrouped = groupEntries(registeredLedger.entries, spec, movementKind)
 
     if (paidGrouped === null && registeredGrouped === null) {
       return breakdownClarify(scope, movementKind, period, todayISO)
@@ -1024,16 +1129,21 @@ function buildBreakdown(
       title,
       total: paidRowsGrouped.total,
       scope: 'all',
-      rows: breakdownRows(paidRowsGrouped, baseFilter(spec, period, 'paid', movementKind)),
-      caption: breakdownCaption(paidRowsGrouped, period),
+      rows: breakdownRows(
+        paidRowsGrouped,
+        baseFilter(spec, period, 'paid', movementKind),
+        byMerchant,
+      ),
+      caption: breakdownCaption(paidRowsGrouped, period, byMerchant),
       secondary: {
         scope: 'registered',
         total: registeredRowsGrouped.total,
         rows: breakdownRows(
           registeredRowsGrouped,
           baseFilter(spec, period, 'registered', movementKind),
+          byMerchant,
         ),
-        caption: breakdownCaption(registeredRowsGrouped, period),
+        caption: breakdownCaption(registeredRowsGrouped, period, byMerchant),
       },
       footnote: notes.join(' · '),
     }
@@ -1041,7 +1151,7 @@ function buildBreakdown(
 
   if (scope === 'paid') {
     const paidLedger = buildQueryLedger(state, period.startISO, period.endISO, 'paid', todayISO)
-    const paidGrouped = groupLedgerByCategory(paidLedger.entries, spec, movementKind)
+    const paidGrouped = groupEntries(paidLedger.entries, spec, movementKind)
     const closedScan =
       period.endISO < todayISO
         ? scanRegisteredInClosedPeriod(projection, period, spec, todayISO, movementKind)
@@ -1059,7 +1169,7 @@ function buildBreakdown(
           )
     const registeredGrouped =
       registeredLedger !== undefined
-        ? groupLedgerByCategory(registeredLedger.entries, spec, movementKind)
+        ? groupEntries(registeredLedger.entries, spec, movementKind)
         : null
 
     if (paidGrouped === null && registeredGrouped === null) {
@@ -1078,8 +1188,8 @@ function buildBreakdown(
       title,
       total: paidSafe.total,
       scope: 'paid',
-      rows: breakdownRows(paidSafe, baseFilter(spec, period, 'paid', movementKind)),
-      caption: breakdownCaption(paidSafe, period),
+      rows: breakdownRows(paidSafe, baseFilter(spec, period, 'paid', movementKind), byMerchant),
+      caption: breakdownCaption(paidSafe, period, byMerchant),
     }
     if (registeredGrouped !== null) {
       answer.secondary = {
@@ -1088,8 +1198,9 @@ function buildBreakdown(
         rows: breakdownRows(
           registeredGrouped,
           baseFilter(spec, period, 'registered', movementKind),
+          byMerchant,
         ),
-        caption: breakdownCaption(registeredGrouped, period),
+        caption: breakdownCaption(registeredGrouped, period, byMerchant),
       }
       notes.push('Pagado y registrado se muestran por separado.')
     }
@@ -1105,7 +1216,7 @@ function buildBreakdown(
     todayISO,
     projection,
   )
-  const grouped = groupLedgerByCategory(ledger.entries, spec, movementKind)
+  const grouped = groupEntries(ledger.entries, spec, movementKind)
   if (grouped === null) {
     return breakdownClarify(scope, movementKind, period, todayISO)
   }
@@ -1119,8 +1230,8 @@ function buildBreakdown(
     title,
     total: grouped.total,
     scope,
-    rows: breakdownRows(grouped, baseFilter(spec, period, scope, movementKind)),
-    caption: breakdownCaption(grouped, period),
+    rows: breakdownRows(grouped, baseFilter(spec, period, scope, movementKind), byMerchant),
+    caption: breakdownCaption(grouped, period, byMerchant),
   }
   if (notes.length > 0) answer.footnote = notes.join(' · ')
   return answer
@@ -1262,10 +1373,14 @@ function findNextDebtPayment(
   projection: ProjectionResult,
   state: FinancialState,
   todayISO: string,
+  allowedDebtIds?: ReadonlySet<string>,
 ): { debtId: string; dateISO: string; amount: number; debtName: string } | undefined {
   let candidate: ProjectionResult['timelineEvents'][number] | undefined
   for (const event of projection.timelineEvents ?? []) {
     if (event.source !== 'debt') continue
+    if (allowedDebtIds !== undefined && (!event.debtId || !allowedDebtIds.has(event.debtId))) {
+      continue
+    }
     if (event.paid || event.skipped) continue
     if (event.dateISO < todayISO) continue
     if (!Number.isFinite(event.amount)) continue
@@ -1290,17 +1405,33 @@ function findNextDebtPayment(
 }
 
 function buildDebts(
+  spec: QuerySpec,
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
 ): ChatAnswer {
-  const debts = state.debts.filter((debt) => debt.active && finiteOrZero(debt.balance) > 0)
-  if (debts.length === 0) {
+  const activeDebts = state.debts.filter((debt) => debt.active && finiteOrZero(debt.balance) > 0)
+  if (activeDebts.length === 0) {
     return {
       kind: 'clarify',
       title: 'Sin deudas',
       body: 'No tienes deudas activas con saldo pendiente.',
       suggestions: [],
+    }
+  }
+
+  const filterText = (spec.debtName ?? spec.search)?.trim()
+  const debts = filterText
+    ? activeDebts.filter((debt) => matchesTextQuery(debt.name, filterText))
+    : activeDebts
+  if (debts.length === 0 && filterText) {
+    return {
+      kind: 'clarify',
+      title: withSearchSuffix('Sin deudas', filterText),
+      body: `No encontré una deuda activa que coincida con "${filterText}".`,
+      suggestions: [
+        { label: 'Ver todas las deudas', patch: { debtName: undefined, search: undefined } },
+      ],
     }
   }
 
@@ -1315,20 +1446,31 @@ function buildDebts(
     }
   })
   const total = safeSum(rows.map((row) => row.balance))
+  let caption = plural(rows.length, 'deuda activa', 'deudas activas')
+  if (rows.length === 1 && filterText) {
+    const singleDebt = debts[0]!
+    const parts = [`Cuota ${formatCOP(Math.round(rows[0]!.monthlyPayment))}`]
+    if (finiteOrZero(singleDebt.annualRateEA) > 0) {
+      parts.push(`${Math.round(singleDebt.annualRateEA * 100)}% EA`)
+    }
+    if (singleDebt.paymentDay > 0) parts.push(`Día ${singleDebt.paymentDay}`)
+    caption = parts.join(' · ')
+  }
   const answer: ChatAnswer = {
     kind: 'debts',
-    title: 'Deudas',
+    title: rows.length === 1 && filterText ? rows[0]!.name : withSearchSuffix('Deudas', filterText),
     total,
     rows,
-    caption: plural(rows.length, 'deuda activa', 'deudas activas'),
+    caption,
   }
-  const nextPayment = findNextDebtPayment(projection, state, todayISO)
+  const allowedDebtIds = filterText ? new Set(debts.map((debt) => debt.id)) : undefined
+  const nextPayment = findNextDebtPayment(projection, state, todayISO, allowedDebtIds)
   if (nextPayment) answer.nextPayment = nextPayment
   return answer
 }
 
-function buildReceivables(state: FinancialState): ChatAnswer {
-  const receivables = state.receivables
+function buildReceivables(spec: QuerySpec, state: FinancialState): ChatAnswer {
+  const activeReceivables = state.receivables
     .filter((receivable) => !receivable.collected && receivableRemainingAmount(receivable) > 0)
     .slice()
     .sort(
@@ -1337,12 +1479,28 @@ function buildReceivables(state: FinancialState): ChatAnswer {
         a.debtor.localeCompare(b.debtor, 'es'),
     )
 
-  if (receivables.length === 0) {
+  if (activeReceivables.length === 0) {
     return {
       kind: 'clarify',
       title: 'Sin cobros pendientes',
       body: 'No tienes cuentas por cobrar pendientes.',
       suggestions: [],
+    }
+  }
+
+  const filterText = spec.search?.trim()
+  const receivables = filterText
+    ? activeReceivables.filter((receivable) =>
+        matchesTextQuery(`${receivable.debtor} ${receivable.title}`, filterText),
+      )
+    : activeReceivables
+
+  if (receivables.length === 0 && filterText) {
+    return {
+      kind: 'clarify',
+      title: withSearchSuffix('Sin cobros pendientes', filterText),
+      body: `No hay cobros pendientes que coincidan con "${filterText}".`,
+      suggestions: [{ label: 'Ver todos los cobros', patch: { search: undefined } }],
     }
   }
 
@@ -1353,12 +1511,23 @@ function buildReceivables(state: FinancialState): ChatAnswer {
     amount: receivableRemainingAmount(receivable),
     expectedDateISO: receivable.expectedDateISO,
   }))
+  const firstDebtorKey = rows[0] ? normalizeText(rows[0].debtor).text.trim() : ''
+  const singleDebtor =
+    Boolean(filterText) &&
+    rows.length > 0 &&
+    rows.every((row) => normalizeText(row.debtor).text.trim() === firstDebtorKey)
+  const baseCaption = plural(rows.length, 'cobro pendiente', 'cobros pendientes')
+  const caption = singleDebtor
+    ? `${baseCaption} · Próximo ${formatSpanishDate(rows[0]!.expectedDateISO, 'short')}`
+    : baseCaption
   return {
     kind: 'receivables',
-    title: 'Por cobrar',
+    title: singleDebtor
+      ? `Por cobrar · ${rows[0]!.debtor}`
+      : withSearchSuffix('Por cobrar', filterText),
     total: safeSum(rows.map((row) => row.amount)),
     rows,
-    caption: plural(rows.length, 'cobro pendiente', 'cobros pendientes'),
+    caption,
   }
 }
 
@@ -1426,17 +1595,23 @@ function buildUpcoming(
     .filter((event) => event.scheduledDateISO >= startISO && event.scheduledDateISO <= endISO)
     .filter((event) => event.kind === movementKind)
     .filter((event) => categoryMatches(event.category, movementKind, spec.category))
+    .filter((event) => !spec.pocketId || event.pocketId === spec.pocketId)
+    .filter((event) => matchesTextQuery(event.title, spec.search))
     .sort(
       (a, b) => a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.key.localeCompare(b.key),
     )
 
   if (events.length === 0) {
     const noun = movementKind === 'income' ? 'ingresos' : 'pagos'
+    const baseTitle = movementKind === 'income' ? 'Sin ingresos próximos' : 'Sin pagos próximos'
     return {
       kind: 'clarify',
-      title: movementKind === 'income' ? 'Sin ingresos próximos' : 'Sin pagos próximos',
+      title: withSearchSuffix(baseTitle, spec.search),
       body: `No hay ${noun} programados en los próximos ${horizon} días.`,
       suggestions: [
+        ...(spec.search?.trim() || spec.pocketId
+          ? [{ label: 'Ver todos los próximos', patch: { search: undefined, pocketId: undefined } }]
+          : []),
         { label: 'Próximos 7 días', patch: { horizonDays: 7 } },
         { label: 'Próximos 30 días', patch: { horizonDays: 30 } },
       ],
@@ -1457,13 +1632,18 @@ function buildUpcoming(
     kind: event.kind === 'income' ? 'income' : 'expense',
     source: event.source === 'debt' ? 'debt' : 'rule',
     recordStatus: 'pending',
+    pocketId: event.pocketId,
     unknownAmount: event.historicalAmountUnknown === true,
     ...(event.scheduledDateISO < todayISO ? { overdue: true } : {}),
   }))
 
+  const search = spec.search?.trim()
   return {
     kind: 'events',
-    title: movementKind === 'income' ? 'Próximos ingresos' : 'Próximos pagos',
+    title: withSearchSuffix(
+      movementKind === 'income' ? 'Próximos ingresos' : 'Próximos pagos',
+      search,
+    ),
     events: visibleEvents,
     total,
     hasMore: events.length > MAX_UPCOMING_EVENTS,
@@ -1472,6 +1652,8 @@ function buildUpcoming(
       scope: 'registered',
       kind: movementKind,
       ...(spec.category ? { category: categoryLabel(spec.category, movementKind) } : {}),
+      ...(search ? { search } : {}),
+      ...(spec.pocketId ? { pocketId: spec.pocketId } : {}),
     },
     scope: 'registered',
   }
@@ -1921,8 +2103,8 @@ function buildBaseAnswer(
       spec.dailySpending,
       spec.pocketId,
     )
-  if (spec.kind === 'debts') return buildDebts(state, todayISO, projection)
-  if (spec.kind === 'receivables') return buildReceivables(state)
+  if (spec.kind === 'debts') return buildDebts(spec, state, todayISO, projection)
+  if (spec.kind === 'receivables') return buildReceivables(spec, state)
   if (spec.kind === 'yields') return buildYields(spec, state, todayISO)
   if (spec.kind === 'upcoming') return buildUpcoming(spec, state, todayISO, projection)
   if (spec.kind === 'briefing')

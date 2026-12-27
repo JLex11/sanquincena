@@ -1,6 +1,7 @@
 import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysInMonth } from '../../format'
-import { hasAnyPhrase, MERCHANT_CATEGORY_ALIASES } from '../lexicon'
+import { parseAmounts } from '../amounts'
+import { findCategories, hasAnyPhrase, MERCHANT_CATEGORY_ALIASES } from '../lexicon'
 import {
   isAffirmativeSi,
   type NormalizedToken,
@@ -603,6 +604,7 @@ function detectKind(text: string): QueryKind {
   // the balance marker "cuanto me queda").
   if (hasAnyPhrase(text, SAFE_TO_SPEND_MARKERS)) return 'safe_to_spend'
   if (hasAnyPhrase(text, PAYDAY_MARKERS)) return 'upcoming'
+  if (MERCHANT_BREAKDOWN_RE.test(text)) return 'breakdown'
   if (hasAnyPhrase(text, BREAKDOWN_MARKERS)) return 'breakdown'
   if (hasAnyPhrase(text, TREND_MARKERS)) return 'trend'
   if (hasAnyPhrase(text, YIELD_MARKERS)) return 'yields'
@@ -780,7 +782,59 @@ function resolvePeriod(
   return undefined
 }
 
+const MERCHANT_BREAKDOWN_RE =
+  /\b(?:por\s+comercios?|en\s+que\s+(?:comercios|sitios|lugares|tiendas|establecimientos)|donde\s+gaste\s+mas)\b/
+const TOP_LIMIT_RE =
+  /\b(?:top\s+(\d{1,2})|(?:los\s+|mis\s+)?(\d{1,2})\s+(?:gastos|movimientos|compras)\s+(?:mas\s+grandes|mayores))\b/
+const MIN_AMOUNT_RE =
+  /\b(?:mayores?|mas\s+de|por\s+encima\s+de|arriba\s+de|sobre)\s+(?:a\s+)?(\$?\d[\d.,]*(?:\s*(?:k|mil|m|mm|millon(?:es)?|lucas?|palos?))?)\b/
+const MAX_AMOUNT_RE =
+  /\b(?:menores?|menos\s+de|por\s+debajo\s+de|abajo\s+de|hasta)\s+(?:a\s+)?(\$?\d[\d.,]*(?:\s*(?:k|mil|m|mm|millon(?:es)?|lucas?|palos?))?)\b/
+const RECURRING_SOURCE_RE = /\b(?:gastos?\s+fijos?|pagos?\s+fijos?|recurrentes?)\b/
+const ONCE_SOURCE_RE = /\b(?:gastos?\s+puntuales?|gastos?\s+hormiga|gastos?\s+ocasionales?)\b/
+const EXCLUDE_CATEGORY_RE =
+  /\b(?:sin\s+contar|excepto|excluyendo)\s+(?:el\s+|la\s+|los\s+|las\s+)?([a-z]+)/
+
+function parseBoundAmount(raw: string | undefined): number | undefined {
+  if (!raw) return undefined
+  const entity = parseAmounts(raw)[0]
+  if (!entity || entity.value <= 0) return undefined
+  return Math.round(entity.ambiguous && entity.value < 1000 ? entity.value * 1_000 : entity.value)
+}
+
+function extractTopLimit(text: string): { limit: number; sortBy: 'amount' } | undefined {
+  const match = TOP_LIMIT_RE.exec(text)
+  if (!match) return undefined
+  const parsed = Number.parseInt(match[1] ?? match[2] ?? '', 10)
+  if (!Number.isInteger(parsed) || parsed < 1) return undefined
+  return { limit: Math.min(20, parsed), sortBy: 'amount' }
+}
+
+function extractAmountBounds(text: string): { minAmount?: number; maxAmount?: number } {
+  const minAmount = parseBoundAmount(MIN_AMOUNT_RE.exec(text)?.[1])
+  const maxAmount = parseBoundAmount(MAX_AMOUNT_RE.exec(text)?.[1])
+  return {
+    ...(minAmount !== undefined ? { minAmount } : {}),
+    ...(maxAmount !== undefined ? { maxAmount } : {}),
+  }
+}
+
+function extractSourceFilter(text: string): QuerySpec['sourceFilter'] {
+  if (RECURRING_SOURCE_RE.test(text)) return 'recurring'
+  if (ONCE_SOURCE_RE.test(text)) return 'once'
+  return undefined
+}
+
+function extractExcludeCategory(text: string): string | undefined {
+  const raw = EXCLUDE_CATEGORY_RE.exec(text)?.[1]
+  if (!raw) return undefined
+  return findCategories(raw)[0]?.category
+}
+
 function detectGrouping(text: string, kind: QueryKind): QuerySpec['grouping'] {
+  if (MERCHANT_BREAKDOWN_RE.test(text) && (kind === 'breakdown' || kind === 'movements')) {
+    return 'merchant'
+  }
   if (kind === 'breakdown') return 'category'
   if (kind === 'trend' || hasAnyPhrase(text, TREND_MARKERS)) return 'month'
   return 'none'
@@ -940,6 +994,13 @@ export function parseQuerySpec(
     }
   }
 
+  const topLimit = whatIf === null ? extractTopLimit(normalized) : undefined
+  const amountBounds = whatIf === null ? extractAmountBounds(normalized) : {}
+  const hasFilterBound =
+    topLimit !== undefined ||
+    amountBounds.minAmount !== undefined ||
+    amountBounds.maxAmount !== undefined
+
   // A what-if carries its own signal (conditional verb + amount), so it must
   // not be rejected by the registration/query-marker guards below.
   if (whatIf === null && !futureProjection && !isAffordability) {
@@ -957,6 +1018,7 @@ export function parseQuerySpec(
     if (
       entities.amounts.length > 0 &&
       !periodOnlyNumbers &&
+      !hasFilterBound &&
       !hasAnyPhrase(normalized, STRICT_QUERY_MARKERS) &&
       !hasAnyPhrase(normalized, EXTRA_QUERY_SIGNALS)
     ) {
@@ -995,6 +1057,16 @@ export function parseQuerySpec(
   if ((isIncomeVsExpense || isMultiMonthSpan) && kind === 'movements') {
     kind = 'trend'
   }
+  if (topLimit !== undefined && (kind === 'movements' || kind === 'events')) {
+    kind = 'events'
+  }
+  if (
+    (amountBounds.minAmount !== undefined || amountBounds.maxAmount !== undefined) &&
+    kind === 'movements' &&
+    !hasAnyPhrase(normalized, ['cuanto', 'total', 'suma'])
+  ) {
+    kind = 'events'
+  }
   const measure = detectMeasure(normalized)
   if (
     measure !== undefined &&
@@ -1006,14 +1078,94 @@ export function parseQuerySpec(
   const detectedMovementKind = isIncomeVsExpense
     ? undefined
     : detectMovementKind(normalized, entities, tokenTexts)
+  const TRAILING_ENTITY_PERIOD_RE =
+    /\s+(?:hoy|ayer|antier|anteayer|ahora|actualmente|este\s+mes|el\s+mes\s+pasado|esta\s+semana|la\s+semana\s+pasada|esta\s+quincena)$/
+  const DEBT_FILTER_RE =
+    /(?:debo|deuda|saldo|falta|pendiente)\s+(?:de\s+|en\s+|con\s+)?(?:la\s+|el\s+|mi\s+)?(?:tarjeta\s+)?([a-z0-9][a-z0-9 ]{1,24})$/
+  const RECEIVABLE_FILTER_RE =
+    /(?:me\s+debe|me\s+deben|cobro\s+de|cobrar(?:le)?\s+a|prest[eo]\s+a)\s+(?:el\s+|la\s+)?([a-z0-9][a-z0-9 ]{1,24})$/
+  const DEBT_FILTER_NOISE = new Set([
+    'deuda',
+    'deudas',
+    'tarjeta',
+    'tarjetas',
+    'cuota',
+    'cuotas',
+    'todo',
+    'todos',
+    'mes',
+    'hoy',
+    'total',
+    'pagar',
+    'plata',
+    'dinero',
+    'ahora',
+    'actualmente',
+    'pendiente',
+    'pendientes',
+    'saldo',
+  ])
+  const RECEIVABLE_FILTER_NOISE = new Set([
+    'alguien',
+    'gente',
+    'todos',
+    'todo',
+    'plata',
+    'dinero',
+    'mes',
+    'hoy',
+    'ayer',
+    'ahora',
+    'actualmente',
+    'cobrar',
+    'cobro',
+    'cobros',
+  ])
+
+  function cleanExtractedEntity(
+    raw: string | undefined,
+    noise: ReadonlySet<string>,
+  ): string | undefined {
+    if (!raw) return undefined
+    let cleaned = raw.trim().replace(TRAILING_ENTITY_PERIOD_RE, '').trim()
+    cleaned = cleaned.replace(/^(?:la|el|mi|mis|de|del|en|con|a)\s+/g, '').trim()
+    if (cleaned.length < 2 || noise.has(cleaned)) return undefined
+    const tokens = cleaned.split(/\s+/)
+    if (tokens.every((token) => noise.has(token))) return undefined
+    return cleaned
+  }
+
+  function extractDebtFilter(normalized: string): string | undefined {
+    const match = DEBT_FILTER_RE.exec(normalized)
+    return cleanExtractedEntity(match?.[1], DEBT_FILTER_NOISE)
+  }
+
+  function extractReceivableFilter(normalized: string): string | undefined {
+    const match = RECEIVABLE_FILTER_RE.exec(normalized)
+    return cleanExtractedEntity(match?.[1], RECEIVABLE_FILTER_NOISE)
+  }
+
   const merchantEntity =
-    explicitCategory === undefined && (kind === 'movements' || kind === 'events')
+    explicitCategory === undefined &&
+    (kind === 'movements' || kind === 'events' || kind === 'upcoming')
       ? entities.categories.find((item) => MERCHANT_CATEGORY_ALIASES.has(item.alias))
       : undefined
-  const search = merchantEntity?.alias
-  const category = merchantEntity
+  const debtNameFilter =
+    whatIf === null && kind === 'debts' ? extractDebtFilter(normalized) : undefined
+  const receivableSearchFilter =
+    whatIf === null && kind === 'receivables' ? extractReceivableFilter(normalized) : undefined
+  const search = merchantEntity?.alias ?? receivableSearchFilter
+  const sourceFilter = whatIf === null ? extractSourceFilter(normalized) : undefined
+  const excludeCategory = whatIf === null ? extractExcludeCategory(normalized) : undefined
+  const rawCategory = merchantEntity
     ? undefined
     : (explicitCategory ?? entities.categories[0]?.category)
+  const category =
+    rawCategory !== undefined &&
+    excludeCategory !== undefined &&
+    rawCategory.toLowerCase() === excludeCategory.toLowerCase()
+      ? undefined
+      : rawCategory
   // A bare category noun ("comida") names expense movements of that
   // category (or income for the Ingresos category), never a net clarify.
   const bareCategoryMovementKind =
@@ -1023,7 +1175,9 @@ export function parseQuerySpec(
         : ('expense' as const)
       : undefined
   const movementKind =
-    measure === 'largest_expense' ? 'expense' : (detectedMovementKind ?? bareCategoryMovementKind)
+    measure === 'largest_expense' || topLimit !== undefined
+      ? 'expense'
+      : (detectedMovementKind ?? bareCategoryMovementKind)
   // movementKind only feeds movement-consuming builders (movements,
   // breakdown, trend, events, upcoming). Carrying it on debts/balance/
   // yields/... specs would leak an expense verb ("debo", "llevo") into
@@ -1068,12 +1222,18 @@ export function parseQuerySpec(
     ...(pocketId !== undefined ? { pocketId } : {}),
     ...(horizonDays !== undefined || kind === 'upcoming' ? { horizonDays: horizonDays ?? 30 } : {}),
     grouping,
+    ...(amountBounds.minAmount !== undefined ? { minAmount: amountBounds.minAmount } : {}),
+    ...(amountBounds.maxAmount !== undefined ? { maxAmount: amountBounds.maxAmount } : {}),
+    ...(topLimit !== undefined ? { limit: topLimit.limit, sortBy: topLimit.sortBy } : {}),
+    ...(sourceFilter !== undefined ? { sourceFilter } : {}),
+    ...(excludeCategory !== undefined ? { excludeCategory } : {}),
     ...(scope !== undefined ? { scope } : {}),
     ...(explicitNet !== undefined ? { explicitNet } : {}),
     ...(measure !== undefined ? { measure } : {}),
     ...(comparePreviousPhrase ? { compare: 'previous_period' as const } : {}),
     ...(comparison.comparePeriod !== undefined ? { comparePeriod: comparison.comparePeriod } : {}),
     ...(affordabilityAmount !== undefined ? { whatIfAmount: affordabilityAmount } : {}),
+    ...(debtNameFilter !== undefined && whatIf === null ? { debtName: debtNameFilter } : {}),
     ...(whatIf !== null
       ? {
           whatIfAmount: whatIf.amount,

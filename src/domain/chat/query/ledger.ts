@@ -41,6 +41,7 @@ function isRealISODate(value: unknown): value is string {
 interface ScheduledLookup {
   debtsById: ReadonlyMap<string, FinancialState['debts'][number]>
   receivablesById: ReadonlyMap<string, FinancialState['receivables'][number]>
+  rulesById: ReadonlyMap<string, FinancialState['rules'][number]>
 }
 
 /** Only expose a planned date when it is known, valid and differs from the effective one. */
@@ -97,6 +98,10 @@ function paidEntry(
   if (entry.kind.endsWith('_reversal')) {
     result.isReversal = true
     if (entry.reversesId) result.reversesId = entry.reversesId
+  }
+  if (entry.kind.startsWith('rule_payment') && entry.sourceId !== undefined) {
+    const rule = lookup.rulesById.get(entry.sourceId)
+    if (rule) result.recurring = rule.frequency !== 'once'
   }
   return result
 }
@@ -164,9 +169,11 @@ function buildPaid(
 ): QueryLedger {
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
+  const rulesById = new Map(state.rules.map((rule) => [rule.id, rule]))
   const lookup: ScheduledLookup = {
     debtsById: new Map(state.debts.map((debt) => [debt.id, debt])),
     receivablesById: new Map(state.receivables.map((receivable) => [receivable.id, receivable])),
+    rulesById: new Map(state.rules.map((rule) => [rule.id, rule])),
   }
 
   for (const entry of economicEntriesOverlappingRange(state, startISO, endISO, view)) {
@@ -226,6 +233,7 @@ function buildRegistered(
       : projectCashFlow(state, { startDateISO: startISO, horizonDays, includePoints: false })
   const entries: QueryLedgerEntry[] = []
   const omissions: QueryLedgerOmissions = { ...EMPTY_OMISSIONS }
+  const rulesById = new Map(state.rules.map((rule) => [rule.id, rule]))
 
   for (const event of timelineEventsInRange(effectiveProjection, startISO, endISO)) {
     if (event.source === 'transfer') {
@@ -264,6 +272,10 @@ function buildRegistered(
       signedAmount,
     }
     if (event.scheduledDateISO < todayISO) entry.overdue = true
+    if (event.ruleId !== undefined) {
+      const rule = rulesById.get(event.ruleId)
+      if (rule) entry.recurring = rule.frequency !== 'once'
+    }
     entries.push(entry)
   }
 

@@ -124,7 +124,18 @@ export interface QuerySpec {
   search?: string
   pocketId?: PocketId
   horizonDays?: number
-  grouping?: 'none' | 'category' | 'month'
+  grouping?: 'none' | 'category' | 'month' | 'merchant'
+  /** Inclusive lower/upper magnitude bounds for movements/events/breakdown. */
+  minAmount?: number
+  maxAmount?: number
+  /** Maximum rows returned by events queries (e.g. top 5 expenses). */
+  limit?: number
+  /** Ordering for events queries. Defaults to chronological date order. */
+  sortBy?: 'date' | 'amount'
+  /** Filter movements by recurrence/debt source. */
+  sourceFilter?: 'recurring' | 'once' | 'debt'
+  /** Exclude movements belonging to this category. */
+  excludeCategory?: string
   /**
    * 'paid' reads the ledger; 'registered' reads pending plans from the
    * projection; 'all' returns both separated. The verb decides the default.
@@ -480,6 +491,8 @@ export interface QueryLedgerEntry extends AnswerEvent {
   ledgerEntryId?: string
   /** Ledger row this entry reverses, when known. */
   reversesId?: string
+  /** True when backed by a recurring rule (`frequency !== 'once'`). */
+  recurring?: boolean
 }
 
 export interface QueryLedgerOmissions {

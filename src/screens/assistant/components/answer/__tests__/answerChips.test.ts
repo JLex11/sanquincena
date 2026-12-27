@@ -43,7 +43,12 @@ describe('answer quick chips (Fase 1)', () => {
       ...baseMetric,
       filter: { ...baseMetric.filter, category: 'Comida' },
     }
-    expect(metricQuickChips(filteredMetric, TODAY)[0]?.label).toBe('Ver lista')
+    expect(metricQuickChips(filteredMetric, TODAY).map((c) => c.label)).toEqual([
+      'Ver lista',
+      'Por comercio',
+      'Semana pasada',
+      'Mes pasado',
+    ])
   })
 
   test('breakdownQuickChips and eventsQuickChips switch views and periods', () => {
@@ -68,6 +73,30 @@ describe('answer quick chips (Fase 1)', () => {
     }
     expect(breakdownQuickChips(breakdown, TODAY).map((c) => c.label)).toEqual([
       'Ver lista',
+      'Por comercio',
+      'Este mes',
+      'Mes pasado',
+    ])
+
+    const merchantBreakdown: Extract<ChatAnswer, { kind: 'breakdown' }> = {
+      ...breakdown,
+      title: 'Por comercio',
+      rows: [
+        {
+          label: 'Rappi',
+          amount: 200_000,
+          share: 1,
+          filter: {
+            kind: 'expense',
+            search: 'Rappi',
+            period: { startISO: '2026-12-07', endISO: '2026-12-13' },
+          },
+        },
+      ],
+    }
+    expect(breakdownQuickChips(merchantBreakdown, TODAY).map((c) => c.label)).toEqual([
+      'Ver lista',
+      'Por categoría',
       'Este mes',
       'Mes pasado',
     ])

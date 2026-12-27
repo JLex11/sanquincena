@@ -80,6 +80,8 @@ export function buildCloudSystemPrompt(): string {
     '- Si el usuario nombra un comercio o concepto específico, usa search con ese término exacto (sin artículos ni preposiciones). No fuerces category si el término es un comercio salvo que sea inequívoco.',
     '- Para "cuánto gasté/ingresé" usa queryKind="movements" con movementKind="expense" o "income". Para listarlos usa queryKind="events".',
     '- Para saldo actual usa queryKind="balance"; para disponible hasta próximo pago usa "safe_to_spend"; para deudas usa "debts"; para cobros/préstamos por cobrar usa "receivables".',
+    '- Para deudas de una tarjeta/entidad puntual usa queryKind="debts" con debtName; para cobros de una persona o concepto puntual usa queryKind="receivables" con search; para próximos pagos puntuales o de un bolsillo usa queryKind="upcoming" con search y/o pocket.',
+    '- Para ranking por comercio usa queryKind="breakdown" con grouping="merchant"; para top N gastos usa queryKind="events" con sortBy="amount" y limit; para rangos usa minAmount/maxAmount; para fijos vs puntuales usa sourceFilter="recurring|once|debt"; para excluir una categoría usa excludeCategory.',
     '- Si una pregunta usa términos ambiguos en Colombia como "cuál es mi débito" (puede ser saldo de cuenta operativa/débito o deudas), devuelve kind="clarify" con un título breve, una pregunta corta y 2 sugerencias con sus query (ej. saldo operativa vs deudas).',
     '- Usa el contexto de turnos recientes para resolver follow-ups como "¿y ayer?" o "¿y en transporte?".',
     'Reglas para acciones (kind="action"):',

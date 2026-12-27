@@ -426,6 +426,9 @@ export function templatizeCloudSuccess(
     if (
       payload.whatIfAmount !== undefined ||
       payload.horizonDays !== undefined ||
+      payload.minAmount !== undefined ||
+      payload.maxAmount !== undefined ||
+      payload.limit !== undefined ||
       (payload.debtName !== undefined && payload.debtName.trim() !== '')
     ) {
       return null

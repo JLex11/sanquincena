@@ -71,4 +71,13 @@ describe('answerFilterToTimelineParams', () => {
     expect(params.initialRecordStatus).toBeUndefined()
     expect(params.initialMonthKey).toBeUndefined()
   })
+
+  test('propagates trimmed search filter to initialSearch', () => {
+    const params = answerFilterToTimelineParams({
+      kind: 'expense',
+      search: '  Rappi  ',
+    })
+    expect(params.initialSearch).toBe('Rappi')
+    expect(answerFilterToTimelineParams({ search: '   ' }).initialSearch).toBeUndefined()
+  })
 })

@@ -220,6 +220,7 @@ export type TimelineFilterParams = {
   initialOverdueBeforeISO?: string
   initialMonthKey?: string
   initialCategory?: string
+  initialSearch?: string
   initialRange?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 

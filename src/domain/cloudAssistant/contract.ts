@@ -82,6 +82,9 @@ export const CLOUD_SCOPES = ['paid', 'registered', 'all'] as const
 export const CLOUD_COMPARES = ['previous_period', 'same_period_last_year'] as const
 export const CLOUD_MEASURES = ['average_daily', 'largest_expense', 'savings'] as const
 export const CLOUD_WHAT_IF_MODES = ['expense', 'income', 'debt_payment'] as const
+export const CLOUD_GROUPINGS = ['none', 'category', 'month', 'merchant'] as const
+export const CLOUD_SORT_BY = ['date', 'amount'] as const
+export const CLOUD_SOURCE_FILTERS = ['recurring', 'once', 'debt'] as const
 
 export interface CloudQueryPayload {
   queryKind: CloudQueryKind
@@ -91,11 +94,18 @@ export interface CloudQueryPayload {
   periodLabel?: string
   movementKind?: 'income' | 'expense'
   category?: CanonicalCategory
+  excludeCategory?: CanonicalCategory
   search?: string
   pocket?: string
   scope?: 'paid' | 'registered' | 'all'
   compare?: 'previous_period' | 'same_period_last_year'
   horizonDays?: number
+  grouping?: 'none' | 'category' | 'month' | 'merchant'
+  minAmount?: number
+  maxAmount?: number
+  limit?: number
+  sortBy?: 'date' | 'amount'
+  sourceFilter?: 'recurring' | 'once' | 'debt'
   measure?: 'average_daily' | 'largest_expense' | 'savings'
   whatIfAmount?: number
   whatIfMode?: 'expense' | 'income' | 'debt_payment'
@@ -147,11 +157,18 @@ const QUERY_SCHEMA = {
     periodLabel: { type: 'STRING' },
     movementKind: { type: 'STRING', enum: ['income', 'expense'] },
     category: { type: 'STRING', enum: [...CANONICAL_CATEGORIES] },
+    excludeCategory: { type: 'STRING', enum: [...CANONICAL_CATEGORIES] },
     search: { type: 'STRING' },
     pocket: { type: 'STRING' },
     scope: { type: 'STRING', enum: [...CLOUD_SCOPES] },
     compare: { type: 'STRING', enum: [...CLOUD_COMPARES] },
     horizonDays: { type: 'INTEGER' },
+    grouping: { type: 'STRING', enum: [...CLOUD_GROUPINGS] },
+    minAmount: { type: 'NUMBER' },
+    maxAmount: { type: 'NUMBER' },
+    limit: { type: 'INTEGER' },
+    sortBy: { type: 'STRING', enum: [...CLOUD_SORT_BY] },
+    sourceFilter: { type: 'STRING', enum: [...CLOUD_SOURCE_FILTERS] },
     measure: { type: 'STRING', enum: [...CLOUD_MEASURES] },
     whatIfAmount: { type: 'NUMBER' },
     whatIfMode: { type: 'STRING', enum: [...CLOUD_WHAT_IF_MODES] },
@@ -221,6 +238,9 @@ const SCOPE_SET = new Set<string>(CLOUD_SCOPES)
 const COMPARE_SET = new Set<string>(CLOUD_COMPARES)
 const MEASURE_SET = new Set<string>(CLOUD_MEASURES)
 const WHAT_IF_MODE_SET = new Set<string>(CLOUD_WHAT_IF_MODES)
+const GROUPING_SET = new Set<string>(CLOUD_GROUPINGS)
+const SORT_BY_SET = new Set<string>(CLOUD_SORT_BY)
+const SOURCE_FILTER_SET = new Set<string>(CLOUD_SOURCE_FILTERS)
 
 const QUERY_ALLOWED_KEYS = new Set([
   'queryKind',
@@ -230,11 +250,18 @@ const QUERY_ALLOWED_KEYS = new Set([
   'periodLabel',
   'movementKind',
   'category',
+  'excludeCategory',
   'search',
   'pocket',
   'scope',
   'compare',
   'horizonDays',
+  'grouping',
+  'minAmount',
+  'maxAmount',
+  'limit',
+  'sortBy',
+  'sourceFilter',
   'measure',
   'whatIfAmount',
   'whatIfMode',
@@ -383,6 +410,12 @@ function validateQueryPayload(
   ) {
     errors.push(`invalid ${prefix}.category`)
   }
+  if (
+    obj.excludeCategory !== undefined &&
+    (typeof obj.excludeCategory !== 'string' || !CATEGORY_SET.has(obj.excludeCategory))
+  ) {
+    errors.push(`invalid ${prefix}.excludeCategory`)
+  }
   if (obj.scope !== undefined && (typeof obj.scope !== 'string' || !SCOPE_SET.has(obj.scope))) {
     errors.push(`invalid ${prefix}.scope`)
   }
@@ -400,6 +433,39 @@ function validateQueryPayload(
       obj.horizonDays > 365)
   ) {
     errors.push(`invalid ${prefix}.horizonDays`)
+  }
+  if (
+    obj.grouping !== undefined &&
+    (typeof obj.grouping !== 'string' || !GROUPING_SET.has(obj.grouping))
+  ) {
+    errors.push(`invalid ${prefix}.grouping`)
+  }
+  if (obj.minAmount !== undefined && !isPositiveFiniteNumber(obj.minAmount)) {
+    errors.push(`invalid ${prefix}.minAmount`)
+  }
+  if (obj.maxAmount !== undefined && !isPositiveFiniteNumber(obj.maxAmount)) {
+    errors.push(`invalid ${prefix}.maxAmount`)
+  }
+  if (
+    obj.limit !== undefined &&
+    (typeof obj.limit !== 'number' ||
+      !Number.isInteger(obj.limit) ||
+      obj.limit < 1 ||
+      obj.limit > 50)
+  ) {
+    errors.push(`invalid ${prefix}.limit`)
+  }
+  if (
+    obj.sortBy !== undefined &&
+    (typeof obj.sortBy !== 'string' || !SORT_BY_SET.has(obj.sortBy))
+  ) {
+    errors.push(`invalid ${prefix}.sortBy`)
+  }
+  if (
+    obj.sourceFilter !== undefined &&
+    (typeof obj.sourceFilter !== 'string' || !SOURCE_FILTER_SET.has(obj.sourceFilter))
+  ) {
+    errors.push(`invalid ${prefix}.sourceFilter`)
   }
   if (
     obj.measure !== undefined &&

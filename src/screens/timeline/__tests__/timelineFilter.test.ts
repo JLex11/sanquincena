@@ -26,7 +26,17 @@ test('detail pane keeps scheduled range and clears stale link filters when merge
   expect(cleared.initialRecordStatus).toBeUndefined()
   expect(cleared.initialMonthKey).toBeUndefined()
   expect(cleared.initialCategory).toBeUndefined()
+  expect(cleared.initialSearch).toBeUndefined()
   expect(cleared.initialOverdueBeforeISO).toBeUndefined()
+})
+
+test('matchesTimelineFilter filters titles by normalized search query', () => {
+  const event = makeEvent({ title: 'Éxito Almuerzo Ejecutivo' })
+  expect(matchesTimelineFilter(event, { filter: 'all', search: 'exito' })).toBe(true)
+  expect(matchesTimelineFilter(event, { filter: 'all', search: 'almuerzo exito' })).toBe(true)
+  expect(matchesTimelineFilter(event, { filter: 'all', search: 'rappi' })).toBe(false)
+  expect(matchesTimelineFilter(event, { filter: 'all', search: '   ' })).toBe(true)
+  expect(timelineRouteParams({ filter: 'expense', search: 'Rappi' }).initialSearch).toBe('Rappi')
 })
 
 function makeEvent(overrides: Partial<TimelineEvent> = {}): TimelineEvent {

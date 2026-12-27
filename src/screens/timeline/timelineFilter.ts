@@ -10,6 +10,7 @@ export interface TimelineFilterCriteria {
   overdueBeforeISO?: string
   monthKey?: string
   category?: string
+  search?: string
   range?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 
@@ -20,6 +21,7 @@ export function timelineRouteParams(criteria: TimelineFilterCriteria): TimelineF
     initialRecordStatus: criteria.recordStatus,
     initialMonthKey: criteria.monthKey,
     initialCategory: criteria.category,
+    initialSearch: criteria.search,
     initialRange: criteria.range,
     initialOverdueBeforeISO: criteria.overdueBeforeISO,
   }
@@ -90,6 +92,20 @@ export function matchesTimelineFilter(
     ) !== normalizeCategory(event.kind === 'expense' ? expenseCategory(category) : category)
   ) {
     return false
+  }
+
+  const search = criteria.search?.trim()
+  if (search) {
+    const query = normalizeCategory(search)
+    if (query.length > 0) {
+      const title = normalizeCategory(event.title)
+      if (!title.includes(query)) {
+        const tokens = query.split(/\s+/).filter((token) => token.length >= 2)
+        if (tokens.length === 0 || !tokens.every((token) => title.includes(token))) {
+          return false
+        }
+      }
+    }
   }
 
   if (criteria.range) {

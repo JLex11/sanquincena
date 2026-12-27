@@ -50,6 +50,15 @@ export function metricQuickChips(answer: MetricAnswerData, todayISO?: string): A
       label: 'Ver lista',
       patch: { kind: 'events', grouping: 'none', compare: undefined, comparePeriod: undefined },
     })
+    chips.push({
+      label: 'Por comercio',
+      patch: {
+        kind: 'breakdown',
+        grouping: 'merchant',
+        compare: undefined,
+        comparePeriod: undefined,
+      },
+    })
   } else {
     chips.push({
       label: 'Por categoría',
@@ -70,11 +79,31 @@ export function breakdownQuickChips(
   todayISO?: string,
 ): AnswerQuickChip[] {
   const currentPeriod = answer.rows[0]?.filter.period ?? answer.secondary?.rows[0]?.filter.period
+  const byMerchant = Boolean(answer.rows[0]?.filter.search && !answer.rows[0]?.filter.category)
   const chips: AnswerQuickChip[] = [
     {
       label: 'Ver lista',
       patch: { kind: 'events', grouping: 'none', compare: undefined, comparePeriod: undefined },
     },
+    byMerchant
+      ? {
+          label: 'Por categoría',
+          patch: {
+            kind: 'breakdown',
+            grouping: 'category',
+            compare: undefined,
+            comparePeriod: undefined,
+          },
+        }
+      : {
+          label: 'Por comercio',
+          patch: {
+            kind: 'breakdown',
+            grouping: 'merchant',
+            compare: undefined,
+            comparePeriod: undefined,
+          },
+        },
   ]
   chips.push(...quickPeriodChips(currentPeriod, todayISO))
   return chips
