@@ -98,6 +98,8 @@ function CloudAssistantSection() {
     saveApiKey,
     clearApiKey,
     testConnection,
+    learnedPatterns,
+    clearLearnedPatterns,
   } = useCloudAssistant()
   const { colors, spacing, typography } = useTheme()
   const [editingKey, setEditingKey] = useState(false)
@@ -290,6 +292,20 @@ function CloudAssistantSection() {
         >
           {testResult.message}
         </Text>
+      ) : null}
+
+      {learnedPatterns.length > 0 ? (
+        <View layout={{ gap: spacing.xs }}>
+          <Text
+            color={colors.onSurfaceVariant}
+            fontSize={typography.bodySm.fontSize}
+            lineHeight={typography.bodySm.lineHeight}
+            fontWeight={typography.bodySm.fontWeight}
+          >
+            {`Frases aprendidas localmente: ${learnedPatterns.length}`}
+          </Text>
+          <DangerAction title="Olvidar frases aprendidas" onConfirm={clearLearnedPatterns} />
+        </View>
       ) : null}
     </View>
   )

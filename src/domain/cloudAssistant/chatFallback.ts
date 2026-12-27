@@ -98,7 +98,7 @@ const PERIOD_PHRASES: Record<CloudPeriodPreset, string> = {
   all_time: 'todo el historial',
 }
 
-function isEmptyStateClarify(answer: ChatAnswer): boolean {
+export function isEmptyStateClarify(answer: ChatAnswer): boolean {
   return answer.kind === 'clarify' && /^(?:Sin\s|Aún no hay\s|No hay\s)/i.test(answer.title.trim())
 }
 
@@ -277,12 +277,38 @@ const SEARCH_NOISE_WORDS = new Set([
   'deudas',
   'todo',
   'todos',
+  'el',
+  'la',
+  'los',
+  'las',
+  'un',
+  'una',
+  'unos',
+  'unas',
+  'de',
+  'del',
+  'al',
+  'en',
+  'por',
+  'para',
+  'con',
+  'sin',
+  'mi',
+  'mis',
+  'tu',
+  'tus',
+  'su',
+  'sus',
+  'que',
+  'como',
+  'cual',
+  'cuanto',
 ])
 
 const LEADING_SEARCH_PREFIX_RE =
   /^(?:(?:en|de|del|al|para|por|con)\s+)?(?:(?:el|la|los|las|un|una|mi|mis)\s+)?/i
 
-function sanitizeCloudSearch(raw: string | undefined): string | undefined {
+export function sanitizeCloudSearch(raw: string | undefined): string | undefined {
   if (!raw) return undefined
   let cleaned = raw.trim()
   for (let i = 0; i < 2; i += 1) {

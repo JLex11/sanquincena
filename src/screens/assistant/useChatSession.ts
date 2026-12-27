@@ -24,11 +24,18 @@ import { EXECUTION_SCORE_THRESHOLD } from '../../domain/chat/types'
 import {
   applyCloudChatFallback,
   CLOUD_PREFETCH_DEBOUNCE_MS,
+  type CloudChatOutput,
   type CloudInferResult,
   type CloudPromptContext,
   type CloudPromptTurn,
+  cleanTemplateText,
+  isEmptyStateClarify,
+  isFollowUpFragment,
+  isLearnableQueryAnswer,
+  matchLearnedPattern,
   shouldCloudFallback,
   shouldCloudPrefetch,
+  templatizeCloudSuccess,
 } from '../../domain/cloudAssistant'
 import { formatCOP } from '../../domain/format'
 import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
@@ -353,8 +360,14 @@ export function useChatSession(options?: {
     text: string
     controller: AbortController
     promise: Promise<CloudInferResult>
+    hadRecentTurns: boolean
   } | null>(null)
   const lastPrefetchedTextRef = useRef<string | null>(null)
+  const lastMatchedPatternIdRef = useRef<{ text: string; patternId: string } | null>(null)
+  const lastLearnedQueryTurnRef = useRef<{ patternId: string; rawText: string; at: number } | null>(
+    null,
+  )
+  const learnedPatternByReceiptTurnRef = useRef<Map<string, string>>(new Map())
   const cloudConfigKey = `${cloudAssistant.enabled}:${cloudAssistant.model}:${cloudAssistant.hasApiKey}`
   const cloudConfigKeyRef = useRef(cloudConfigKey)
   if (cloudConfigKeyRef.current !== cloudConfigKey) {
@@ -431,6 +444,8 @@ export function useChatSession(options?: {
   const [localPreview, setLocalPreview] = useState<{
     text: string
     interpretation: Interpretation
+    cloudOutput?: CloudChatOutput
+    hadRecentTurns?: boolean
   } | null>(null)
   const [gateNotice, setGateNotice] = useState<GateNotice | null>(null)
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
@@ -486,7 +501,12 @@ export function useChatSession(options?: {
   const committedTextRef = useRef<string | null>(null)
   /** In-flight local inference text; editing the input invalidates it. */
   const localPendingTextRef = useRef<string | null>(null)
-  const localPreviewRef = useRef<{ text: string; interpretation: Interpretation } | null>(null)
+  const localPreviewRef = useRef<{
+    text: string
+    interpretation: Interpretation
+    cloudOutput?: CloudChatOutput
+    hadRecentTurns?: boolean
+  } | null>(null)
   /** Possible duplicates already shown on a first send. */
   const armedGateKeysRef = useRef<Set<string>>(new Set())
   /** Failed registrations that an error note can retry, by note turn id. */
@@ -532,7 +552,14 @@ export function useChatSession(options?: {
 
   /** Local-model preview kept in state + ref so stable callbacks can read it. */
   const setLocalPreviewState = useCallback(
-    (next: { text: string; interpretation: Interpretation } | null) => {
+    (
+      next: {
+        text: string
+        interpretation: Interpretation
+        cloudOutput?: CloudChatOutput
+        hadRecentTurns?: boolean
+      } | null,
+    ) => {
       localPreviewRef.current = next
       setLocalPreview(next)
     },
@@ -578,8 +605,8 @@ export function useChatSession(options?: {
   }, [chatHistory.saveActive, turns])
 
   const interpretNow = useCallback(
-    (text: string) =>
-      interpretChatMessage(text, {
+    (text: string) => {
+      const lexical = interpretChatMessage(text, {
         pendingSettlement,
         payCycleDays: preferencesRef.current.payCycleDays,
         state: stateRef.current,
@@ -589,7 +616,33 @@ export function useChatSession(options?: {
         triage: triageRef.current,
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
-      }),
+      })
+      const patterns = cloudAssistantRef.current.learnedPatterns
+      if (patterns.length > 0 && shouldCloudFallback(lexical) && !detectForeignCurrency(text)) {
+        const matched = matchLearnedPattern(text, patterns, stateRef.current, todayISORef.current)
+        if (matched !== null) {
+          const routed = applyCloudChatFallback(matched.output, lexical, {
+            rawText: text,
+            state: stateRef.current,
+            todayISO: todayISORef.current,
+            projection: fullYearProjectionRef.current,
+            payCycleDays: preferencesRef.current.payCycleDays,
+            budgets: preferencesRef.current.budgets,
+            triage: triageRef.current,
+          })
+          if (
+            routed !== null &&
+            isUsefulLocalInterpretation(routed) &&
+            (routed.answer?.kind !== 'clarify' || isEmptyStateClarify(routed.answer))
+          ) {
+            lastMatchedPatternIdRef.current = { text: text.trim(), patternId: matched.pattern.id }
+            return routed
+          }
+        }
+      }
+      lastMatchedPatternIdRef.current = null
+      return lexical
+    },
     [pendingSettlement],
   )
 
@@ -794,16 +847,66 @@ export function useChatSession(options?: {
    * answer directly, exactly like the lexical path. Returns false when
    * there is nothing to show.
    */
+  const maybeForgetRephrasedPattern = useCallback((newText: string) => {
+    const last = lastLearnedQueryTurnRef.current
+    if (!last) return
+    if (Date.now() - last.at > 20_000) {
+      lastLearnedQueryTurnRef.current = null
+      return
+    }
+    const prevNorm = cleanTemplateText(last.rawText)
+    const nextNorm = cleanTemplateText(newText)
+    if (prevNorm === nextNorm || isFollowUpFragment(newText, true)) return
+    const prevTokens = new Set(prevNorm.split(/\s+/).filter((token) => token.length >= 4))
+    const sharesContent = nextNorm
+      .split(/\s+/)
+      .some((token) => token.length >= 4 && prevTokens.has(token))
+    if (!sharesContent) return
+    cloudAssistantRef.current.forgetLearnedPattern(last.patternId)
+    lastLearnedQueryTurnRef.current = null
+  }, [])
+
+  const learnFromCloudQuery = useCallback(
+    (
+      text: string,
+      output: CloudChatOutput | undefined,
+      answer: ChatAnswer | undefined,
+      hadRecentTurns: boolean,
+    ) => {
+      if (output?.kind !== 'query') return
+      if (!isLearnableQueryAnswer(answer, output.query)) return
+      const learned = templatizeCloudSuccess({
+        rawText: text,
+        output,
+        state: stateRef.current,
+        todayISO: todayISORef.current,
+        hadRecentTurns,
+      })
+      if (learned !== null) cloudAssistantRef.current.learnPattern(learned)
+    },
+    [],
+  )
+
   const applyLocalInterpretation = useCallback(
-    (text: string, fallback: Interpretation): boolean => {
+    (
+      text: string,
+      fallback: Interpretation,
+      cloudOutput?: CloudChatOutput,
+      hadRecentTurns = false,
+    ): boolean => {
       const top = fallback.candidates[0]
       if (isExecutableChatCandidate(top)) {
-        setLocalPreviewState({ text, interpretation: fallback })
+        setLocalPreviewState({
+          text,
+          interpretation: fallback,
+          ...(cloudOutput !== undefined ? { cloudOutput, hadRecentTurns } : {}),
+        })
         inputRef.current?.blur()
         return true
       }
 
       if (fallback.answer !== undefined && fallback.query !== undefined) {
+        learnFromCloudQuery(text, cloudOutput, fallback.answer, hadRecentTurns)
         appendAnswerPair(text, fallback.answer, fallback.query, fallback.reference)
         setInput('')
         setInterpretation(null)
@@ -814,11 +917,15 @@ export function useChatSession(options?: {
       if (!fallback.settlement && fallback.parsed.handoff === undefined) return false
       // Debt, receivable and transfer handoffs render the same HandoffCard
       // as lexical ones, so the form prefill and destination pickers apply.
-      setLocalPreviewState({ text, interpretation: fallback })
+      setLocalPreviewState({
+        text,
+        interpretation: fallback,
+        ...(cloudOutput !== undefined ? { cloudOutput, hadRecentTurns } : {}),
+      })
       inputRef.current?.blur()
       return true
     },
-    [appendAnswerPair, setInput, setLocalPreviewState],
+    [appendAnswerPair, learnFromCloudQuery, setInput, setLocalPreviewState],
   )
   /**
    * Opt-in offline semantic router: uses on-device embeddings only when the
@@ -961,8 +1068,9 @@ export function useChatSession(options?: {
         todayISORef.current,
         turnsRef.current,
       )
+      const hadRecentTurns = turnsRef.current.length > 0
       const promise = cloud.inferChat(context, controller.signal)
-      cloudPrefetchRef.current = { text: trimmed, controller, promise }
+      cloudPrefetchRef.current = { text: trimmed, controller, promise, hadRecentTurns }
       setCloudPrefetching(true)
 
       void promise
@@ -986,7 +1094,12 @@ export function useChatSession(options?: {
             triage: triageRef.current,
           })
           if (routed !== null && isUsefulLocalInterpretation(routed)) {
-            setLocalPreviewState({ text: trimmed, interpretation: routed })
+            setLocalPreviewState({
+              text: trimmed,
+              interpretation: routed,
+              cloudOutput: result.data,
+              hadRecentTurns,
+            })
           }
         })
         .catch(() => {
@@ -1016,11 +1129,14 @@ export function useChatSession(options?: {
         if (localPendingTextRef.current === text) return true
 
         cloudAbortRef.current?.abort()
+        maybeForgetRephrasedPattern(text)
         let controller: AbortController
         let requestPromise: Promise<CloudInferResult>
+        let hadRecentTurns = turnsRef.current.length > 0
         if (cloudPrefetchRef.current?.text === text) {
           controller = cloudPrefetchRef.current.controller
           requestPromise = cloudPrefetchRef.current.promise
+          hadRecentTurns = cloudPrefetchRef.current.hadRecentTurns
           cloudPrefetchRef.current = null
           setCloudPrefetching(false)
         } else {
@@ -1106,7 +1222,9 @@ export function useChatSession(options?: {
               onLexicalFallback()
               return
             }
-            if (!applyLocalInterpretation(text, routed)) onLexicalFallback()
+            if (!applyLocalInterpretation(text, routed, result.data, hadRecentTurns)) {
+              onLexicalFallback()
+            }
           })
           .catch(() => {
             if (requestId === localRequestRef.current) {
@@ -1130,6 +1248,7 @@ export function useChatSession(options?: {
       appendPair,
       applyLocalInterpretation,
       cancelCloudPrefetch,
+      maybeForgetRephrasedPattern,
       setInput,
       setLocalPreviewState,
       startLocalFallback,
@@ -1507,6 +1626,21 @@ export function useChatSession(options?: {
           const query = current.query
           const reference = current.reference
           const finishAnswer = () => {
+            if (preview?.cloudOutput?.kind === 'query') {
+              maybeForgetRephrasedPattern(text)
+              learnFromCloudQuery(
+                text,
+                preview.cloudOutput,
+                answer,
+                preview.hadRecentTurns ?? false,
+              )
+            } else if (lastMatchedPatternIdRef.current?.text === text) {
+              const patternId = lastMatchedPatternIdRef.current.patternId
+              cloudAssistantRef.current.touchLearnedPattern(patternId)
+              lastLearnedQueryTurnRef.current = { patternId, rawText: text, at: Date.now() }
+            } else {
+              maybeForgetRephrasedPattern(text)
+            }
             appendAnswerPair(text, answer, query, reference)
             setInput('')
             setInterpretation(null)
@@ -1643,20 +1777,44 @@ export function useChatSession(options?: {
       const receipt = result.receipt
 
       if (result.ok && receipt) {
+        let learnedIdForReceipt: string | null = null
+        if (preview?.cloudOutput?.kind === 'action' && !selected) {
+          const learned = templatizeCloudSuccess({
+            rawText: text,
+            output: preview.cloudOutput,
+            state: stateRef.current,
+            todayISO: todayISORef.current,
+            hadRecentTurns: preview.hadRecentTurns ?? false,
+          })
+          if (learned !== null) {
+            cloudAssistantRef.current.learnPattern(learned)
+            learnedIdForReceipt = learned.id
+          }
+        } else if (lastMatchedPatternIdRef.current?.text === text) {
+          learnedIdForReceipt = lastMatchedPatternIdRef.current.patternId
+          cloudAssistantRef.current.touchLearnedPattern(learnedIdForReceipt)
+        }
+        let createdReceiptTurnId: string | null = null
         lastQueryRef.current = null
-        appendPair(text, (id) => ({
-          id,
-          kind: 'receipt',
-          receipt,
-          label: executableChosen.label,
-          undone: false,
-          movement: movementCardModel(
-            executableChosen,
-            todayISORef.current,
-            activePockets(stateRef.current),
-          ),
-          ...(enterFrom !== undefined ? { enterFrom } : {}),
-        }))
+        appendPair(text, (id) => {
+          createdReceiptTurnId = id
+          return {
+            id,
+            kind: 'receipt',
+            receipt,
+            label: executableChosen.label,
+            undone: false,
+            movement: movementCardModel(
+              executableChosen,
+              todayISORef.current,
+              activePockets(stateRef.current),
+            ),
+            ...(enterFrom !== undefined ? { enterFrom } : {}),
+          }
+        })
+        if (createdReceiptTurnId !== null && learnedIdForReceipt !== null) {
+          learnedPatternByReceiptTurnRef.current.set(createdReceiptTurnId, learnedIdForReceipt)
+        }
         hapticNotification('success')
         setRawInput('')
         setInterpretation(null)
@@ -1696,6 +1854,8 @@ export function useChatSession(options?: {
       reviewPayment,
       focusInput,
       interpretNow,
+      learnFromCloudQuery,
+      maybeForgetRephrasedPattern,
       setInput,
       setLocalPreviewState,
       startAsyncFallback,
@@ -2190,6 +2350,11 @@ export function useChatSession(options?: {
         })
         hapticNotification('error')
         return
+      }
+      const patternId = learnedPatternByReceiptTurnRef.current.get(turnId)
+      if (patternId !== undefined) {
+        cloudAssistantRef.current.forgetLearnedPattern(patternId)
+        learnedPatternByReceiptTurnRef.current.delete(turnId)
       }
       const refreshedTurn = turn.refreshTurnId
         ? turnsRef.current.find((item) => item.id === turn.refreshTurnId)

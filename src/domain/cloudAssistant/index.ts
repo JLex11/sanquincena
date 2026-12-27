@@ -2,6 +2,8 @@ export {
   applyCloudChatFallback,
   CLOUD_PREFETCH_DEBOUNCE_MS,
   type CloudChatFallbackOptions,
+  isEmptyStateClarify,
+  sanitizeCloudSearch,
   shouldCloudFallback,
   shouldCloudPrefetch,
 } from './chatFallback'
@@ -34,6 +36,25 @@ export {
   createGeminiClient,
   type FetchLike,
 } from './geminiClient'
+export {
+  cleanTemplateText,
+  isFollowUpFragment,
+  isLearnableQueryAnswer,
+  LEARNED_PATTERNS_SCHEMA_VERSION,
+  type LearnedMatchResult,
+  type LearnedPattern,
+  type LearnedSlotKind,
+  MAX_LEARNED_PATTERNS,
+  matchLearnedPattern,
+  removeLearnedPattern,
+  resolveSlotCategory,
+  resolveSlotPeriod,
+  resolveSlotPocket,
+  type TemplatizeCloudSuccessParams,
+  templatizeCloudSuccess,
+  touchLearnedPattern,
+  upsertLearnedPattern,
+} from './learnedPatterns'
 export {
   buildCloudSystemPrompt,
   buildCloudUserPrompt,

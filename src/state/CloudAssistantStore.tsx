@@ -15,6 +15,10 @@ import {
   type CloudTestResult,
   createGeminiClient,
   DEFAULT_CLOUD_ASSISTANT_MODEL,
+  type LearnedPattern,
+  removeLearnedPattern,
+  touchLearnedPattern as touchLearnedPatternRecord,
+  upsertLearnedPattern,
 } from '../domain/cloudAssistant'
 import {
   CLOUD_ASSISTANT_MMKV_ID,
@@ -27,6 +31,11 @@ import {
   saveCloudAssistantSettings,
 } from '../storage/cloudAssistantRepository'
 import { createMemoryStore, createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
+import {
+  clearLearnedPatterns as clearLearnedPatternsStorage,
+  loadLearnedPatterns,
+  saveLearnedPatterns,
+} from '../storage/learnedPatternsRepository'
 
 export interface CloudAssistantContextValue {
   enabled: boolean
@@ -40,6 +49,11 @@ export interface CloudAssistantContextValue {
   clearApiKey: () => void
   testConnection: (apiKeyOverride?: string) => Promise<CloudTestResult>
   inferChat: (context: CloudPromptContext, signal?: AbortSignal) => Promise<CloudInferResult>
+  learnedPatterns: readonly LearnedPattern[]
+  learnPattern: (pattern: LearnedPattern) => void
+  touchLearnedPattern: (id: string) => void
+  forgetLearnedPattern: (id: string) => void
+  clearLearnedPatterns: () => void
   resetSettings: () => void
 }
 
@@ -71,6 +85,11 @@ const DEFAULT_CONTEXT_VALUE: CloudAssistantContextValue = {
   clearApiKey: () => {},
   testConnection: async () => DISABLED_TEST_RESULT,
   inferChat: async () => DISABLED_RESULT,
+  learnedPatterns: [],
+  learnPattern: () => {},
+  touchLearnedPattern: () => {},
+  forgetLearnedPattern: () => {},
+  clearLearnedPatterns: () => {},
   resetSettings: () => {},
 }
 
@@ -110,6 +129,47 @@ export function CloudAssistantProvider({
   )
   const settingsRef = useRef<CloudAssistantSettings>(settings)
   settingsRef.current = settings
+
+  const [learnedPatterns, setLearnedPatterns] = useState<LearnedPattern[]>(() =>
+    loadLearnedPatterns(storeRef.current!),
+  )
+  const learnedPatternsRef = useRef<LearnedPattern[]>(learnedPatterns)
+  learnedPatternsRef.current = learnedPatterns
+
+  const persistPatterns = useCallback((next: LearnedPattern[]) => {
+    const saved = saveLearnedPatterns(storeRef.current!, next)
+    learnedPatternsRef.current = saved
+    setLearnedPatterns(saved)
+  }, [])
+
+  const learnPattern = useCallback(
+    (pattern: LearnedPattern) => {
+      persistPatterns(upsertLearnedPattern(learnedPatternsRef.current, pattern))
+    },
+    [persistPatterns],
+  )
+
+  const touchLearnedPattern = useCallback(
+    (id: string) => {
+      const next = touchLearnedPatternRecord(learnedPatternsRef.current, id)
+      persistPatterns(next)
+    },
+    [persistPatterns],
+  )
+
+  const forgetLearnedPattern = useCallback(
+    (id: string) => {
+      const next = removeLearnedPattern(learnedPatternsRef.current, id)
+      if (next.length !== learnedPatternsRef.current.length) persistPatterns(next)
+    },
+    [persistPatterns],
+  )
+
+  const clearLearnedPatterns = useCallback(() => {
+    clearLearnedPatternsStorage(storeRef.current!)
+    learnedPatternsRef.current = []
+    setLearnedPatterns([])
+  }, [])
 
   const persist = useCallback((next: CloudAssistantSettings) => {
     const saved = saveCloudAssistantSettings(storeRef.current!, next)
@@ -155,9 +215,12 @@ export function CloudAssistantProvider({
 
   const resetSettings = useCallback(() => {
     clearCloudAssistantSettings(storeRef.current!)
+    clearLearnedPatternsStorage(storeRef.current!)
     const defaults = createDefaultCloudAssistantSettings()
     settingsRef.current = defaults
     setSettings(defaults)
+    learnedPatternsRef.current = []
+    setLearnedPatterns([])
   }, [])
 
   const testConnection = useCallback(async (apiKeyOverride?: string): Promise<CloudTestResult> => {
@@ -197,6 +260,11 @@ export function CloudAssistantProvider({
       clearApiKey,
       testConnection,
       inferChat,
+      learnedPatterns,
+      learnPattern,
+      touchLearnedPattern,
+      forgetLearnedPattern,
+      clearLearnedPatterns,
       resetSettings,
     }),
     [
@@ -210,6 +278,11 @@ export function CloudAssistantProvider({
       clearApiKey,
       testConnection,
       inferChat,
+      learnedPatterns,
+      learnPattern,
+      touchLearnedPattern,
+      forgetLearnedPattern,
+      clearLearnedPatterns,
       resetSettings,
     ],
   )

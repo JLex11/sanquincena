@@ -3,7 +3,13 @@ import { createEmptyFinancialState } from '../../backup'
 import { interpretChatMessage } from '../../chat/interpret'
 import { appendLedgerEntry } from '../../ledger'
 import type { FinancialState } from '../../types'
-import { applyCloudChatFallback, shouldCloudFallback, shouldCloudPrefetch } from '../chatFallback'
+import {
+  applyCloudChatFallback,
+  isEmptyStateClarify,
+  sanitizeCloudSearch,
+  shouldCloudFallback,
+  shouldCloudPrefetch,
+} from '../chatFallback'
 
 const TODAY = '2026-12-27'
 
@@ -289,5 +295,32 @@ describe('applyCloudChatFallback', () => {
     expect(routed?.candidates.length).toBe(1)
     expect(routed?.candidates[0]?.draft.amount).toBe(25_000)
     expect(routed?.candidates[0]?.draft.ambiguousAmount).toBe(true)
+  })
+
+  test('isEmptyStateClarify distinguishes empty-state answers from ambiguity (Bug 5)', () => {
+    expect(
+      isEmptyStateClarify({
+        kind: 'clarify',
+        title: 'Sin movimientos',
+        body: 'No hay gastos pagados.',
+        suggestions: [],
+      }),
+    ).toBe(true)
+    expect(
+      isEmptyStateClarify({
+        kind: 'clarify',
+        title: '¿Gastos o ingresos?',
+        body: 'Elige una opción.',
+        suggestions: [],
+      }),
+    ).toBe(false)
+  })
+
+  test('sanitizeCloudSearch rejects standalone articles/prepositions but keeps valid 2-char brands (Bug 7)', () => {
+    for (const stopword of ['el', 'la', 'los', 'las', 'de', 'en', 'para', 'con', 'mi', 'que']) {
+      expect(sanitizeCloudSearch(stopword)).toBeUndefined()
+    }
+    expect(sanitizeCloudSearch('d1')).toBe('d1')
+    expect(sanitizeCloudSearch('nu')).toBe('nu')
   })
 })
