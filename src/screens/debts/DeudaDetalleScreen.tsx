@@ -58,6 +58,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { hairlineBorderLayout, hairlineBorderStyle, useTheme } from '../../theme/tokens'
+import { DebtStatementSyncPanel } from './DebtStatementSyncPanel'
 import { InstallmentChart, type InstallmentChartSelection } from './InstallmentChart'
 
 export interface DeudaDetalleScreenProps {
@@ -205,6 +206,7 @@ function DebtDetail({
     undoDebtInstallment,
     reverseCardPurchase,
     setDebtStatementOverride,
+    syncDebtStatement,
   } = useFinancialActions()
   const { colors, spacing, radii, typography, fonts } = useTheme()
   const insets = useSafeAreaInsets()
@@ -218,6 +220,8 @@ function DebtDetail({
   const [editingStatement, setEditingStatement] = useState(false)
   const [statementAmount, setStatementAmount] = useState(0)
   const [paymentOpen, setPaymentOpen] = useState(false)
+  const [syncOpen, setSyncOpen] = useState(false)
+  const [syncMessage, setSyncMessage] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [tableOpen, setTableOpen] = useState(false)
   // Elevated so the chart exploration (index, simulated abono) survives the
@@ -379,7 +383,9 @@ function DebtDetail({
   }
 
   const payments = debt.payments?.filter((p) => !p.reversed).reverse() ?? []
-  const hasHistory = payments.length > 0 || reversedExtraPayments.length > 0
+  const statementSyncs = [...(debt.statementSyncs ?? [])].reverse()
+  const hasHistory =
+    payments.length > 0 || reversedExtraPayments.length > 0 || statementSyncs.length > 0
   const account = pocketName(state, OPERATING_POCKET_ID)
   const paymentAccount = (id: string) => {
     const entry = findOpenDebtPayment(state, debt.id, id)
@@ -555,6 +561,7 @@ function DebtDetail({
                   }
                   onPress={() => {
                     setPaymentOpen(!paymentOpen)
+                    setSyncOpen(false)
                     setConfirmation(null)
                   }}
                 />
@@ -562,6 +569,40 @@ function DebtDetail({
             </View>
             {split ? <View layout={{ height: spacing.sm }} /> : null}
             <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+              {!isCreditCard ? (
+                <>
+                  <PlanLine
+                    icon="timeline"
+                    title="Actualizar mi crédito"
+                    subtitle="Ajustar saldo y próxima fecha sin registrar un pago"
+                    expanded={syncOpen}
+                    onPress={() => {
+                      setSyncOpen(!syncOpen)
+                      setSyncMessage(null)
+                      setPaymentOpen(false)
+                      setConfirmation(null)
+                    }}
+                  />
+                  {syncOpen ? (
+                    <DebtStatementSyncPanel
+                      debt={debt}
+                      todayISO={todayISO}
+                      suggestedDateISO={nextInstallment?.dateISO}
+                      sync={syncDebtStatement}
+                      onCancel={() => setSyncOpen(false)}
+                      onSuccess={() => {
+                        setSyncOpen(false)
+                        setSyncMessage('Crédito actualizado. No se registró ningún pago.')
+                      }}
+                    />
+                  ) : null}
+                  {syncMessage ? (
+                    <Text {...typography.bodyMd} color={colors.primary}>
+                      {syncMessage}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
               {confirmation === 'delete' ? (
                 <View layout={{ gap: spacing.sm, paddingBottom: spacing.md }}>
                   <Text {...typography.titleMd} color={colors.error}>
@@ -749,7 +790,7 @@ function DebtDetail({
                           </Text>
                         ) : null}
                         <ToggleSwitch
-                          label="Ya desconté este pago de mi saldo"
+                          label="Ya desconté este pago de mi bolsillo"
                           value={alreadyIncluded}
                           onValueChange={(value) => {
                             setAlreadyIncluded(value)
@@ -877,7 +918,11 @@ function DebtDetail({
               {hasHistory ? (
                 <PlanLine
                   icon="clock"
-                  title="Historial de pagos"
+                  title={
+                    statementSyncs.length
+                      ? 'Historial de pagos y actualizaciones'
+                      : 'Historial de pagos'
+                  }
                   expanded={historyOpen}
                   onPress={() => setHistoryOpen(!historyOpen)}
                 />
@@ -885,6 +930,14 @@ function DebtDetail({
               {hasHistory && historyOpen ? (
                 <EnteringView key="payment-history">
                   <View layout={{ gap: spacing.sm }}>
+                    {statementSyncs.map((sync) => (
+                      <PlanLine
+                        key={sync.id}
+                        icon="timeline"
+                        title={`Crédito actualizado · ${safeFormatSpanishDate(sync.dateISO)}`}
+                        subtitle={`Saldo ${formatCOP(sync.previousBalance)} → ${formatCOP(sync.balance)} · Próxima cuota ${safeFormatSpanishDate(sync.nextPaymentDateISO)} · Sin pago`}
+                      />
+                    ))}
                     {payments.map((payment) => (
                       <PlanLine
                         key={payment.id}

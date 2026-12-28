@@ -245,6 +245,30 @@ function isFastLedgerEntry(value: unknown, pocketIds: ReadonlySet<string>): valu
   )
 }
 
+function isDebtStatementSyncs(value: unknown): value is NonNullable<Debt['statementSyncs']> {
+  if (!Array.isArray(value)) return false
+  const ids = new Set<string>()
+  for (const item of value) {
+    if (
+      !isPlainObject(item) ||
+      typeof item.id !== 'string' ||
+      item.id.trim() === '' ||
+      ids.has(item.id) ||
+      !isValidISODate(item.dateISO) ||
+      !isValidISODate(item.nextPaymentDateISO) ||
+      item.nextPaymentDateISO < item.dateISO ||
+      !isFiniteNumber(item.previousBalance) ||
+      item.previousBalance < 0 ||
+      !isFiniteNumber(item.balance) ||
+      !Number.isSafeInteger(item.balance) ||
+      item.balance <= 0
+    )
+      return false
+    ids.add(item.id)
+  }
+  return true
+}
+
 function isFastDebt(value: unknown): value is Debt {
   if (!isPlainObject(value)) return false
   return (
@@ -265,6 +289,7 @@ function isFastDebt(value: unknown): value is Debt {
     typeof value.active === 'boolean' &&
     (value.scheduleStartDateISO === undefined || isFastISODate(value.scheduleStartDateISO)) &&
     (value.payments === undefined || Array.isArray(value.payments)) &&
+    (value.statementSyncs === undefined || isDebtStatementSyncs(value.statementSyncs)) &&
     (value.paymentStrategy === undefined ||
       (typeof value.paymentStrategy === 'string' &&
         VALID_CARD_STRATEGIES.has(value.paymentStrategy))) &&
@@ -1055,6 +1080,7 @@ function validateDebt(
     ? raw.scheduleStartDateISO
     : undefined
   const paymentsRaw = hasOwn(raw, 'payments') ? raw.payments : undefined
+  const statementSyncsRaw = hasOwn(raw, 'statementSyncs') ? raw.statementSyncs : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `La deuda #${index + 1} requiere identificador.` }
@@ -1088,6 +1114,9 @@ function validateDebt(
   }
   if (paymentsRaw !== undefined && !Array.isArray(paymentsRaw)) {
     return { ok: false, error: `Historial de pagos inválido en deuda "${id}".` }
+  }
+  if (statementSyncsRaw !== undefined && !isDebtStatementSyncs(statementSyncsRaw)) {
+    return { ok: false, error: `Historial de sincronizaciones inválido en deuda "${id}".` }
   }
   const payments: NonNullable<Debt['payments']> = []
   const paymentIds = new Set<string>()
@@ -1355,6 +1384,17 @@ function validateDebt(
       active,
       ...(scheduleStartDateISO !== undefined ? { scheduleStartDateISO } : {}),
       ...(paymentsRaw !== undefined ? { payments } : {}),
+      ...(statementSyncsRaw !== undefined
+        ? {
+            statementSyncs: statementSyncsRaw.map((sync) => ({
+              id: sync.id,
+              dateISO: sync.dateISO,
+              previousBalance: sync.previousBalance,
+              balance: sync.balance,
+              nextPaymentDateISO: sync.nextPaymentDateISO,
+            })),
+          }
+        : {}),
       ...(paymentStrategy !== undefined
         ? { paymentStrategy: paymentStrategy as CardPaymentStrategy }
         : {}),

@@ -203,6 +203,11 @@ export interface FinancialStoreActions extends ChatSettlementActions {
   removeOccurrenceException: (key: string) => { ok: true } | { ok: false; error: string }
 
   upsertDebt: (input: UpsertDebtInput) => Debt
+  /** Reconciles a loan to a statement without recording a payment or moving cash. */
+  syncDebtStatement: (
+    debtId: string,
+    input: { balance: number; nextPaymentDateISO: string; expectedDebt: Debt },
+  ) => { ok: true } | { ok: false; error: string }
   deleteDebt: (debtId: string) => void
   recordExtraDebtPayment: (
     debtId: string,

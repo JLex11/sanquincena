@@ -185,6 +185,15 @@ export interface DebtStatementOverride {
   amount: number
 }
 
+/** An explicit statement reconciliation, not a payment or cash movement. */
+export interface DebtStatementSync {
+  id: string
+  dateISO: string
+  previousBalance: number
+  balance: number
+  nextPaymentDateISO: string
+}
+
 export interface ExtraPaymentRecord {
   id: string
   dateISO: string
@@ -219,6 +228,7 @@ export interface Debt {
   active: boolean
   scheduleStartDateISO?: string
   payments?: DebtPaymentRecord[]
+  statementSyncs?: DebtStatementSync[]
   /** Strategy for credit card base/revolving balance. Defaults to 'fixed'. */
   paymentStrategy?: CardPaymentStrategy
   /** Term divisor in months used when paymentStrategy === 'minimum_estimated' (default 24). */

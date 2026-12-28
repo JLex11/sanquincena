@@ -29,6 +29,7 @@ import {
   correctDebtSplit as applyDebtSplit,
   type DebtSplitUpdate,
 } from '../domain/debtSplitCorrection'
+import { syncDebtStatementInState } from '../domain/debtStatementSync'
 import { categorizePaidExpense, expenseCategory } from '../domain/expenseCategory'
 import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
 import { paymentScheduleForDays } from '../domain/frequency'
@@ -1227,6 +1228,9 @@ export function FinancialStoreProvider({
                   : existing.payments,
               }
             : {}),
+          ...(existing?.statementSyncs !== undefined
+            ? { statementSyncs: existing.statementSyncs }
+            : {}),
         }
         const existsIdx = prev.debts.findIndex((d) => d.id === id)
         const nextDebts =
@@ -1240,6 +1244,28 @@ export function FinancialStoreProvider({
         }
       })
       return savedDebt
+    },
+    [commitState, todayISO],
+  )
+
+  const syncDebtStatement = useCallback<FinancialStoreActions['syncDebtStatement']>(
+    (debtId, input) => {
+      if (futureFinancialDate(stateRef.current, todayISO)) {
+        return {
+          ok: false,
+          error: 'La fecha del dispositivo es anterior a la fecha del saldo guardado.',
+        }
+      }
+      const result = syncDebtStatementInState(
+        stateRef.current,
+        debtId,
+        input,
+        todayISO,
+        generateEntityId('dsync'),
+      )
+      if (!result.ok) return result
+      commitState(() => result.state, false, true)
+      return { ok: true }
     },
     [commitState, todayISO],
   )
@@ -2820,6 +2846,7 @@ export function FinancialStoreProvider({
       removeOccurrenceException,
 
       upsertDebt,
+      syncDebtStatement,
       deleteDebt,
       recordExtraDebtPayment,
       payDebtInstallment,
@@ -2901,6 +2928,7 @@ export function FinancialStoreProvider({
       setOccurrenceException,
       removeOccurrenceException,
       upsertDebt,
+      syncDebtStatement,
       deleteDebt,
       recordExtraDebtPayment,
       payDebtInstallment,
