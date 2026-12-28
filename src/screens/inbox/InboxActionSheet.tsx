@@ -314,13 +314,15 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
           item.error ??
           (eligibility.reason === 'unmatched-credit-purchase'
             ? 'La tarjeta de esta compra ya no está disponible. Revísala en la app.'
-            : eligibility.reason === 'possible-receivable-match'
-              ? 'Este ingreso parece coincidir con una cuenta por cobrar. Revísalo en la app.'
-              : eligibility.reason === 'unsupported-currency'
-                ? 'La moneda del mensaje no es COP. Revísalo en la app.'
-                : view.state === 'chooseAmount'
-                  ? 'Hay varios montos en el mensaje. Elige el correcto en la app.'
-                  : 'Este mensaje necesita revisión antes de registrarse.'),
+            : eligibility.reason === 'possible-ledger-duplicate'
+              ? 'Este gasto podría estar registrado. Revísalo en la bandeja.'
+              : eligibility.reason === 'possible-receivable-match'
+                ? 'Este ingreso parece coincidir con una cuenta por cobrar. Revísalo en la app.'
+                : eligibility.reason === 'unsupported-currency'
+                  ? 'La moneda del mensaje no es COP. Revísalo en la app.'
+                  : view.state === 'chooseAmount'
+                    ? 'Hay varios montos en el mensaje. Elige el correcto en la app.'
+                    : 'Este mensaje necesita revisión antes de registrarse.'),
       })
       return
     }
@@ -340,7 +342,11 @@ export function InboxActionSheet({ control, request }: InboxActionSheetProps) {
 
     startedRef.current = true
     try {
-      const result = confirm(itemId, { ...view.plan, displayedResult: item.result })
+      const result = confirm(itemId, {
+        ...view.plan,
+        displayedResult: item.result,
+        quickPrompt: true,
+      })
       if (result.ok) {
         hapticNotification('success')
         setOutcome({

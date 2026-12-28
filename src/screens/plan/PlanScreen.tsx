@@ -258,7 +258,7 @@ function ForecastDetail({
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress: toggle })
   const arrow = useRef<ViewRef | null>(null)
   useDisclosureChevron(arrow, expanded)
-  const title = included ? 'Con gastos habituales' : 'Solo movimientos registrados'
+  const title = included ? 'Con gastos habituales estimados' : 'Solo movimientos registrados'
   useAccessibility(
     viewRef,
     `${title}. ${expanded ? 'Ocultar' : 'Ver'} cálculo`,

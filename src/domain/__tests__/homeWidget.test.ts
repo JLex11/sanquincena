@@ -418,4 +418,79 @@ describe('buildHomeWidgetSnapshot', () => {
     expect(snapshot.nextPayments[0]?.detailText).toContain('Arriendo')
     expect(snapshot.breakdownLines[0]).toContain('•••••')
   })
+
+  test('excludes uncollected pre-payday inflows from future opening balances while keeping payday salary', () => {
+    const points: DailyProjectionPoint[] = [
+      // End-of-day balances already include overdue (500K on Dec 10), pending pre-payday (200K on Dec 12), and salary (3M on Dec 14).
+      point('2026-12-10', 1_500_000),
+      point('2026-12-11', 1_500_000),
+      point('2026-12-12', 1_700_000),
+      point('2026-12-13', 1_700_000),
+      point('2026-12-14', 4_700_000),
+      point('2026-12-15', 4_700_000),
+      point('2026-12-16', 4_700_000),
+    ]
+    const snapshot = buildHomeWidgetSnapshot(
+      input({
+        now: new Date(2026, 11, 10, 9, 0),
+        todayISO: '2026-12-10',
+        nextPaydayISO: '2026-12-14',
+        daysUntilNextPayday: 4,
+        totalBalance: 1_000_000,
+        available: 1_000_000,
+        perDay: 250_000,
+        points,
+        commitments: [
+          commitment({
+            id: 'overdue-in',
+            title: 'Saldo pendiente prima',
+            direction: 'in',
+            source: 'rule',
+            status: 'overdue',
+            amount: 500_000,
+            dateISO: '2026-12-10',
+            scheduledDateISO: '2026-12-09',
+          }),
+          commitment({
+            id: 'pending-rec',
+            title: 'Préstamo amigo',
+            direction: 'in',
+            source: 'receivable',
+            status: 'pending',
+            amount: 200_000,
+            dateISO: '2026-12-12',
+            scheduledDateISO: '2026-12-12',
+          }),
+          commitment({
+            id: 'salary',
+            title: 'Salario',
+            direction: 'in',
+            source: 'rule',
+            status: 'pending',
+            amount: 3_000_000,
+            dateISO: '2026-12-14',
+            scheduledDateISO: '2026-12-14',
+          }),
+        ],
+        floor: 0,
+        upcomingPaydaysISO: ['2026-12-14', '2026-12-28'],
+        previousPaydaysISO: ['2026-11-30'],
+      }),
+    )
+
+    // Dec 11: opening 1.5M minus 500K overdue uncollected = 1M over 3 days ($333.333/day)
+    const dec11 = snapshot.future.find((d) => d.dateISO === '2026-12-11')
+    expect(dec11?.totalText).toBe('$1M')
+    expect(dec11?.perDayText).toBe('$333.333')
+
+    // Dec 13: opening 1.7M minus 500K overdue minus 200K pending pre-payday = 1M over 1 day ($1.000.000)
+    const dec13 = snapshot.future.find((d) => d.dateISO === '2026-12-13')
+    expect(dec13?.totalText).toBe('$1M')
+    expect(dec13?.perDayText).toBe('$1.000.000')
+
+    // Dec 15 (after payday): opening 4.7M minus 500K overdue minus 200K pending pre-payday = 4M (salary of 3M stays included) over 13 days
+    const dec15 = snapshot.future.find((d) => d.dateISO === '2026-12-15')
+    expect(dec15?.totalText).toBe('$4M')
+    expect(dec15?.perDayText).toBe('$307.692')
+  })
 })

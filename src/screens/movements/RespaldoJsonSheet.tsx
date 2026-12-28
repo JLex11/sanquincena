@@ -299,7 +299,7 @@ function BackupEditor({
       <Text {...typography.bodyMd} color={colors.onSurface}>
         {confirmation === 'reset'
           ? '¿Borrar todos tus datos, incluidas las conversaciones, los comprobantes y los archivos, y volver al inicio?'
-          : '¿Restaurar este respaldo? Se reemplazarán tus datos y se borrarán tus conversaciones y comprobantes.'}
+          : '¿Restaurar este respaldo? Se reemplazarán tus datos financieros y se borrarán tus conversaciones, comprobantes y mensajes de la bandeja. También se restablecerán los ajustes de captura.'}
       </Text>
       <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button
@@ -383,9 +383,14 @@ function BackupEditor({
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            Incluye tu estado financiero, preferencias, nombre, decisiones de recurrencia, memoria
-            de transferencias y números de cuenta. Los códigos QR de bolsillos, los documentos del
-            vehículo y las imágenes de comprobantes no se incluyen en el JSON.
+            El JSON incluye tus datos financieros, preferencias y, cuando están disponibles, tu
+            nombre, decisiones de recurrencia y memoria de transferencias. Puede contener números de
+            cuenta; guárdalo en un lugar seguro.
+          </Text>
+          <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+            No incluye conversaciones, mensajes ni ajustes de captura de la bandeja, comprobantes,
+            imágenes de QR ni archivos de documentos del vehículo. Los datos financieros pueden
+            conservar referencias a archivos, pero el JSON no contiene esos archivos.
           </Text>
           <Button
             title="Guardar respaldo"
@@ -427,7 +432,8 @@ function BackupEditor({
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            Descarga tus movimientos en formato compatible con hojas de cálculo (UTF-8).
+            Descarga tus movimientos en formato compatible con hojas de cálculo (UTF-8). El CSV no
+            sirve para restaurar un respaldo.
           </Text>
           <SegmentedControl<CsvScope>
             options={CSV_SCOPE_OPTIONS}

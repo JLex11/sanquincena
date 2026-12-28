@@ -242,7 +242,7 @@ export function DeudaPlanSheet() {
                   <Stat
                     label={
                       advanced
-                        ? 'Cuotas al mes'
+                        ? 'Cuotas y cargos'
                         : plan.extraMonthly > 0
                           ? 'Cuotas + extra'
                           : 'Pago total/mes'
@@ -290,9 +290,11 @@ export function DeudaPlanSheet() {
                     {`Ahorrarías ${savings}.`}
                   </Text>
                 ) : null}
-                {!showInterest && plan.debtFreeDateISO ? (
+                {plan.debtFreeDateISO ? (
                   <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                    Estimación sin intereses
+                    {showInterest
+                      ? 'Estimación con las cuotas y cargos registrados; los pagos reales pueden variar.'
+                      : 'Estimación sin intereses, con los cargos registrados; los pagos reales pueden variar.'}
                   </Text>
                 ) : null}
 

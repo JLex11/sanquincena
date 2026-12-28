@@ -1,9 +1,15 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
-import { Text, View } from 'nitro-ui-renderer'
-import { useRef, useState } from 'react'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
-import { Button, SelectField, type SelectOption, SheetFormLayout } from '../../components/ui'
+import {
+  announceAccessibility,
+  Button,
+  SelectField,
+  type SelectOption,
+  SheetFormLayout,
+} from '../../components/ui'
 import { AllocationRow, AllocationTotal } from '../../components/ui/AllocationRow'
 import { PlanAmount } from '../../components/ui/PlanSummary'
 import { hasOverdueDebtInstallment } from '../../domain/amortization'
@@ -17,6 +23,11 @@ import type {
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
 import { useTheme } from '../../theme/tokens'
 import { allocationPreview } from './allocationPreview'
+import {
+  allocationConfirmationDecision,
+  allocationConfirmationKey,
+  possibleRecordedIncome,
+} from './incomeAllocationConfirmation'
 
 export function PlanPrimaSheet() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'PlanPrimaSheet'>>()
@@ -33,6 +44,7 @@ export function PlanPrimaSheet() {
   const [debtAmount, setDebtAmount] = useState(route.params?.debtAmount ?? 0)
   const [goalId, setGoalId] = useState(route.params?.goalId ?? activeGoals[0]?.id ?? '')
   const [goalAmount, setGoalAmount] = useState(route.params?.goalAmount ?? 0)
+  const [confirmedKey, setConfirmedKey] = useState<string>()
   const [error, setError] = useState<{
     field: 'income' | 'debt' | 'goal' | 'total'
     message: string
@@ -40,6 +52,7 @@ export function PlanPrimaSheet() {
   const incomeRef = useRef<MoneyInputHandle>(null)
   const debtRef = useRef<MoneyInputHandle>(null)
   const goalRef = useRef<MoneyInputHandle>(null)
+  const warningRef = useRef<ViewRef | null>(null)
 
   const selectedDebtId = activeDebts.some((debt) => debt.id === debtId)
     ? debtId
@@ -54,6 +67,29 @@ export function PlanPrimaSheet() {
     debt?.balance ?? 0,
     goalAmount,
   )
+  const matches = possibleRecordedIncome(state.ledger ?? [], amount, todayISO)
+  const confirmationKey = allocationConfirmationKey(
+    {
+      amount,
+      dateISO: todayISO,
+      debtId: selectedDebtId,
+      debtAmount,
+      goalId: selectedGoalId,
+      goalAmount,
+    },
+    matches,
+  )
+  const needsExplicitConfirmation =
+    confirmationKey !== undefined && confirmedKey === confirmationKey
+
+  useEffect(() => {
+    if (needsExplicitConfirmation) {
+      announceAccessibility(
+        warningRef.current,
+        'Posible ingreso ya registrado hoy por el mismo monto. Confirmar agregará otro ingreso nuevo.',
+      )
+    }
+  }, [needsExplicitConfirmation])
   const clearError = (field: 'income' | 'debt' | 'goal') => {
     if (error?.field === field || error?.field === 'total') setError(undefined)
   }
@@ -103,6 +139,11 @@ export function PlanPrimaSheet() {
       debtRef.current?.focus()
       return
     }
+    if (allocationConfirmationDecision(confirmationKey, confirmedKey) === 'warn') {
+      hapticNotification('warning')
+      setConfirmedKey(confirmationKey)
+      return
+    }
     const result = applyIncomeAllocation({
       amount,
       dateISO: todayISO,
@@ -112,6 +153,7 @@ export function PlanPrimaSheet() {
       ...(goalAmount > 0 ? { goal: { goalId: selectedGoalId, amount: goalAmount } } : {}),
     })
     if (result.ok === false) {
+      setConfirmedKey(undefined)
       hapticNotification('error')
       setError({
         field: goalAmount > 0 ? 'goal' : debtAmount > 0 ? 'debt' : 'income',
@@ -128,28 +170,49 @@ export function PlanPrimaSheet() {
       title="Reparte tu ingreso"
       onClose={() => navigation.goBack()}
       footer={
-        <Button
-          title="Repartir ingreso"
-          leftIcon={
-            <Icon
-              name="check"
-              layout={{ width: 20, height: 20 }}
-              style={{ tintColor: colors.onPrimary }}
+        <View ref={warningRef} layout={{ gap: spacing.md }}>
+          {needsExplicitConfirmation ? (
+            <Text {...typography.bodyMd} color={colors.onSurface}>
+              Ya hay un ingreso registrado hoy por {formatCOP(amount)}. Podría ser el mismo;
+              confirma solo si recibiste otro ingreso. Se sumará de nuevo antes de hacer el reparto.
+            </Text>
+          ) : null}
+          <Button
+            title={needsExplicitConfirmation ? 'Confirmar ingreso nuevo' : 'Registrar y repartir'}
+            leftIcon={
+              <Icon
+                name="check"
+                layout={{ width: 20, height: 20 }}
+                style={{ tintColor: colors.onPrimary }}
+              />
+            }
+            fullWidth
+            onPress={confirm}
+          />
+          {needsExplicitConfirmation ? (
+            <Button
+              title="Revisar reparto"
+              variant="secondary"
+              fullWidth
+              onPress={() => setConfirmedKey(undefined)}
             />
-          }
-          fullWidth
-          onPress={confirm}
-        />
+          ) : null}
+        </View>
       }
     >
       <View layout={{ gap: spacing.lg }}>
-        <PlanAmount label="Queda en tu cuenta" value={formatCOP(remaining)} />
+        <PlanAmount label="Quedaría en tu cuenta" value={formatCOP(remaining)} />
+        <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
+          Al registrar, se suma un ingreso nuevo y luego se aplica este reparto. Aún no cambia tu
+          saldo ni tus metas.
+        </Text>
         <MoneyInput
           ref={incomeRef}
           error={error?.field === 'income' ? error.message : undefined}
           label="¿Cuánto te llegó? *"
           value={amount}
           onChangeValue={(value) => {
+            setConfirmedKey(undefined)
             setAmount(value)
             clearError('income')
           }}
@@ -168,6 +231,7 @@ export function PlanPrimaSheet() {
               options={debtOptions}
               value={selectedDebtId}
               onChange={(value) => {
+                setConfirmedKey(undefined)
                 setDebtId(value)
                 setDebtAmount(0)
                 clearError('debt')
@@ -180,6 +244,7 @@ export function PlanPrimaSheet() {
               error={error?.field === 'debt' ? error.message : undefined}
               value={debtAmount}
               onChange={(value) => {
+                setConfirmedKey(undefined)
                 setDebtAmount(value)
                 clearError('debt')
               }}
@@ -199,6 +264,7 @@ export function PlanPrimaSheet() {
               options={goalOptions}
               value={selectedGoalId}
               onChange={(value) => {
+                setConfirmedKey(undefined)
                 setGoalId(value)
                 setGoalAmount(0)
                 clearError('goal')
@@ -211,6 +277,7 @@ export function PlanPrimaSheet() {
               error={error?.field === 'goal' ? error.message : undefined}
               value={goalAmount}
               onChange={(value) => {
+                setConfirmedKey(undefined)
                 setGoalAmount(value)
                 clearError('goal')
               }}
@@ -228,14 +295,6 @@ export function PlanPrimaSheet() {
           </Text>
         ) : null}
         <AllocationTotal label="Total distribuido" value={appliedDebt + goalAmount} />
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-        >
-          Si este ingreso ya estaba registrado en tu plan, no lo repartas aquí para no contarlo dos
-          veces.
-        </Text>
       </View>
     </SheetFormLayout>
   )

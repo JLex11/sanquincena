@@ -10,7 +10,16 @@ import {
 } from 'react'
 import type { MovementDraft } from '../domain/chat/types'
 import { formatCOP, formatSpanishDate } from '../domain/format'
+import { inboxPromptEligibility, resolveInboxAction } from '../domain/inbox/actionable'
+import { bankMatches } from '../domain/inbox/bankResolution'
 import { captureDefaults } from '../domain/inbox/captureDefaults'
+import {
+  hideReversedLedgerMarker,
+  inboxConfirmationChanged,
+  inboxUndoRequiresRefresh,
+  ledgerDuplicateRequiresReview,
+  sameQuickPromptPlan,
+} from '../domain/inbox/confirmationSafety'
 import {
   countUnseenInboxItems,
   createDefaultInboxSettings,
@@ -24,12 +33,13 @@ import {
   mergeInboxItems,
   pruneInboxItems,
 } from '../domain/inbox/inboxItem'
+import { findInboxLedgerDuplicate } from '../domain/inbox/ledgerDuplicate'
 import { analyzeMessage, reviewedBankResult } from '../domain/inbox/pipeline'
 import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
 import { INBOX_KEY, loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
-import { collectionIdsForReceipt } from './availableCollectionLinks'
-import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
+import { availableCollectionLinks, collectionIdsForReceipt } from './availableCollectionLinks'
+import { useFinancialActions, useFinancialState, useTodayISO } from './financialSelectors'
 import { type IgnoredInboxSnapshot, restoreIgnoredInboxItem } from './ignoredInboxUndo'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import {
@@ -39,7 +49,7 @@ import {
   recordRegisteredMovement,
   removeRegisteredMovement,
 } from './movementRegistry'
-import { rememberConfirmedTransfer } from './transferAssociations'
+import { rememberConfirmedTransfer, rememberedParty } from './transferAssociations'
 import { forgetTransferSource } from './transferMemory'
 
 export interface IngestSummary {
@@ -78,6 +88,8 @@ export interface InboxConfirmOptions {
   }
   receivableCollection?: import('../domain/collectionSplit').CollectionSplit
   linkedCollectionIds?: string[]
+  /** Revalidate the notification's automatic proposal against the current state. */
+  quickPrompt?: boolean
 }
 
 export interface InboxContextValue {
@@ -159,15 +171,14 @@ function duplicateLabel(record: MovementRecord): string {
 
 export function InboxProvider({ children, store: propStore }: InboxProviderProps) {
   const todayISO = useTodayISO()
-  const state = useFinancialState()
-  const anchorDateISO = useAnchorDateISO()
+  const displayedState = useFinancialState()
+  const { currentFinancialState, reloadFromStorage: reloadFinancialState } = useFinancialActions()
   const {
     confirmBank,
     confirm: confirmDraft,
     confirmCardPurchase,
     confirmCardPayment,
     confirmReceivableCollection,
-    confirmCollectionLink,
     undo: undoReceipt,
   } = useInboxActions()
 
@@ -336,12 +347,21 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const confirm = useCallback(
     (itemId: string, options?: InboxConfirmOptions): InboxConfirmResult => {
       reloadFromStorage()
+      reloadFinancialState()
+      const currentState = currentFinancialState()
       const item = itemsRef.current.find((entry) => entry.id === itemId)
       if (
         item === undefined ||
         (!isOpenInboxItem(item) && !(item.status === 'ignored' && options?.linkedCollectionIds))
       ) {
         return { ok: false, error: 'Este mensaje ya no está pendiente.' }
+      }
+      const rejectChanged = (error: string): InboxConfirmResult => {
+        persist(
+          itemsRef.current.map((entry) => (entry.id === itemId ? { ...entry, error } : entry)),
+          settingsRef.current,
+        )
+        return { ok: false, error }
       }
       if (options?.displayedResult !== undefined && options.displayedResult !== item.result) {
         const error = 'La sugerencia cambió. Revísala y vuelve a confirmar.'
@@ -367,13 +387,53 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       // registry matches the corrected transaction against other sources.
       const details = movementDetailsFor({ ...item, result, ...result.identity })
       const observation = result.observation
+      if (
+        inboxConfirmationChanged({
+          displayed: displayedState,
+          current: currentState,
+          observation,
+          draft: result.draft,
+          todayISO,
+          affectsCash: options?.affectsCash,
+          pocketId: options?.pocketId,
+          reviewedDraft: !!options?.reviewedDraft,
+          bankMatch: !!options?.bankMatch,
+          linkedCollection:
+            !!options?.linkedCollectionIds || options?.bankMatch?.kind === 'existing',
+          receivableCollection: !!options?.receivableCollection,
+          cardId: options?.cardPurchase?.debtId ?? options?.cardPayment?.debtId,
+        })
+      ) {
+        return rejectChanged('El saldo o la sugerencia cambió. Revísalo y vuelve a confirmar.')
+      }
+      if (options?.quickPrompt) {
+        const view = resolveInboxAction(item, {
+          capture: { state: currentState, todayISO },
+          debts: currentState.debts,
+          pockets: currentState.pockets,
+          receivables: currentState.receivables,
+          anchorDateISO: currentState.anchorDateISO,
+          hasBankMatch: (obs) =>
+            !!rememberedParty(currentState, obs) || bankMatches(currentState, obs).length > 0,
+          hasRecordedCollection: (amount, date) =>
+            availableCollectionLinks(currentState, amount, date).length > 0,
+        })
+        if (
+          !inboxPromptEligibility(item, view).eligible ||
+          !view.plan ||
+          options.affectsCash === undefined ||
+          !sameQuickPromptPlan(view.plan, { ...options, affectsCash: options.affectsCash })
+        ) {
+          return rejectChanged('La sugerencia cambió. Revísala en la bandeja.')
+        }
+      }
       const draft =
         result.draft &&
         !options?.reviewedDraft &&
         !options?.bankMatch &&
         !options?.receivableCollection &&
         !options?.linkedCollectionIds
-          ? captureDefaults(state, todayISO, result.draft, observation)
+          ? captureDefaults(currentState, todayISO, result.draft, observation)
           : result.draft
       const isCardPayment = observation.type === 'card_payment'
       if (
@@ -383,7 +443,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         !options.bankMatch &&
         !options.receivableCollection &&
         !options.linkedCollectionIds &&
-        !state.pockets.some((p) => !p.archived && p.id === options.pocketId)
+        !currentState.pockets.some((p) => !p.archived && p.id === options.pocketId)
       ) {
         return {
           ok: false,
@@ -398,6 +458,37 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         ...details,
         excludeSource: { kind: 'inbox', id: item.id },
       })
+      const ledgerDuplicate = findInboxLedgerDuplicate(currentState, observation)
+      if (
+        ledgerDuplicate &&
+        ledgerDuplicateRequiresReview(
+          ledgerDuplicate,
+          options?.allowDuplicate,
+          options?.bankMatch?.kind,
+        )
+      ) {
+        persist(
+          itemsRef.current.map((entry) =>
+            entry.id === itemId
+              ? {
+                  ...entry,
+                  duplicateOf: {
+                    kind: 'movement',
+                    id: `ledger:${ledgerDuplicate.id}`,
+                    label: `${formatCOP(Math.abs(ledgerDuplicate.amount))} · ${formatSpanishDate(ledgerDuplicate.effectiveDateISO, 'short')}`,
+                  },
+                  error: undefined,
+                }
+              : entry,
+          ),
+          settingsRef.current,
+        )
+        return {
+          ok: false,
+          error:
+            'Este gasto podría estar registrado. Revísalo y, si es otro, usa «Registrar de todos modos».',
+        }
+      }
       if (
         duplicate !== undefined &&
         options?.allowDuplicate !== true &&
@@ -422,7 +513,8 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
         return { ok: false, error: duplicateErrorCopy(duplicate) }
       }
 
-      const affectsCash = options?.affectsCash ?? observation.occurredAtISO >= anchorDateISO
+      const affectsCash =
+        options?.affectsCash ?? observation.occurredAtISO >= currentState.anchorDateISO
 
       if (
         (options?.receivableCollection || options?.linkedCollectionIds) &&
@@ -432,11 +524,28 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       const outcome = options?.bankMatch
         ? confirmBank({ match: options.bankMatch, observation, affectsCash })
         : options?.linkedCollectionIds
-          ? confirmCollectionLink(
-              options.linkedCollectionIds,
-              observation.amount,
-              observation.occurredAtISO,
-            )
+          ? (() => {
+              const ids = options.linkedCollectionIds
+              const link = availableCollectionLinks(
+                currentState,
+                observation.amount,
+                observation.occurredAtISO,
+              ).find(
+                (row) =>
+                  row.entryIds.length === ids.length &&
+                  row.entryIds.every((id) => ids.includes(id)),
+              )
+              return link
+                ? {
+                    ok: true,
+                    receipt: {
+                      kind: 'collection_link' as const,
+                      entryIds: link.entryIds,
+                      summary: `Cobro de ${link.debtor} vinculado · saldo sin cambios`,
+                    },
+                  }
+                : { ok: false, error: 'El cobro cambió o ya fue vinculado.' }
+            })()
           : options?.cardPayment !== undefined
             ? confirmCardPayment(options.cardPayment.debtId, observation.amount, affectsCash)
             : options?.receivableCollection !== undefined
@@ -473,7 +582,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       }
 
       const registration = registrationFromReceipt(outcome.receipt)
-      rememberConfirmedTransfer(state, observation, outcome.receipt, item.id)
+      rememberConfirmedTransfer(currentState, observation, outcome.receipt, item.id)
       if (registration?.kind === 'movement' && draft) {
         registration.category = draft.category
         registration.pocketId = options?.pocketId ?? draft.pocketId
@@ -514,15 +623,15 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     },
     [
       confirmCardPayment,
+      currentFinancialState,
+      reloadFinancialState,
       confirmCardPurchase,
       confirmBank,
       confirmDraft,
       confirmReceivableCollection,
-      confirmCollectionLink,
       persist,
       reloadFromStorage,
-      anchorDateISO,
-      state,
+      displayedState,
       todayISO,
     ],
   )
@@ -587,6 +696,18 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       if (item.status !== 'registered') return
       const registration = item.registration
       if (registration === undefined) return
+
+      if (registration.kind !== 'collection_link') {
+        reloadFinancialState()
+        if (inboxUndoRequiresRefresh(displayedState, currentFinancialState())) {
+          const error = 'El estado cambió. Revisa el movimiento y vuelve a deshacer.'
+          persist(
+            itemsRef.current.map((row) => (row.id === itemId ? { ...row, error } : row)),
+            settingsRef.current,
+          )
+          return false
+        }
+      }
 
       let reversed: ReturnType<typeof undoReceipt>
       if (registration.kind === 'bank_match' && registration.bank) {
@@ -694,7 +815,14 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       )
       return true
     },
-    [persist, reloadFromStorage, undoReceipt],
+    [
+      currentFinancialState,
+      displayedState,
+      persist,
+      reloadFinancialState,
+      reloadFromStorage,
+      undoReceipt,
+    ],
   )
 
   const setCaptureEnabled = useCallback(
@@ -748,9 +876,13 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     persist(itemsRef.current, settingsRef.current, newestOpenAtISO)
   }, [persist])
 
+  const visibleItems = useMemo(
+    () => items.map((item) => hideReversedLedgerMarker(item, displayedState)),
+    [items, displayedState],
+  )
   const value = useMemo<InboxContextValue>(
     () => ({
-      items,
+      items: visibleItems,
       settings,
       loaded,
       pendingCount,
@@ -769,7 +901,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
       setPromptOnCapture,
     }),
     [
-      items,
+      visibleItems,
       settings,
       loaded,
       pendingCount,

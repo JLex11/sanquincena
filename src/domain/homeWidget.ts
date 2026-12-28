@@ -379,7 +379,18 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
         const balance = opening.pocketBalances[pocketId]
         if (balance !== undefined && Number.isFinite(balance)) goalBalances.set(pocketId, balance)
       }
-      const totalBalance = opening.total
+      let totalBalance = opening.total
+      for (const c of input.commitments) {
+        if (c.direction !== 'in') continue
+        if (c.status !== 'pending' && c.status !== 'overdue') continue
+        if (c.source === 'scenario' || c.source === 'yield') continue
+        if (c.dateISO < todayISO || c.dateISO >= dateISO || c.dateISO >= input.nextPaydayISO) {
+          continue
+        }
+        totalBalance -= c.amount
+        const pocketBalance = goalBalances.get(c.pocketId)
+        if (pocketBalance !== undefined) goalBalances.set(c.pocketId, pocketBalance - c.amount)
+      }
       const { committed, goalReserved, available } = allocateCommitments(input.commitments, {
         totalBalance,
         floor,

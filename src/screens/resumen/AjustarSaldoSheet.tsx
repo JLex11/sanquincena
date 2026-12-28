@@ -236,7 +236,7 @@ export function AjustarSaldoSheet() {
           : review?.kind === 'duplicate'
             ? `Se eliminará una anotación de ${review.title} por ${formatCOP(review.amount)} del ${formatSpanishDate(review.dateISO, 'short')}.`
             : hasChoices && !adjustment
-              ? 'Hay movimientos que podrían explicar la diferencia.'
+              ? 'Encontramos posibles explicaciones. Revisa una o elige solo ajustar el saldo.'
               : changed && !incomplete
                 ? 'No cuenta como ingreso ni gasto.'
                 : pending
@@ -391,7 +391,7 @@ export function AjustarSaldoSheet() {
       ) : null}
       {hasChoices ? (
         <SelectField
-          label="¿Qué explica la diferencia?"
+          label="¿Qué podría explicar la diferencia?"
           value={selected?.key ?? review?.key ?? (adjustment ? 'adjust' : '')}
           options={[
             { value: '', label: 'Elegir' },
@@ -421,9 +421,9 @@ export function AjustarSaldoSheet() {
             needsChoice
               ? matches.length + choices.length === 1
                 ? matches[0]
-                  ? `Coincide con ${matches[0].title}`
+                  ? `Posible coincidencia · ${matches[0].title}`
                   : `${choices[0]?.kind === 'duplicate' ? 'Posible duplicado' : 'Mensaje pendiente'} · ${choices[0]?.title}`
-                : `${matches.length + choices.length} movimientos coinciden`
+                : `${matches.length + choices.length} posibles coincidencias`
               : undefined
           }
         />

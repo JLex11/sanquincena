@@ -17,6 +17,78 @@ function debt(overrides: Partial<Debt> & Pick<Debt, 'id' | 'name'>): Debt {
 }
 
 describe('debtPlan', () => {
+  test('uses actual payment days, including next month and end-of-month clamping', () => {
+    const single = debt({ id: 'a', name: 'Crédito', balance: 300_000, paymentDay: 31 })
+    const plan = buildDebtPlan([single], {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-02-15',
+    })
+    expect(plan.months).toBe(3)
+    expect(plan.items[0]?.payoffDateISO).toBe('2026-04-30')
+    expect(plan.debtFreeDateISO).toBe('2026-04-30')
+    const next = buildDebtPlan([{ ...single, balance: 100_000, paymentDay: 5 }], {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-02-15',
+    })
+    expect(next.months).toBe(2)
+    expect(next.debtFreeDateISO).toBe('2026-03-05')
+  })
+
+  test('reserves future loan payments and fees instead of spending them early', () => {
+    const first = debt({ id: 'a', name: 'Hoy', balance: 400_000, paymentDay: 15 })
+    const future = debt({
+      id: 'b',
+      name: 'Futura',
+      balance: 400_000,
+      paymentDay: 15,
+      monthlyInsuranceFee: 100_000,
+      scheduleStartDateISO: '2026-04-01',
+    })
+    const plan = buildDebtPlan([first, future], {
+      strategy: 'snowball',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    expect(plan.monthlyCommitted).toBe(300_000)
+    expect(plan.items.find((item) => item.debtId === 'a')?.payoffDateISO).toBe('2026-04-15')
+    expect(plan.items.find((item) => item.debtId === 'b')?.payoffDateISO).toBe('2026-06-15')
+  })
+
+  test('frees fees only after settlement and pays different due dates conservatively', () => {
+    const first = debt({
+      id: 'a',
+      name: 'Primera',
+      balance: 100_000,
+      paymentDay: 5,
+      monthlyManagementFee: 100_000,
+    })
+    const second = debt({
+      id: 'b',
+      name: 'Segunda',
+      balance: 600_000,
+      paymentDay: 20,
+      monthlyInsuranceFee: 50_000,
+    })
+    const plan = buildDebtPlan([first, second], {
+      strategy: 'snowball',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    expect(plan.monthlyCommitted).toBe(350_000)
+    expect(plan.items[0]?.payoffDateISO).toBe('2026-01-05')
+    expect(plan.items[1]?.payoffDateISO).toBe('2026-03-20')
+    expect(plan.months).toBe(3)
+    const extra = buildDebtPlan([first, second], {
+      strategy: 'snowball',
+      extraMonthly: 100_000,
+      todayISO: '2026-01-01',
+    })
+    expect(extra.months).toBe(2)
+    expect(extra.debtFreeDateISO).toBe('2026-02-20')
+  })
+
   test('waits for the first scheduled quota instead of charging from today', () => {
     const debts = [
       debt({
@@ -53,7 +125,43 @@ describe('debtPlan', () => {
     // Three empty cycles (Jan–Mar), then four quotas: month 7, not month 4.
     expect(plan.monthlyCommitted).toBe(775_000)
     expect(plan.months).toBe(7)
-    expect(plan.debtFreeDateISO).toBe('2026-08-01')
+    expect(plan.debtFreeDateISO).toBe('2026-07-15')
+  })
+
+  test('a plans-only card starting beyond the schedule scan still waits for its first due date', () => {
+    const card = debt({
+      id: 'future-card',
+      name: 'Tarjeta futura',
+      kind: 'credit_card',
+      balance: 400_000,
+      monthlyPayment: 0,
+      annualRateEA: 0.28,
+      paymentDay: 15,
+      paymentStrategy: 'minimum_estimated',
+      installmentPlans: [
+        {
+          id: 'future',
+          title: 'Compra',
+          category: 'Compras',
+          purchaseDateISO: '2026-01-01',
+          firstDueDateISO: '2029-04-15',
+          principalAmount: 400_000,
+          remainingPrincipal: 400_000,
+          installmentsTotal: 4,
+          installmentsPaid: 0,
+          interestFree: true,
+        },
+      ],
+    })
+    const plan = buildDebtPlan([card], {
+      strategy: 'avalanche',
+      extraMonthly: 0,
+      todayISO: '2026-01-01',
+    })
+    expect(plan.months).toBe(43)
+    expect(plan.debtFreeDateISO).toBe('2029-07-15')
+    expect(plan.totalInterest).toBe(0)
+    expect(plan.monthlyCommitted).toBe(100_000)
   })
 
   test('simulates the schedule obligation when plan principal exceeds the balance', () => {

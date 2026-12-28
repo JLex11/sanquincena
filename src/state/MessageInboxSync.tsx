@@ -7,7 +7,7 @@ import { buildInboxPromptBatch } from '../domain/inbox/prompt'
 import type { MessageEnvelope, TransactionObservation } from '../domain/inbox/types'
 import { afterFirstPaint } from './afterFirstPaint'
 import { availableCollectionLinks } from './availableCollectionLinks'
-import { useAnchorDateISO, useFinancialState, useTodayISO } from './financialSelectors'
+import { useFinancialActions, useFinancialState, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { rememberedParty } from './transferAssociations'
 
@@ -66,8 +66,8 @@ export function MessageInboxSync() {
   const { settings, loaded, items, ingestEnvelopes, reloadFromStorage, confirm, ignore } =
     useInbox()
   const financialState = useFinancialState()
+  const { currentFinancialState } = useFinancialActions()
   const todayISO = useTodayISO()
-  const anchorDateISO = useAnchorDateISO()
   const inbox = useMemo(() => new MessageInbox(), [])
   const supported = useMemo(() => inbox.isSupported(), [inbox])
 
@@ -85,14 +85,6 @@ export function MessageInboxSync() {
   itemsRef.current = items
   const settingsRef = useRef(settings)
   settingsRef.current = settings
-  const debtsRef = useRef(financialState.debts)
-  debtsRef.current = financialState.debts
-  const pocketsRef = useRef(financialState.pockets)
-  pocketsRef.current = financialState.pockets
-  const collectionState = useRef(financialState)
-  collectionState.current = financialState
-  const anchorDateRef = useRef(anchorDateISO)
-  anchorDateRef.current = anchorDateISO
 
   /**
    * Prompts this runtime posted and has not resolved yet, kept only so a
@@ -106,21 +98,20 @@ export function MessageInboxSync() {
    */
   const pendingActionsRef = useRef<InboxPromptAction[]>([])
 
-  const actionContext = useCallback(
-    () => ({
-      debts: debtsRef.current,
-      capture: { state: collectionState.current, todayISO },
-      pockets: pocketsRef.current,
-      receivables: collectionState.current.receivables,
+  const actionContext = useCallback(() => {
+    const current = currentFinancialState()
+    return {
+      debts: current.debts,
+      capture: { state: current, todayISO },
+      pockets: current.pockets,
+      receivables: current.receivables,
       hasBankMatch: (obs: TransactionObservation) =>
-        !!rememberedParty(collectionState.current, obs) ||
-        bankMatches(collectionState.current, obs).length > 0,
+        !!rememberedParty(current, obs) || bankMatches(current, obs).length > 0,
       hasRecordedCollection: (amount: number, date: string) =>
-        availableCollectionLinks(collectionState.current, amount, date).length > 0,
-      anchorDateISO: anchorDateRef.current,
-    }),
-    [todayISO],
-  )
+        availableCollectionLinks(current, amount, date).length > 0,
+      anchorDateISO: current.anchorDateISO,
+    }
+  }, [currentFinancialState, todayISO])
 
   const publishPrompts = useCallback(
     (candidates: readonly InboxItem[]) => {
@@ -192,7 +183,11 @@ export function MessageInboxSync() {
       }
       const view = resolveInboxAction(item, actionContext())
       if (view.plan === null || !inboxPromptEligibility(item, view).eligible) continue
-      confirmRef.current(entry.itemId, { ...view.plan, displayedResult: item.result })
+      confirmRef.current(entry.itemId, {
+        ...view.plan,
+        displayedResult: item.result,
+        quickPrompt: true,
+      })
     }
     // Bounded so stale ids can never grow without limit.
     pendingActionsRef.current = remaining.slice(-20)
@@ -283,12 +278,19 @@ export function MessageInboxSync() {
   // Cancel prompts whose item stopped being pending (registered, ignored or
   // duplicated) or disappeared after a merge/prune. Native also rebuilds the
   // grouped summary from its own registry, so the count never goes stale.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: financial state changes can make a previously posted prompt ineligible
   useEffect(() => {
     if (!supported) return
     const published = publishedItemsRef.current
     if (published.size === 0) return
     const pendingIds = new Set(
-      items.filter((item) => item.status === 'pending').map((item) => item.id),
+      items
+        .filter(
+          (item) =>
+            item.status === 'pending' &&
+            inboxPromptEligibility(item, resolveInboxAction(item, actionContext())).eligible,
+        )
+        .map((item) => item.id),
     )
     const stale = [...published.keys()].filter((itemId) => !pendingIds.has(itemId))
     if (stale.length === 0) return
@@ -300,7 +302,7 @@ export function MessageInboxSync() {
     } catch {
       // The prompt API is optional; never take the app down for it.
     }
-  }, [inbox, items, supported])
+  }, [actionContext, financialState, inbox, items, supported])
 
   // Actions that arrived before the reloaded items were rendered.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new items array is the trigger; processPendingActions reads the refs

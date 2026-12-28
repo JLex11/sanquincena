@@ -3,6 +3,7 @@ import type { Debt, FinancialState, Pocket, Receivable } from '../types'
 import { captureDefaults, pocketForCapture } from './captureDefaults'
 import { matchCreditCardForObservation } from './cardMatch'
 import type { InboxItem } from './inboxItem'
+import { findInboxLedgerDuplicate } from './ledgerDuplicate'
 import { bestDebtorMatch, bestReceivableMatch, type ReceivableMatch } from './receivableMatch'
 import type { TransactionObservation } from './types'
 
@@ -45,6 +46,7 @@ export interface InboxActionView {
   suggestedDebtorKey?: string
   recordedCollection?: boolean
   bankMatch?: boolean
+  possibleLedgerDuplicate?: boolean
   cardPurchase: boolean
   cardPayment: boolean
   installmentsTotal: number
@@ -110,6 +112,9 @@ export function resolveInboxAction(
       : observation === undefined || observation.occurredAtISO >= context.anchorDateISO)
 
   const shared = {
+    ...(context.capture && findInboxLedgerDuplicate(context.capture.state, observation)
+      ? { possibleLedgerDuplicate: true }
+      : {}),
     ...(observation && context.hasBankMatch?.(observation) ? { bankMatch: true } : {}),
     ...(observation !== undefined ? { observation } : {}),
     ...(draft !== undefined ? { draft } : {}),
@@ -171,6 +176,7 @@ export type InboxPromptIneligibility =
   | 'unmatched-credit-purchase'
   | 'possible-receivable-match'
   | 'possible-bank-match'
+  | 'possible-ledger-duplicate'
 
 export interface InboxPromptEligibility {
   eligible: boolean
@@ -214,5 +220,6 @@ export function inboxPromptEligibility(
     return { eligible: false, reason: 'possible-receivable-match' }
   }
   if (view.bankMatch) return { eligible: false, reason: 'possible-bank-match' }
+  if (view.possibleLedgerDuplicate) return { eligible: false, reason: 'possible-ledger-duplicate' }
   return { eligible: true }
 }

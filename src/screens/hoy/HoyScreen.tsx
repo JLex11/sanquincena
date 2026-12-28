@@ -567,9 +567,9 @@ function AlertRow({
         ? overdue[0]!.title
         : 'Revisa tus pagos atrasados.'
   const openAlert = () => {
-    if (overdue.length === 1) {
+    if (overdue.length === 1 && overdue[0]!.source !== 'debt') {
       onOpenCommitment(overdue[0]!.key)
-    } else if (overdue.length > 1) {
+    } else if (overdue.length > 0) {
       onOpenTimeline({
         initialFilter: 'expense',
         initialRecordStatus: 'pending',

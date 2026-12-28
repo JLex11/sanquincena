@@ -1374,7 +1374,19 @@ export function WhatIfSheet() {
         <>
           <MetricRows insight={insight} />
           {canConvertToPlan ? (
-            <Button title="Convertir en plan" variant="secondary" onPress={convertToPlan} />
+            <View layout={{ gap: spacing.sm }}>
+              <Text {...body}>
+                Abrirás un formulario para revisar y confirmar. La simulación no registra
+                movimientos ni cambia tus saldos.
+              </Text>
+              {simulation.enabled ? (
+                <Text {...body}>
+                  Si registras este cambio, quita el escenario activo para no sumarlo también en la
+                  proyección.
+                </Text>
+              ) : null}
+              <Button title="Convertir en plan" variant="secondary" onPress={convertToPlan} />
+            </View>
           ) : null}
         </>
       ) : saving ? (

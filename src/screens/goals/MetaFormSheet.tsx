@@ -450,6 +450,11 @@ export function MetaFormSheet() {
                 />
               ) : null}
               <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+              {linkedPocket ? (
+                <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                  {`Al archivar la meta, el dinero permanece en «${linkedPocket.name}». Puedes encontrarlo en Plata; deja de estar reservado como meta.`}
+                </Text>
+              ) : null}
               <DangerAction
                 title="Archivar meta"
                 onConfirm={() => {

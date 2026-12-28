@@ -1,6 +1,17 @@
-import { generateDebtSchedule, openInstallment } from './amortization'
-import { debtScheduleTotal, usesVariableCardSchedule } from './cardBilling'
-import { daysInMonth } from './format'
+import {
+  clampPaymentDay,
+  generateDebtSchedule,
+  nextPaymentMonthStart,
+  openInstallment,
+} from './amortization'
+import {
+  activeCardPlans,
+  computeLegacyBaseBalance,
+  debtMonthlyFees,
+  debtScheduleTotal,
+  usesVariableCardSchedule,
+} from './cardBilling'
+import { clampDayOfMonth, daysInMonth } from './format'
 import { eaToMonthlyRate } from './rates'
 import type { Debt } from './types'
 
@@ -19,6 +30,7 @@ export interface DebtPlanItem {
   name: string
   balance: number
   annualRateEA: number
+  /** Recurring cash commitment, including fees. */
   monthlyPayment: number
   /** 1-based payoff order. */
   order: number
@@ -92,21 +104,27 @@ interface SimulationDebt {
   monthlyRate: number
   /** Effective monthly minimum: the scheduled quota for variable cards. */
   monthlyPayment: number
+  fees: number
+  firstDueDateISO: string
+  payoffDateISO: string | null
   /** whole months until the first scheduled quota falls due. */
   startOffsetMonths: number
 }
 
 interface PlannedCardTerms {
+  /** Principal and interest only; fees are paid separately. */
   payment: number
+  fees: number
   monthlyRate: number
   startOffsetMonths: number
+  firstDueDateISO: string
 }
 
-function wholeMonthsBetween(fromISO: string, toISO: string): number {
+function calendarMonthsBetween(fromISO: string, toISO: string): number {
   if (toISO <= fromISO) return 0
-  const [fromYear, fromMonth, fromDay] = fromISO.split('-').map(Number)
-  const [toYear, toMonth, toDay] = toISO.split('-').map(Number)
-  const months = (toYear - fromYear) * 12 + (toMonth - fromMonth) - (toDay < fromDay ? 1 : 0)
+  const [fromYear, fromMonth] = fromISO.split('-').map(Number)
+  const [toYear, toMonth] = toISO.split('-').map(Number)
+  const months = (toYear - fromYear) * 12 + (toMonth - fromMonth)
   return Math.max(0, months)
 }
 
@@ -119,14 +137,30 @@ function wholeMonthsBetween(fromISO: string, toISO: string): number {
  * invent interest the schedule does not have.
  */
 function plannedCardTerms(debt: Debt, todayISO: string): PlannedCardTerms {
+  const start =
+    debt.scheduleStartDateISO && debt.scheduleStartDateISO > todayISO
+      ? debt.scheduleStartDateISO
+      : todayISO
+  const next = nextPaymentMonthStart(start, debt.paymentDay)
+  const firstDueDateISO = clampDayOfMonth(next.year, next.month, clampPaymentDay(debt.paymentDay))
+  const fees = debtMonthlyFees(debt)
   const fallback: PlannedCardTerms = {
     payment: Math.max(0, debt.monthlyPayment),
+    fees,
     monthlyRate: eaToMonthlyRate(debt.annualRateEA),
-    startOffsetMonths: 0,
+    startOffsetMonths: calendarMonthsBetween(todayISO, firstDueDateISO),
+    firstDueDateISO,
   }
   if (!usesVariableCardSchedule(debt)) return fallback
-  const start = debt.scheduleStartDateISO ?? todayISO
-  const rows = generateDebtSchedule(debt, start, 3).rows
+  let rows = generateDebtSchedule(debt, start, 3).rows
+  // The schedule's scan is bounded; a plans-only card can start beyond that
+  // window. Jump to the first plan instead of charging the card rate today.
+  if (rows.length === 0 && computeLegacyBaseBalance(debt) <= 0) {
+    const firstPlan = activeCardPlans(debt)
+      .map((plan) => plan.firstDueDateISO)
+      .sort()[0]
+    if (firstPlan && firstPlan > start) rows = generateDebtSchedule(debt, firstPlan, 3).rows
+  }
   // A statement override is a one-off amount for a single cycle, not the
   // recurring minimum: skip its row when deriving the recurring terms. If
   // the override row is the only one within reach, fall back to the
@@ -138,9 +172,11 @@ function plannedCardTerms(debt: Debt, todayISO: string): PlannedCardTerms {
   )
   if (first === undefined) return fallback
   return {
-    payment: first.payment,
+    payment: Math.max(0, first.payment - fees),
+    fees,
     monthlyRate: first.startingBalance > 0 ? first.interest / first.startingBalance : 0,
-    startOffsetMonths: wholeMonthsBetween(todayISO, first.dateISO),
+    startOffsetMonths: calendarMonthsBetween(todayISO, first.dateISO),
+    firstDueDateISO: first.dateISO,
   }
 }
 
@@ -167,6 +203,9 @@ function simulate(
       months: principal <= EPSILON ? 0 : null,
       monthlyRate: terms?.monthlyRate ?? eaToMonthlyRate(debt.annualRateEA),
       monthlyPayment: terms?.payment ?? Math.max(0, debt.monthlyPayment),
+      fees: terms?.fees ?? 0,
+      firstDueDateISO: terms?.firstDueDateISO ?? '',
+      payoffDateISO: null,
       startOffsetMonths: terms?.startOffsetMonths ?? 0,
     }
   })
@@ -189,14 +228,29 @@ function simulate(
     }
 
     // Minimums first, so no debt is left behind while another gets all the cash.
-    let available = monthlyBudget
+    // Reserve the budget of future obligations until their first cycle.
+    let available =
+      monthlyBudget -
+      pending
+        .filter((item) => months <= item.startOffsetMonths)
+        .reduce((sum, item) => sum + item.monthlyPayment + item.fees, 0)
+    const dueDate = (item: SimulationDebt) => {
+      const date = addMonthsClamped(item.firstDueDateISO, months - item.startOffsetMonths - 1)
+      const [year, month] = date.split('-').map(Number)
+      return clampDayOfMonth(year!, month!, clampPaymentDay(item.debt.paymentDay))
+    }
+    const latestDue = active.reduce((latest, item) => {
+      const date = dueDate(item)
+      return date.localeCompare(latest) > 0 ? date : latest
+    }, '')
     for (const item of active) {
       const payment = Math.min(item.monthlyPayment, item.balance)
       item.balance -= payment
-      available -= payment
+      available -= payment + item.fees
       if (item.balance <= EPSILON) {
         item.balance = 0
         item.months = months
+        item.payoffDateISO = dueDate(item)
       }
     }
 
@@ -210,6 +264,7 @@ function simulate(
         if (item.balance <= EPSILON) {
           item.balance = 0
           item.months = months
+          item.payoffDateISO = latestDue
         }
         if (available <= EPSILON) break
       }
@@ -244,7 +299,10 @@ export function buildDebtPlan(debts: readonly Debt[], options: DebtPlanOptions):
     options.strategy,
     new Map([...plannedTerms].map(([id, terms]) => [id, terms.monthlyRate])),
   )
-  const monthlyCommitted = [...plannedTerms.values()].reduce((sum, terms) => sum + terms.payment, 0)
+  const monthlyCommitted = [...plannedTerms.values()].reduce(
+    (sum, terms) => sum + terms.payment + terms.fees,
+    0,
+  )
   const extraMonthly = Math.max(0, Math.round(options.extraMonthly))
   const monthlyBudget = monthlyCommitted + extraMonthly
   const totalPrincipal = active.reduce((sum, debt) => sum + debtScheduleTotal(debt), 0)
@@ -252,7 +310,13 @@ export function buildDebtPlan(debts: readonly Debt[], options: DebtPlanOptions):
   const baseline = simulate(ordered, monthlyCommitted, plannedTerms)
   const plan = simulate(ordered, monthlyBudget, plannedTerms)
   const debtFreeDateISO =
-    plan.months === null ? null : addMonthsClamped(options.todayISO, plan.months)
+    plan.months === null
+      ? null
+      : plan.debts.reduce(
+          (latest, item) =>
+            item.payoffDateISO && item.payoffDateISO > latest ? item.payoffDateISO : latest,
+          options.todayISO,
+        )
   const monthsSaved =
     plan.months !== null && baseline.months !== null ? baseline.months - plan.months : null
   // A stuck baseline simulates 600 months of compounding interest, so the
@@ -278,9 +342,9 @@ export function buildDebtPlan(debts: readonly Debt[], options: DebtPlanOptions):
       name: item.debt.name,
       balance: item.principal,
       annualRateEA: item.debt.annualRateEA,
-      monthlyPayment: item.monthlyPayment,
+      monthlyPayment: item.monthlyPayment + item.fees,
       order: index + 1,
-      payoffDateISO: item.months === null ? null : addMonthsClamped(options.todayISO, item.months),
+      payoffDateISO: item.payoffDateISO,
       months: item.months,
       interest: item.interest,
       stuck: plan.stuckDebtIds.includes(item.debt.id),

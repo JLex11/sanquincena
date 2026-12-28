@@ -1,3 +1,4 @@
+import { MessageInbox } from 'app-messageinbox'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
@@ -47,6 +48,13 @@ function DepartingCard({ onDone, children }: { onDone: () => void; children: Rea
 export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const { items, settings, pendingCount, unseenCount, markInboxSeen, confirm, ignore, undo } =
     useInbox()
+  const [captureSupported] = useState(() => {
+    try {
+      return new MessageInbox().isSupported()
+    } catch {
+      return false
+    }
+  })
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: unseenCount is the deliberate trigger so arrivals while this sheet is open also mark seen; markInboxSeen itself is a no-op without new items.
   useEffect(() => {
@@ -145,7 +153,7 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
   const subtitle =
     pendingCount > 0
       ? `${pendingCount} ${pendingCount === 1 ? 'mensaje' : 'mensajes'} por revisar`
-      : 'Movimientos detectados en tus mensajes bancarios.'
+      : 'Revisa los movimientos detectados en tus mensajes.'
 
   return (
     <SheetFormLayout
@@ -174,9 +182,19 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
         <EmptyStateCard
           title="Bandeja vacía"
           description={
-            settings.captureEnabled || settings.smsCaptureEnabled
-              ? 'Aquí aparecerán los avisos de tu banco.'
-              : 'Activa las notificaciones bancarias o los SMS en Perfil → Captura.'
+            !captureSupported
+              ? 'La captura automática de notificaciones y SMS no está disponible en este dispositivo.'
+              : settings.captureEnabled || settings.smsCaptureEnabled
+                ? 'Los avisos compatibles pueden aparecer aquí si tienen los permisos necesarios.'
+                : 'Configura la captura de notificaciones o SMS y sus permisos para detectar movimientos.'
+          }
+          primaryAction={
+            captureSupported
+              ? {
+                  label: 'Ir a Captura',
+                  onPress: () => navigation.replace('PerfilConfig', { tab: 'captura' }),
+                }
+              : undefined
           }
           icon={
             <Icon

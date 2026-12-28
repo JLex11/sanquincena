@@ -214,9 +214,16 @@ export function MiMotoScreen() {
                         {`¿Archivar ${labels.thisOne}?`}
                       </Text>
                       <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-                        Se archivará la ficha y se pausarán sus gastos futuros. El historial de
-                        pagos se conserva.
+                        Se archivará la ficha y se detendrán sus gastos futuros. El historial de
+                        pagos se conserva. Las metas vinculadas se archivarán, pero el dinero
+                        permanece en sus bolsillos en Plata.
                       </Text>
+                      {vehicleStoredFileNames(vehicle).length > 0 ? (
+                        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                          Se eliminarán de este dispositivo los archivos guardados del vehículo,
+                          como la foto y los documentos.
+                        </Text>
+                      ) : null}
                       <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
                         <Button
                           title="Cancelar"
