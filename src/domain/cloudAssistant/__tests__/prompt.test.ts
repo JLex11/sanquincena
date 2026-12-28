@@ -20,6 +20,7 @@ describe('cloudAssistant prompt builders', () => {
       ],
       debtNames: ['Tarjeta Nu', 'Crédito Moto'],
       goalNames: ['Viaje'],
+      receivableDebtors: ['Juan Pablo', 'Pedro'],
       recentTurns: [
         { userText: 'turno 1' },
         { userText: 'turno 2' },
@@ -33,6 +34,7 @@ describe('cloudAssistant prompt builders', () => {
     expect(prompt).toContain('Nu Ahorros')
     expect(prompt).toContain('Tarjeta Nu, Crédito Moto')
     expect(prompt).toContain('Viaje')
+    expect(prompt).toContain('Por cobrar (personas): Juan Pablo, Pedro')
     expect(prompt).not.toContain('turno 1')
     expect(prompt).toContain('turno 2')
     expect(prompt).toContain('cuánto gasté en Rappi ayer')

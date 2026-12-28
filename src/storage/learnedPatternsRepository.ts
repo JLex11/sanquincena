@@ -86,7 +86,7 @@ function isValidAlias(raw: unknown): raw is PersonalAlias {
   const item = raw as Partial<PersonalAlias>
   if (typeof item.id !== 'string' || item.id === '') return false
   if (typeof item.alias !== 'string' || item.alias === '') return false
-  if (item.kind !== 'category' && item.kind !== 'pocket') return false
+  if (item.kind !== 'category' && item.kind !== 'pocket' && item.kind !== 'entity') return false
   if (typeof item.target !== 'string' || item.target === '') return false
   if (typeof item.hits !== 'number' || !Number.isFinite(item.hits) || item.hits < 1) return false
   if (typeof item.createdAt !== 'number' || !Number.isFinite(item.createdAt)) return false

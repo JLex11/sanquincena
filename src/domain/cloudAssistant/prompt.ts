@@ -24,6 +24,7 @@ export interface CloudPromptContext {
   pockets: readonly CloudPromptPocket[]
   debtNames: readonly string[]
   goalNames: readonly string[]
+  receivableDebtors?: readonly string[]
   recentTurns?: readonly CloudPromptTurn[]
 }
 
@@ -81,6 +82,7 @@ export function buildCloudSystemPrompt(): string {
     '- Para "cuánto gasté/ingresé" usa queryKind="movements" con movementKind="expense" o "income". Para listarlos usa queryKind="events".',
     '- Para saldo actual usa queryKind="balance"; para disponible hasta próximo pago usa "safe_to_spend"; para deudas usa "debts"; para cobros/préstamos por cobrar usa "receivables".',
     '- Para deudas de una tarjeta/entidad puntual usa queryKind="debts" con debtName; para cobros de una persona o concepto puntual usa queryKind="receivables" con search; para próximos pagos puntuales o de un bolsillo usa queryKind="upcoming" con search y/o pocket.',
+    '- Si el usuario usa un apodo o diminutivo de una persona, deuda o bolsillo listado en el contexto (ej. "Pablera" o "Juampa" para "Juan Pablo", "Pepe" para "José"), usa el nombre real del contexto en search, debtName o pocket.',
     '- Para ranking por comercio usa queryKind="breakdown" con grouping="merchant"; para top N gastos usa queryKind="events" con sortBy="amount" y limit; para rangos usa minAmount/maxAmount; para fijos vs puntuales usa sourceFilter="recurring|once|debt"; para excluir una categoría usa excludeCategory.',
     '- Si una pregunta usa términos ambiguos en Colombia como "cuál es mi débito" (puede ser saldo de cuenta operativa/débito o deudas), devuelve kind="clarify" con un título breve, una pregunta corta y 2 sugerencias con sus query (ej. saldo operativa vs deudas).',
     '- Usa el contexto de turnos recientes para resolver follow-ups como "¿y ayer?" o "¿y en transporte?".',
@@ -116,6 +118,11 @@ export function buildCloudUserPrompt(context: CloudPromptContext): string {
   const goals = cleanNames(context.goalNames)
   if (goals.length > 0) {
     lines.push(`Metas: ${goals.join(', ')}`)
+  }
+
+  const debtors = cleanNames(context.receivableDebtors ?? [])
+  if (debtors.length > 0) {
+    lines.push(`Por cobrar (personas): ${debtors.join(', ')}`)
   }
 
   const recent = (context.recentTurns ?? []).slice(-3)

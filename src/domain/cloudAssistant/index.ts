@@ -57,6 +57,7 @@ export {
 } from './learnedPatterns'
 export {
   extractPersonalCategoryAlias,
+  extractPersonalEntityAlias,
   extractPersonalPocketAlias,
   MAX_PERSONAL_ALIASES,
   matchPersonalCategoryAliases,
@@ -64,6 +65,7 @@ export {
   PERSONAL_ALIASES_SCHEMA_VERSION,
   type PersonalAlias,
   removePersonalAlias,
+  resolvePersonalEntityAlias,
   upsertPersonalAlias,
 } from './personalAliases'
 export {

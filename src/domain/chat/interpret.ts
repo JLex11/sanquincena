@@ -1,3 +1,4 @@
+import { type PersonalAlias, resolvePersonalEntityAlias } from '../cloudAssistant/personalAliases'
 import { daysInTwelveMonthHorizon } from '../format'
 import { projectCashFlow } from '../projection'
 import type { Budget, FinancialState, ProjectionResult } from '../types'
@@ -291,6 +292,21 @@ function compoundQuestion(
   return { kind: 'compound', queries }
 }
 
+function applyEntityAliasesToQuery(
+  query: QuerySpec,
+  aliases: readonly PersonalAlias[] | undefined,
+): QuerySpec {
+  if (!aliases?.length) return query
+  const nextSearch = resolvePersonalEntityAlias(query.search, aliases)
+  const nextDebtName = resolvePersonalEntityAlias(query.debtName, aliases)
+  if (!nextSearch && !nextDebtName) return query
+  return {
+    ...query,
+    ...(nextSearch ? { search: nextSearch } : {}),
+    ...(nextDebtName ? { debtName: nextDebtName } : {}),
+  }
+}
+
 function interpretSingleMessage(
   input: string,
   options: InterpretOptions,
@@ -375,15 +391,18 @@ function interpretSingleMessage(
         )
       : null
   if (lastQuery && followUp) {
-    const query = withPayPeriods(
-      {
-        ...lastQuery,
-        ...(followUp.period ? { compare: undefined, comparePeriod: undefined } : {}),
-        ...followUp,
-      },
-      options.state,
-      options.todayISO,
-      options.payCycleDays,
+    const query = applyEntityAliasesToQuery(
+      withPayPeriods(
+        {
+          ...lastQuery,
+          ...(followUp.period ? { compare: undefined, comparePeriod: undefined } : {}),
+          ...followUp,
+        },
+        options.state,
+        options.todayISO,
+        options.payCycleDays,
+      ),
+      options.personalAliases,
     )
     const answer = buildBoundAnswer(query, options.state, options.todayISO, projection(), {
       payCycleDays: options.payCycleDays,
@@ -402,7 +421,10 @@ function interpretSingleMessage(
       })
 
   if (!parsed.query) return { parsed, candidates }
-  parsed.query = withPayPeriods(parsed.query, options.state, options.todayISO, options.payCycleDays)
+  parsed.query = applyEntityAliasesToQuery(
+    withPayPeriods(parsed.query, options.state, options.todayISO, options.payCycleDays),
+    options.personalAliases,
+  )
 
   const answer = buildBoundAnswer(parsed.query, options.state, options.todayISO, projection(), {
     payCycleDays: options.payCycleDays,

@@ -30,6 +30,7 @@ import {
   type CloudPromptTurn,
   cleanTemplateText,
   extractPersonalCategoryAlias,
+  extractPersonalEntityAlias,
   extractPersonalPocketAlias,
   isEmptyStateClarify,
   isFollowUpFragment,
@@ -44,6 +45,7 @@ import { looksLikeBankMessage } from '../../domain/inbox/looksLike'
 import { analyzeMessage } from '../../domain/inbox/pipeline'
 import type { EngineResult } from '../../domain/inbox/types'
 import { activePockets, OPERATING_POCKET_ID, pocketDisplayLabelById } from '../../domain/pockets'
+import { receivableRemainingAmount } from '../../domain/receivable'
 import {
   applySemanticCategoryRoute,
   applySemanticQueryRoute,
@@ -309,6 +311,9 @@ function buildCloudPromptContext(
     goalNames: (state.goals ?? [])
       .filter((goal) => goal.status === 'active')
       .map((goal) => goal.title),
+    receivableDebtors: state.receivables
+      .filter((receivable) => !receivable.collected && receivableRemainingAmount(receivable) > 0)
+      .map((receivable) => receivable.debtor),
     recentTurns: buildRecentPromptTurns(turns, state),
   }
 }
@@ -887,6 +892,11 @@ export function useChatSession(options?: {
       if (output.query.pocket) {
         const pocketAlias = extractPersonalPocketAlias(text, output.query.pocket, stateRef.current)
         if (pocketAlias !== null) cloudAssistantRef.current.learnAlias(pocketAlias)
+      }
+      const entityTarget = output.query.search ?? output.query.debtName
+      if (entityTarget) {
+        const entityAlias = extractPersonalEntityAlias(text, entityTarget)
+        if (entityAlias !== null) cloudAssistantRef.current.learnAlias(entityAlias)
       }
       const learned = templatizeCloudSuccess({
         rawText: text,

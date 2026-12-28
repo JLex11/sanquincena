@@ -4,9 +4,11 @@ import { interpretChatMessage } from '../../chat/interpret'
 import type { FinancialState } from '../../types'
 import {
   extractPersonalCategoryAlias,
+  extractPersonalEntityAlias,
   extractPersonalPocketAlias,
   MAX_PERSONAL_ALIASES,
   removePersonalAlias,
+  resolvePersonalEntityAlias,
   upsertPersonalAlias,
 } from '../personalAliases'
 
@@ -159,5 +161,21 @@ describe('personalAliases (Nivel 2)', () => {
 
     const removed = removePersonalAlias(list, list[0]!.id)
     expect(removed).toHaveLength(MAX_PERSONAL_ALIASES - 1)
+  })
+
+  test('learns and resolves personal entity nicknames', () => {
+    const learned = extractPersonalEntityAlias('cuanto me debe el mono', 'Juan Pablo', 3000)
+    expect(learned).toEqual({
+      id: 'entity:mono',
+      alias: 'mono',
+      kind: 'entity',
+      target: 'Juan Pablo',
+      hits: 1,
+      createdAt: 3000,
+      lastUsedAt: 3000,
+    })
+    expect(extractPersonalEntityAlias('cuanto me debe pablo', 'Juan Pablo', 3000)).toBeNull()
+    expect(resolvePersonalEntityAlias('mono', learned ? [learned] : [])).toBe('Juan Pablo')
+    expect(resolvePersonalEntityAlias('otro', learned ? [learned] : [])).toBeUndefined()
   })
 })

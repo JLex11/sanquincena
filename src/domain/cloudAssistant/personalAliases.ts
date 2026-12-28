@@ -18,7 +18,7 @@ export const MAX_PERSONAL_ALIASES = 100
 export interface PersonalAlias {
   id: string
   alias: string
-  kind: 'category' | 'pocket'
+  kind: 'category' | 'pocket' | 'entity'
   target: string
   hits: number
   createdAt: number
@@ -90,6 +90,9 @@ const ALIAS_STOPWORDS = new Set([
 
 const POCKET_PHRASE_RE =
   /(?:en|de|desde|con|a)\s+(?:la\s+|el\s+|mi\s+)?([a-z0-9][a-z0-9 ]{2,20})(?:\s+(?:hoy|ayer|antier|anteayer|este\s+mes|esta\s+semana)|$)/
+
+const ENTITY_PHRASE_RE =
+  /(?:me\s+debe|debe|preste\s+a|preste\s+al|prestamo\s+(?:a|al|de|del)|cobro\s+(?:a|al|de|del)|cobrar(?:le)?\s+(?:a|al)|deuda\s+(?:con|de|del)|le\s+debo\s+(?:a|al))\s+(?:el\s+|la\s+|al\s+|mi\s+)?([a-z0-9][a-z0-9 ]{2,20})(?:\s+(?:hoy|ayer|antier|anteayer|este\s+mes|esta\s+semana)|$)/
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -176,6 +179,58 @@ export function extractPersonalPocketAlias(
     createdAt: now,
     lastUsedAt: now,
   }
+}
+
+/**
+ * Extracts a personal entity nickname (e.g. "el mono" → "Juan Pablo") when
+ * Gemini maps an unrecognized phrase to a real debtor/debt/merchant target.
+ */
+export function extractPersonalEntityAlias(
+  rawText: string,
+  resolvedTarget: string | undefined,
+  now = Date.now(),
+): PersonalAlias | null {
+  const target = resolvedTarget?.trim()
+  if (!target) return null
+  const normalizedRaw = foldPhrase(rawText)
+  const normalizedTarget = foldPhrase(target)
+  if (!normalizedRaw || !normalizedTarget) return null
+  if (normalizedRaw.includes(normalizedTarget)) return null
+  const targetTokens = normalizedTarget.split(/\s+/).filter((token) => token.length >= 4)
+  if (
+    targetTokens.some((token) =>
+      new RegExp(`(?<![a-z0-9])${escapeRegExp(token)}(?![a-z0-9])`).test(normalizedRaw),
+    )
+  ) {
+    return null
+  }
+
+  const match = ENTITY_PHRASE_RE.exec(normalizedRaw)
+  const candidate = match?.[1]?.trim().replace(/^(?:el|la|al|mi)\s+/, '')
+  if (!candidate || candidate === normalizedTarget || !isUsableAlias(candidate, 20)) return null
+  if (findCategories(candidate).length > 0) return null
+  return {
+    id: `entity:${candidate}`,
+    alias: candidate,
+    kind: 'entity',
+    target,
+    hits: 1,
+    createdAt: now,
+    lastUsedAt: now,
+  }
+}
+
+export function resolvePersonalEntityAlias(
+  search: string | undefined,
+  aliases: readonly PersonalAlias[],
+): string | undefined {
+  if (!search) return undefined
+  const folded = foldPhrase(search)
+  if (!folded) return undefined
+  const matched = aliases
+    .filter((item) => item.kind === 'entity' && item.alias === folded)
+    .sort((a, b) => b.hits - a.hits || b.lastUsedAt - a.lastUsedAt)[0]
+  return matched?.target
 }
 
 function overlapsAny(span: TextSpan, existing: readonly TextSpan[]): boolean {

@@ -68,6 +68,18 @@ describe('learnedPatternsRepository', () => {
     savePersonalAliases(store, [SAMPLE_ALIAS])
     expect(loadPersonalAliases(store)).toEqual([SAMPLE_ALIAS])
 
+    const entityAlias: PersonalAlias = {
+      id: 'entity:mono',
+      alias: 'mono',
+      kind: 'entity',
+      target: 'Juan Pablo',
+      hits: 1,
+      createdAt: 100,
+      lastUsedAt: 100,
+    }
+    savePersonalAliases(store, [SAMPLE_ALIAS, entityAlias])
+    expect(loadPersonalAliases(store)).toEqual([SAMPLE_ALIAS, entityAlias])
+
     store.set(PERSONAL_ALIASES_STORAGE_KEY, '{corrupt')
     expect(loadPersonalAliases(store)).toEqual([])
 

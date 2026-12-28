@@ -367,7 +367,61 @@ function matchesPocket(entry: QueryLedgerEntry, pocketId: QuerySpec['pocketId'])
   return entry.pocketId === pocketId
 }
 
-function matchesTextQuery(haystack: string, search: string | undefined): boolean {
+function commonPrefixLength(a: string, b: string): number {
+  const limit = Math.min(a.length, b.length)
+  let index = 0
+  while (index < limit && a.charCodeAt(index) === b.charCodeAt(index)) {
+    index += 1
+  }
+  return index
+}
+
+function damerauLevenshtein(a: string, b: string): number {
+  const lenA = a.length
+  const lenB = b.length
+  if (lenA === 0) return lenB
+  if (lenB === 0) return lenA
+  const dp: number[][] = Array.from({ length: lenA + 1 }, () => new Array<number>(lenB + 1).fill(0))
+  for (let i = 0; i <= lenA; i += 1) dp[i]![0] = i
+  for (let j = 0; j <= lenB; j += 1) dp[0]![j] = j
+  for (let i = 1; i <= lenA; i += 1) {
+    for (let j = 1; j <= lenB; j += 1) {
+      const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1
+      let best = Math.min(dp[i - 1]![j]! + 1, dp[i]![j - 1]! + 1, dp[i - 1]![j - 1]! + cost)
+      if (
+        i > 1 &&
+        j > 1 &&
+        a.charCodeAt(i - 1) === b.charCodeAt(j - 2) &&
+        a.charCodeAt(i - 2) === b.charCodeAt(j - 1)
+      ) {
+        best = Math.min(best, dp[i - 2]![j - 2]! + 1)
+      }
+      dp[i]![j] = best
+    }
+  }
+  return dp[lenA]![lenB]!
+}
+
+function tokenMatchesFuzzy(queryToken: string, targetToken: string): boolean {
+  if (targetToken.includes(queryToken)) return true
+  if (queryToken.length >= 4 && targetToken.length >= 4 && queryToken.includes(targetToken)) {
+    return true
+  }
+  const minLen = Math.min(queryToken.length, targetToken.length)
+  if (minLen < 4) return false
+  const maxLen = Math.max(queryToken.length, targetToken.length)
+  const prefixLen = commonPrefixLength(queryToken, targetToken)
+  if (prefixLen >= 4 && prefixLen / minLen >= 0.75 && maxLen - prefixLen <= 5) {
+    return true
+  }
+  const maxEdits = minLen >= 7 ? 2 : 1
+  return (
+    Math.abs(queryToken.length - targetToken.length) <= maxEdits &&
+    damerauLevenshtein(queryToken, targetToken) <= maxEdits
+  )
+}
+
+function matchesTextQueryExact(haystack: string, search: string | undefined): boolean {
   const trimmed = search?.trim()
   if (!trimmed) return true
   const query = normalizeText(trimmed).text.trim()
@@ -376,6 +430,21 @@ function matchesTextQuery(haystack: string, search: string | undefined): boolean
   if (target.includes(query)) return true
   const tokens = query.split(/\s+/).filter((token) => token.length >= 2)
   return tokens.length > 0 && tokens.every((token) => target.includes(token))
+}
+
+export function matchesTextQuery(haystack: string, search: string | undefined): boolean {
+  if (matchesTextQueryExact(haystack, search)) return true
+  const trimmed = search?.trim()
+  if (!trimmed) return true
+  const query = normalizeText(trimmed).text.trim()
+  const target = normalizeText(haystack).text.trim()
+  const queryTokens = query.split(/\s+/).filter((token) => token.length >= 2)
+  const targetTokens = target.split(/\s+/).filter((token) => token.length >= 2)
+  return (
+    queryTokens.length > 0 &&
+    targetTokens.length > 0 &&
+    queryTokens.every((qt) => targetTokens.some((tt) => tokenMatchesFuzzy(qt, tt)))
+  )
 }
 
 function matchesSearch(entry: QueryLedgerEntry, search: string | undefined): boolean {
@@ -1984,9 +2053,13 @@ function buildDebts(
   }
 
   const filterText = (spec.debtName ?? spec.search)?.trim()
-  const debts = filterText
-    ? activeDebts.filter((debt) => matchesTextQuery(debt.name, filterText))
+  const exactDebts = filterText
+    ? activeDebts.filter((debt) => matchesTextQueryExact(debt.name, filterText))
     : activeDebts
+  const debts =
+    filterText && exactDebts.length === 0
+      ? activeDebts.filter((debt) => matchesTextQuery(debt.name, filterText))
+      : exactDebts
   if (debts.length === 0 && filterText) {
     return {
       kind: 'clarify',
@@ -2052,11 +2125,17 @@ function buildReceivables(spec: QuerySpec, state: FinancialState): ChatAnswer {
   }
 
   const filterText = spec.search?.trim()
-  const receivables = filterText
+  const exactReceivables = filterText
     ? activeReceivables.filter((receivable) =>
-        matchesTextQuery(`${receivable.debtor} ${receivable.title}`, filterText),
+        matchesTextQueryExact(`${receivable.debtor} ${receivable.title}`, filterText),
       )
     : activeReceivables
+  const receivables =
+    filterText && exactReceivables.length === 0
+      ? activeReceivables.filter((receivable) =>
+          matchesTextQuery(`${receivable.debtor} ${receivable.title}`, filterText),
+        )
+      : exactReceivables
 
   if (receivables.length === 0 && filterText) {
     return {
@@ -2152,17 +2231,21 @@ function buildUpcoming(
         })
       : projection
 
-  const events = timelineEventsInRange(sourceProjection, startISO, endISO)
+  const baseEvents = timelineEventsInRange(sourceProjection, startISO, endISO)
     .filter((event) => event.source === 'rule' || event.source === 'debt')
     .filter((event) => !event.paid && !event.skipped)
     .filter((event) => event.scheduledDateISO >= startISO && event.scheduledDateISO <= endISO)
     .filter((event) => event.kind === movementKind)
     .filter((event) => categoryMatches(event.category, movementKind, spec.category))
     .filter((event) => !spec.pocketId || event.pocketId === spec.pocketId)
-    .filter((event) => matchesTextQuery(event.title, spec.search))
-    .sort(
-      (a, b) => a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.key.localeCompare(b.key),
-    )
+  const exactEvents = baseEvents.filter((event) => matchesTextQueryExact(event.title, spec.search))
+  const events = (
+    spec.search?.trim() && exactEvents.length === 0
+      ? baseEvents.filter((event) => matchesTextQuery(event.title, spec.search))
+      : exactEvents
+  ).sort(
+    (a, b) => a.scheduledDateISO.localeCompare(b.scheduledDateISO) || a.key.localeCompare(b.key),
+  )
 
   if (events.length === 0) {
     const noun = movementKind === 'income' ? 'ingresos' : 'pagos'
