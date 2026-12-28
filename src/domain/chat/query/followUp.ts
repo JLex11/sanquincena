@@ -1,6 +1,7 @@
 import type { Pocket } from '../../types'
 import { parseAmounts } from '../amounts'
 import {
+  findCategories,
   findPockets,
   hasAnyPhrase,
   isStopword,
@@ -550,9 +551,99 @@ export function parseFollowUp(
   }
   if (!FOLLOW_UP_KINDS.has(lastQuery.kind)) return null
   const normalizedTokens = tokenizeNormalized(normalized)
-  const amounts = parseAmounts(normalized)
   if (hasRegistrationVerb(normalized, normalizedTokens)) return null
   if (hasAnyPhrase(normalized, STRONG_QUERY_MARKERS)) return null
+
+  const shortFragment = normalized.replace(/^(?:y|ahora)\s+/, '').trim()
+  if (/^(?:por\s+comercios?|por\s+tiendas?|por\s+lugares?)$/.test(shortFragment)) {
+    return {
+      kind: 'breakdown',
+      grouping: 'merchant',
+      compare: undefined,
+      ...(lastQuery.comparePeriod !== undefined ? { comparePeriod: undefined } : {}),
+      ...(lastQuery.search !== undefined ? { search: undefined } : {}),
+    }
+  }
+  if (/^por\s+categorias?$/.test(shortFragment) && lastQuery.grouping === 'merchant') {
+    return {
+      kind: 'breakdown',
+      grouping: 'category',
+      compare: undefined,
+      ...(lastQuery.comparePeriod !== undefined ? { comparePeriod: undefined } : {}),
+    }
+  }
+  const excludeMatch =
+    /^(?:sin\s+contar|excepto|excluyendo)\s+(?:el\s+|la\s+|los\s+|las\s+)?([a-z]+)$/.exec(
+      shortFragment,
+    )
+  if (excludeMatch) {
+    const excluded = findCategories(excludeMatch[1]!)[0]?.category
+    if (excluded) {
+      return {
+        excludeCategory: excluded,
+        ...(lastQuery.category?.toLowerCase() === excluded.toLowerCase()
+          ? { category: undefined }
+          : {}),
+      }
+    }
+  }
+  if (
+    lastQuery.excludeCategory !== undefined &&
+    /^(?:incluyendo|con)\s+(?:todo|todas?)$/.test(shortFragment)
+  ) {
+    return { excludeCategory: undefined }
+  }
+  if (/^(?:solo\s+)?(?:los\s+|gastos\s+|pagos\s+)?(?:fijos?|recurrentes?)$/.test(shortFragment)) {
+    return { sourceFilter: 'recurring' }
+  }
+  if (
+    /^(?:solo\s+)?(?:los\s+|gastos\s+)?(?:puntuales?|hormiga|ocasionales?)$/.test(shortFragment)
+  ) {
+    return { sourceFilter: 'once' }
+  }
+  const topMatch = /^top\s+(\d{1,2})$/.exec(shortFragment)
+  if (topMatch) {
+    const parsedLimit = Number.parseInt(topMatch[1]!, 10)
+    if (Number.isInteger(parsedLimit) && parsedLimit >= 1) {
+      return {
+        kind: 'events',
+        limit: Math.min(20, parsedLimit),
+        sortBy: 'amount',
+        compare: undefined,
+        ...(lastQuery.comparePeriod !== undefined ? { comparePeriod: undefined } : {}),
+      }
+    }
+  }
+  const minMatch =
+    /^(?:solo\s+)?(?:mayores?|mas\s+de|por\s+encima\s+de|arriba\s+de|sobre)\s+(?:a\s+)?(\$?\d[\d.,]*(?:\s*(?:k|mil|m|mm|millon(?:es)?|lucas?|palos?))?)$/.exec(
+      shortFragment,
+    )
+  if (minMatch) {
+    const amount = parseAmounts(minMatch[1]!)[0]
+    if (amount && amount.value > 0) {
+      return {
+        minAmount: Math.round(
+          amount.ambiguous && amount.value < 1000 ? amount.value * 1_000 : amount.value,
+        ),
+      }
+    }
+  }
+  const maxMatch =
+    /^(?:solo\s+)?(?:menores?|menos\s+de|por\s+debajo\s+de|abajo\s+de|hasta)\s+(?:a\s+)?(\$?\d[\d.,]*(?:\s*(?:k|mil|m|mm|millon(?:es)?|lucas?|palos?))?)$/.exec(
+      shortFragment,
+    )
+  if (maxMatch) {
+    const amount = parseAmounts(maxMatch[1]!)[0]
+    if (amount && amount.value > 0) {
+      return {
+        maxAmount: Math.round(
+          amount.ambiguous && amount.value < 1000 ? amount.value * 1_000 : amount.value,
+        ),
+      }
+    }
+  }
+
+  const amounts = parseAmounts(normalized)
 
   const hasComparison = hasAnyPhrase(normalized, COMPARISON_MARKERS)
   const compare = hasComparison
@@ -632,13 +723,22 @@ export function parseFollowUp(
     patch.category = category
     if (lastQuery.search !== undefined) patch.search = undefined
   }
+  const wantsAll = /\b(?:en total|todos|todas|general)\b/.test(stripped)
   if (lastQuery.search !== undefined && patch.search === undefined) {
     const switchedDirection =
       movementKind !== undefined &&
       lastQuery.movementKind !== undefined &&
       movementKind !== lastQuery.movementKind
-    const wantsAll = /\b(?:en total|todos|todas|general)\b/.test(stripped)
     if (switchedDirection || wantsAll) patch.search = undefined
+  }
+  if (wantsAll) {
+    if (lastQuery.minAmount !== undefined) patch.minAmount = undefined
+    if (lastQuery.maxAmount !== undefined) patch.maxAmount = undefined
+    if (lastQuery.limit !== undefined) patch.limit = undefined
+    if (lastQuery.sortBy !== undefined) patch.sortBy = undefined
+    if (lastQuery.sourceFilter !== undefined) patch.sourceFilter = undefined
+    if (lastQuery.excludeCategory !== undefined) patch.excludeCategory = undefined
+    if (lastQuery.pocketId !== undefined && pocketId === undefined) patch.pocketId = undefined
   }
   if (pocketId !== undefined) patch.pocketId = pocketId
   if (kind !== undefined) {

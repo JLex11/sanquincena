@@ -29,6 +29,8 @@ import {
   type CloudPromptContext,
   type CloudPromptTurn,
   cleanTemplateText,
+  extractPersonalCategoryAlias,
+  extractPersonalPocketAlias,
   isEmptyStateClarify,
   isFollowUpFragment,
   isLearnableQueryAnswer,
@@ -124,6 +126,8 @@ export interface ChatSession {
   cloudPrefetching: boolean
   /** Active inference backend while `localInferring` is true. */
   inferringSource: 'cloud' | 'local' | null
+  /** Last resolution backend (used by `__DEV__` diagnostics only). */
+  devResolutionSource: 'lexical' | 'learned' | 'cloud' | 'local' | null
   /** The current preview was produced by the on-device model or Gemini. */
   localOrigin: boolean
   /** Live warning after the send arrow hit a duplicate/amount gate. */
@@ -368,6 +372,7 @@ export function useChatSession(options?: {
     null,
   )
   const learnedPatternByReceiptTurnRef = useRef<Map<string, string>>(new Map())
+  const learnedAliasIdsByReceiptTurnRef = useRef<Map<string, string[]>>(new Map())
   const cloudConfigKey = `${cloudAssistant.enabled}:${cloudAssistant.model}:${cloudAssistant.hasApiKey}`
   const cloudConfigKeyRef = useRef(cloudConfigKey)
   if (cloudConfigKeyRef.current !== cloudConfigKey) {
@@ -441,6 +446,9 @@ export function useChatSession(options?: {
   const [localInferring, setLocalInferring] = useState(false)
   const [cloudPrefetching, setCloudPrefetching] = useState(false)
   const [inferringSource, setInferringSource] = useState<'cloud' | 'local' | null>(null)
+  const [devResolutionSource, setDevResolutionSource] = useState<
+    'lexical' | 'learned' | 'cloud' | 'local' | null
+  >(null)
   const [localPreview, setLocalPreview] = useState<{
     text: string
     interpretation: Interpretation
@@ -616,6 +624,7 @@ export function useChatSession(options?: {
         triage: triageRef.current,
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
+        personalAliases: cloudAssistantRef.current.personalAliases,
       })
       const patterns = cloudAssistantRef.current.learnedPatterns
       if (patterns.length > 0 && shouldCloudFallback(lexical) && !detectForeignCurrency(text)) {
@@ -875,6 +884,10 @@ export function useChatSession(options?: {
     ) => {
       if (output?.kind !== 'query') return
       if (!isLearnableQueryAnswer(answer, output.query)) return
+      if (output.query.pocket) {
+        const pocketAlias = extractPersonalPocketAlias(text, output.query.pocket, stateRef.current)
+        if (pocketAlias !== null) cloudAssistantRef.current.learnAlias(pocketAlias)
+      }
       const learned = templatizeCloudSuccess({
         rawText: text,
         output,
@@ -906,7 +919,12 @@ export function useChatSession(options?: {
       }
 
       if (fallback.answer !== undefined && fallback.query !== undefined) {
-        learnFromCloudQuery(text, cloudOutput, fallback.answer, hadRecentTurns)
+        if (cloudOutput !== undefined) {
+          learnFromCloudQuery(text, cloudOutput, fallback.answer, hadRecentTurns)
+          setDevResolutionSource('cloud')
+        } else {
+          setDevResolutionSource('local')
+        }
         appendAnswerPair(text, fallback.answer, fallback.query, fallback.reference)
         setInput('')
         setInterpretation(null)
@@ -1634,12 +1652,15 @@ export function useChatSession(options?: {
                 answer,
                 preview.hadRecentTurns ?? false,
               )
+              setDevResolutionSource('cloud')
             } else if (lastMatchedPatternIdRef.current?.text === text) {
               const patternId = lastMatchedPatternIdRef.current.patternId
               cloudAssistantRef.current.touchLearnedPattern(patternId)
               lastLearnedQueryTurnRef.current = { patternId, rawText: text, at: Date.now() }
+              setDevResolutionSource('learned')
             } else {
               maybeForgetRephrasedPattern(text)
+              setDevResolutionSource('lexical')
             }
             appendAnswerPair(text, answer, query, reference)
             setInput('')
@@ -1778,7 +1799,19 @@ export function useChatSession(options?: {
 
       if (result.ok && receipt) {
         let learnedIdForReceipt: string | null = null
+        const learnedAliasIds: string[] = []
         if (preview?.cloudOutput?.kind === 'action' && !selected) {
+          const action = preview.cloudOutput.action
+          const categoryAlias = extractPersonalCategoryAlias(action)
+          if (categoryAlias !== null) {
+            cloudAssistantRef.current.learnAlias(categoryAlias)
+            learnedAliasIds.push(categoryAlias.id)
+          }
+          const pocketAlias = extractPersonalPocketAlias(text, action.pocket, stateRef.current)
+          if (pocketAlias !== null) {
+            cloudAssistantRef.current.learnAlias(pocketAlias)
+            learnedAliasIds.push(pocketAlias.id)
+          }
           const learned = templatizeCloudSuccess({
             rawText: text,
             output: preview.cloudOutput,
@@ -1790,9 +1823,15 @@ export function useChatSession(options?: {
             cloudAssistantRef.current.learnPattern(learned)
             learnedIdForReceipt = learned.id
           }
+          setDevResolutionSource('cloud')
         } else if (lastMatchedPatternIdRef.current?.text === text) {
           learnedIdForReceipt = lastMatchedPatternIdRef.current.patternId
           cloudAssistantRef.current.touchLearnedPattern(learnedIdForReceipt)
+          setDevResolutionSource('learned')
+        } else if (preview !== null) {
+          setDevResolutionSource('local')
+        } else {
+          setDevResolutionSource('lexical')
         }
         let createdReceiptTurnId: string | null = null
         lastQueryRef.current = null
@@ -1814,6 +1853,9 @@ export function useChatSession(options?: {
         })
         if (createdReceiptTurnId !== null && learnedIdForReceipt !== null) {
           learnedPatternByReceiptTurnRef.current.set(createdReceiptTurnId, learnedIdForReceipt)
+        }
+        if (createdReceiptTurnId !== null && learnedAliasIds.length > 0) {
+          learnedAliasIdsByReceiptTurnRef.current.set(createdReceiptTurnId, learnedAliasIds)
         }
         hapticNotification('success')
         setRawInput('')
@@ -2356,6 +2398,13 @@ export function useChatSession(options?: {
         cloudAssistantRef.current.forgetLearnedPattern(patternId)
         learnedPatternByReceiptTurnRef.current.delete(turnId)
       }
+      const aliasIds = learnedAliasIdsByReceiptTurnRef.current.get(turnId)
+      if (aliasIds !== undefined) {
+        for (const aliasId of aliasIds) {
+          cloudAssistantRef.current.forgetPersonalAlias(aliasId)
+        }
+        learnedAliasIdsByReceiptTurnRef.current.delete(turnId)
+      }
       const refreshedTurn = turn.refreshTurnId
         ? turnsRef.current.find((item) => item.id === turn.refreshTurnId)
         : undefined
@@ -2535,6 +2584,7 @@ export function useChatSession(options?: {
     localInferring,
     cloudPrefetching,
     inferringSource,
+    devResolutionSource,
     localOrigin: localPreviewValid !== null,
     gateNotice,
     foreignCurrency,

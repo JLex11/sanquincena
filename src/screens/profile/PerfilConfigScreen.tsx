@@ -26,6 +26,7 @@ import {
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { ConnectedSurface } from '../../components/ui/TabSurface'
 import type { CloudAssistantModel } from '../../domain/cloudAssistant'
+import { pocketDisplayLabelById } from '../../domain/pockets'
 import type {
   PerfilTabId,
   RootStackParamList,
@@ -88,6 +89,7 @@ const CLOUD_MODEL_OPTIONS: Array<{ value: CloudAssistantModel; label: string }> 
  * Settings for the optional BYOK Gemini NLU assistant.
  */
 function CloudAssistantSection() {
+  const state = useFinancialState()
   const {
     enabled,
     model,
@@ -99,10 +101,15 @@ function CloudAssistantSection() {
     clearApiKey,
     testConnection,
     learnedPatterns,
+    forgetLearnedPattern,
     clearLearnedPatterns,
+    personalAliases,
+    forgetPersonalAlias,
+    clearPersonalAliases,
   } = useCloudAssistant()
   const { colors, spacing, typography } = useTheme()
   const [editingKey, setEditingKey] = useState(false)
+  const [showLearned, setShowLearned] = useState(false)
   const [draftKey, setDraftKey] = useState('')
   const [keyError, setKeyError] = useState<string | null>(null)
   const [testing, setTesting] = useState(false)
@@ -294,7 +301,7 @@ function CloudAssistantSection() {
         </Text>
       ) : null}
 
-      {learnedPatterns.length > 0 ? (
+      {learnedPatterns.length > 0 || personalAliases.length > 0 ? (
         <View layout={{ gap: spacing.xs }}>
           <Text
             color={colors.onSurfaceVariant}
@@ -302,9 +309,72 @@ function CloudAssistantSection() {
             lineHeight={typography.bodySm.lineHeight}
             fontWeight={typography.bodySm.fontWeight}
           >
-            {`Frases aprendidas localmente: ${learnedPatterns.length}`}
+            {`Frases aprendidas: ${learnedPatterns.length} · Alias personales: ${personalAliases.length}`}
           </Text>
-          <DangerAction title="Olvidar frases aprendidas" onConfirm={clearLearnedPatterns} />
+          <Button
+            title={showLearned ? 'Ocultar aprendidos' : 'Ver y administrar'}
+            variant="secondary"
+            onPress={() => setShowLearned((prev) => !prev)}
+            fullWidth
+          />
+          {showLearned ? (
+            <View layout={{ gap: spacing.xs }}>
+              {learnedPatterns.map((item) => (
+                <View
+                  key={item.id}
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+                >
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
+                    layout={{ flex: 1 }}
+                  >
+                    {`${item.template} · ${item.hits}x`}
+                  </Text>
+                  <Button
+                    title="Borrar"
+                    variant="secondary"
+                    onPress={() => forgetLearnedPattern(item.id)}
+                  />
+                </View>
+              ))}
+              {personalAliases.map((item) => (
+                <View
+                  key={item.id}
+                  layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+                >
+                  <Text
+                    color={colors.onSurface}
+                    fontSize={typography.bodySm.fontSize}
+                    lineHeight={typography.bodySm.lineHeight}
+                    fontWeight={typography.bodySm.fontWeight}
+                    layout={{ flex: 1 }}
+                  >
+                    {`${item.alias} → ${
+                      item.kind === 'pocket'
+                        ? pocketDisplayLabelById(state, item.target)
+                        : item.target
+                    }`}
+                  </Text>
+                  <Button
+                    title="Borrar"
+                    variant="secondary"
+                    onPress={() => forgetPersonalAlias(item.id)}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <DangerAction
+            title="Olvidar todo lo aprendido"
+            onConfirm={() => {
+              setShowLearned(false)
+              clearLearnedPatterns()
+              clearPersonalAliases()
+            }}
+          />
         </View>
       ) : null}
     </View>

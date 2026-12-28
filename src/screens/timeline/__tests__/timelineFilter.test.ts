@@ -27,7 +27,17 @@ test('detail pane keeps scheduled range and clears stale link filters when merge
   expect(cleared.initialMonthKey).toBeUndefined()
   expect(cleared.initialCategory).toBeUndefined()
   expect(cleared.initialSearch).toBeUndefined()
+  expect(cleared.initialPocketId).toBeUndefined()
   expect(cleared.initialOverdueBeforeISO).toBeUndefined()
+})
+
+test('matchesTimelineFilter filters by pocketId and clears via timelineRouteParams', () => {
+  const nequiEvent = makeEvent({ pocketId: 'nequi' })
+  const opEvent = makeEvent({ pocketId: 'operating' })
+  expect(matchesTimelineFilter(nequiEvent, { filter: 'all', pocketId: 'nequi' })).toBe(true)
+  expect(matchesTimelineFilter(opEvent, { filter: 'all', pocketId: 'nequi' })).toBe(false)
+  expect(timelineRouteParams({ filter: 'all', pocketId: 'nequi' }).initialPocketId).toBe('nequi')
+  expect(timelineRouteParams({ filter: 'all' }).initialPocketId).toBeUndefined()
 })
 
 test('matchesTimelineFilter filters titles by normalized search query', () => {

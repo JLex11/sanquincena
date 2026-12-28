@@ -409,4 +409,80 @@ describe('Bloque B — merchant breakdown, filters, top N, and enriched captions
     expect(routed?.query?.sourceFilter).toBe('once')
     expect(routed?.query?.excludeCategory).toBe('Vivienda')
   })
+
+  test('follow-ups preserve, switch, and clear Bloque B filters', () => {
+    const state = makeState()
+    const projection = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 60 })
+
+    const top3 = interpretChatMessage('mis 3 gastos más grandes este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    expect(top3.query?.limit).toBe(3)
+    const top3Prev = interpretChatMessage('y el mes pasado?', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: top3.query,
+    })
+    expect(top3Prev.query?.limit).toBe(3)
+    expect(top3Prev.query?.sortBy).toBe('amount')
+    expect(top3Prev.query?.period?.id).toBe('last_month')
+
+    const baseExpenses = interpretChatMessage('gastos este mes', {
+      state,
+      todayISO: TODAY,
+      projection,
+    })
+    const byMerchant = interpretChatMessage('por comercio', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: baseExpenses.query,
+    })
+    expect(byMerchant.query?.kind).toBe('breakdown')
+    expect(byMerchant.query?.grouping).toBe('merchant')
+
+    const backToCat = interpretChatMessage('por categoría', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: byMerchant.query,
+    })
+    expect(backToCat.query?.kind).toBe('breakdown')
+    expect(backToCat.query?.grouping).toBe('category')
+
+    const excluded = interpretChatMessage('sin contar vivienda', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: baseExpenses.query,
+    })
+    expect(excluded.query?.excludeCategory).toBe('Vivienda')
+
+    const over50k = interpretChatMessage('mayores a 50k', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: baseExpenses.query,
+    })
+    expect(over50k.query?.minAmount).toBe(50_000)
+
+    const onceOnly = interpretChatMessage('solo puntuales', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: baseExpenses.query,
+    })
+    expect(onceOnly.query?.sourceFilter).toBe('once')
+
+    const cleared = interpretChatMessage('todos', {
+      state,
+      todayISO: TODAY,
+      projection,
+      lastQuery: over50k.query,
+    })
+    expect(cleared.query?.minAmount).toBeUndefined()
+  })
 })

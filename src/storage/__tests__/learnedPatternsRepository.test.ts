@@ -1,12 +1,27 @@
 import { describe, expect, it } from 'bun:test'
 import type { LearnedPattern } from '../../domain/cloudAssistant/learnedPatterns'
+import type { PersonalAlias } from '../../domain/cloudAssistant/personalAliases'
 import { createMemoryStore } from '../kv'
 import {
   clearLearnedPatterns,
+  clearPersonalAliases,
   LEARNED_PATTERNS_STORAGE_KEY,
   loadLearnedPatterns,
+  loadPersonalAliases,
+  PERSONAL_ALIASES_STORAGE_KEY,
   saveLearnedPatterns,
+  savePersonalAliases,
 } from '../learnedPatternsRepository'
+
+const SAMPLE_ALIAS: PersonalAlias = {
+  id: 'cat:corrientazo',
+  alias: 'corrientazo',
+  kind: 'category',
+  target: 'Comida',
+  hits: 3,
+  createdAt: 100,
+  lastUsedAt: 300,
+}
 
 const SAMPLE_PATTERN: LearnedPattern = {
   id: 'q:cuanto derroche {PERIOD}',
@@ -45,5 +60,25 @@ describe('learnedPatternsRepository', () => {
     clearLearnedPatterns(store)
     expect(store.getString(LEARNED_PATTERNS_STORAGE_KEY)).toBeUndefined()
     expect(loadLearnedPatterns(store)).toEqual([])
+  })
+
+  it('saves, validates, and clears personal aliases', () => {
+    const store = createMemoryStore()
+    expect(loadPersonalAliases(store)).toEqual([])
+    savePersonalAliases(store, [SAMPLE_ALIAS])
+    expect(loadPersonalAliases(store)).toEqual([SAMPLE_ALIAS])
+
+    store.set(PERSONAL_ALIASES_STORAGE_KEY, '{corrupt')
+    expect(loadPersonalAliases(store)).toEqual([])
+
+    store.set(
+      PERSONAL_ALIASES_STORAGE_KEY,
+      JSON.stringify({ schemaVersion: 99, aliases: [SAMPLE_ALIAS] }),
+    )
+    expect(loadPersonalAliases(store)).toEqual([])
+
+    savePersonalAliases(store, [SAMPLE_ALIAS])
+    clearPersonalAliases(store)
+    expect(loadPersonalAliases(store)).toEqual([])
   })
 })

@@ -25,6 +25,7 @@ export function answerFilterToTimelineParams(filter: AnswerFilter): TimelineFilt
 
   if (filter.category) params.initialCategory = filter.category
   if (filter.search?.trim()) params.initialSearch = filter.search.trim()
+  if (filter.pocketId) params.initialPocketId = filter.pocketId
 
   if (filter.period) {
     params.initialRange = {

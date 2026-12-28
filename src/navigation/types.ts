@@ -221,6 +221,7 @@ export type TimelineFilterParams = {
   initialMonthKey?: string
   initialCategory?: string
   initialSearch?: string
+  initialPocketId?: PocketId
   initialRange?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 

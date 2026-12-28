@@ -1,3 +1,8 @@
+import {
+  matchPersonalCategoryAliases,
+  matchPersonalPocketAliases,
+  type PersonalAlias,
+} from '../cloudAssistant/personalAliases'
 import { SEMIMONTHLY_DEFAULT_DAYS } from '../frequency'
 import type { MovementFrequency, MovementKind, Pocket } from '../types'
 import { parseAmounts } from './amounts'
@@ -32,6 +37,8 @@ export interface ParseOptions {
    * pk-1). Optional: without it only the built-in aliases are recognized.
    */
   pockets?: readonly Pocket[]
+  /** Learned personal category and pocket aliases injected after built-in lexicon passes. */
+  personalAliases?: readonly PersonalAlias[]
 }
 
 /** Words that describe the act of recording, never part of the title. */
@@ -337,7 +344,11 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
 
   const allDates = parseDates(text, todayISO)
   const rawAmounts = parseAmounts(text)
-  const pockets = findPockets(text, options.pockets)
+  const builtInPockets = findPockets(text, options.pockets)
+  const pockets =
+    builtInPockets.length > 0 || !options.personalAliases?.length
+      ? builtInPockets
+      : matchPersonalPocketAliases(text, options.personalAliases, options.pockets)
   // Frequency markers, kind markers and category aliases share one precedence
   // pass (see scanCategoryEntities); follow-ups use the exact same rules.
   const scan = scanCategoryEntities(text, tokens)
@@ -345,7 +356,12 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   const unsupportedSpans = scan.unsupportedSpans
   const unsupportedFrequency = unsupportedSpans.length > 0
   const kind = scan.kind
-  const categories = scan.categories
+  const categories =
+    scan.categories.length > 0 || !options.personalAliases?.length
+      ? scan.categories
+      : matchPersonalCategoryAliases(text, options.personalAliases).filter(
+          (item) => !overlaps(item, pockets),
+        )
   // "todos los 15 y 30" is a frequency, not two dates or two amounts.
   const dates = allDates.filter((date) => !overlaps(date, frequencies))
 

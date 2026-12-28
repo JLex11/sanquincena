@@ -80,4 +80,12 @@ describe('answerFilterToTimelineParams', () => {
     expect(params.initialSearch).toBe('Rappi')
     expect(answerFilterToTimelineParams({ search: '   ' }).initialSearch).toBeUndefined()
   })
+
+  test('propagates pocketId to initialPocketId', () => {
+    const params = answerFilterToTimelineParams({
+      kind: 'expense',
+      pocketId: 'nequi',
+    })
+    expect(params.initialPocketId).toBe('nequi')
+  })
 })

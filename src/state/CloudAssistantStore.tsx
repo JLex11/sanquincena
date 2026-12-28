@@ -16,9 +16,12 @@ import {
   createGeminiClient,
   DEFAULT_CLOUD_ASSISTANT_MODEL,
   type LearnedPattern,
+  type PersonalAlias,
   removeLearnedPattern,
+  removePersonalAlias,
   touchLearnedPattern as touchLearnedPatternRecord,
   upsertLearnedPattern,
+  upsertPersonalAlias,
 } from '../domain/cloudAssistant'
 import {
   CLOUD_ASSISTANT_MMKV_ID,
@@ -33,8 +36,11 @@ import {
 import { createMemoryStore, createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   clearLearnedPatterns as clearLearnedPatternsStorage,
+  clearPersonalAliases as clearPersonalAliasesStorage,
   loadLearnedPatterns,
+  loadPersonalAliases,
   saveLearnedPatterns,
+  savePersonalAliases,
 } from '../storage/learnedPatternsRepository'
 
 export interface CloudAssistantContextValue {
@@ -54,6 +60,10 @@ export interface CloudAssistantContextValue {
   touchLearnedPattern: (id: string) => void
   forgetLearnedPattern: (id: string) => void
   clearLearnedPatterns: () => void
+  personalAliases: readonly PersonalAlias[]
+  learnAlias: (alias: PersonalAlias) => void
+  forgetPersonalAlias: (id: string) => void
+  clearPersonalAliases: () => void
   resetSettings: () => void
 }
 
@@ -90,6 +100,10 @@ const DEFAULT_CONTEXT_VALUE: CloudAssistantContextValue = {
   touchLearnedPattern: () => {},
   forgetLearnedPattern: () => {},
   clearLearnedPatterns: () => {},
+  personalAliases: [],
+  learnAlias: () => {},
+  forgetPersonalAlias: () => {},
+  clearPersonalAliases: () => {},
   resetSettings: () => {},
 }
 
@@ -171,6 +185,39 @@ export function CloudAssistantProvider({
     setLearnedPatterns([])
   }, [])
 
+  const [personalAliases, setPersonalAliases] = useState<PersonalAlias[]>(() =>
+    loadPersonalAliases(storeRef.current!),
+  )
+  const personalAliasesRef = useRef<PersonalAlias[]>(personalAliases)
+  personalAliasesRef.current = personalAliases
+
+  const persistAliases = useCallback((next: PersonalAlias[]) => {
+    const saved = savePersonalAliases(storeRef.current!, next)
+    personalAliasesRef.current = saved
+    setPersonalAliases(saved)
+  }, [])
+
+  const learnAlias = useCallback(
+    (alias: PersonalAlias) => {
+      persistAliases(upsertPersonalAlias(personalAliasesRef.current, alias))
+    },
+    [persistAliases],
+  )
+
+  const forgetPersonalAlias = useCallback(
+    (id: string) => {
+      const next = removePersonalAlias(personalAliasesRef.current, id)
+      if (next.length !== personalAliasesRef.current.length) persistAliases(next)
+    },
+    [persistAliases],
+  )
+
+  const clearPersonalAliases = useCallback(() => {
+    clearPersonalAliasesStorage(storeRef.current!)
+    personalAliasesRef.current = []
+    setPersonalAliases([])
+  }, [])
+
   const persist = useCallback((next: CloudAssistantSettings) => {
     const saved = saveCloudAssistantSettings(storeRef.current!, next)
     settingsRef.current = saved
@@ -216,11 +263,14 @@ export function CloudAssistantProvider({
   const resetSettings = useCallback(() => {
     clearCloudAssistantSettings(storeRef.current!)
     clearLearnedPatternsStorage(storeRef.current!)
+    clearPersonalAliasesStorage(storeRef.current!)
     const defaults = createDefaultCloudAssistantSettings()
     settingsRef.current = defaults
     setSettings(defaults)
     learnedPatternsRef.current = []
     setLearnedPatterns([])
+    personalAliasesRef.current = []
+    setPersonalAliases([])
   }, [])
 
   const testConnection = useCallback(async (apiKeyOverride?: string): Promise<CloudTestResult> => {
@@ -265,6 +315,10 @@ export function CloudAssistantProvider({
       touchLearnedPattern,
       forgetLearnedPattern,
       clearLearnedPatterns,
+      personalAliases,
+      learnAlias,
+      forgetPersonalAlias,
+      clearPersonalAliases,
       resetSettings,
     }),
     [
@@ -283,6 +337,10 @@ export function CloudAssistantProvider({
       touchLearnedPattern,
       forgetLearnedPattern,
       clearLearnedPatterns,
+      personalAliases,
+      learnAlias,
+      forgetPersonalAlias,
+      clearPersonalAliases,
       resetSettings,
     ],
   )

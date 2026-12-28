@@ -56,6 +56,17 @@ export {
   upsertLearnedPattern,
 } from './learnedPatterns'
 export {
+  extractPersonalCategoryAlias,
+  extractPersonalPocketAlias,
+  MAX_PERSONAL_ALIASES,
+  matchPersonalCategoryAliases,
+  matchPersonalPocketAliases,
+  PERSONAL_ALIASES_SCHEMA_VERSION,
+  type PersonalAlias,
+  removePersonalAlias,
+  upsertPersonalAlias,
+} from './personalAliases'
+export {
   buildCloudSystemPrompt,
   buildCloudUserPrompt,
   type CloudPromptContext,

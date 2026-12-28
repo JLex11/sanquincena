@@ -489,6 +489,7 @@ function AssistantSession() {
     localInferring,
     cloudPrefetching,
     inferringSource,
+    devResolutionSource,
     localOrigin,
     gateNotice,
     foreignCurrency,
@@ -1442,6 +1443,25 @@ function AssistantSession() {
           ) : (
             preview
           )}
+          {__DEV__ && devResolutionSource !== null ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.labelSm.fontSize}
+              lineHeight={typography.labelSm.lineHeight}
+              fontWeight={typography.labelSm.fontWeight}
+              layout={{ alignSelf: 'flex-end', paddingHorizontal: spacing.sm }}
+            >
+              {`Motor: ${
+                devResolutionSource === 'cloud'
+                  ? 'Gemini'
+                  : devResolutionSource === 'learned'
+                    ? 'Aprendido'
+                    : devResolutionSource === 'local'
+                      ? 'Local'
+                      : 'Léxico'
+              }`}
+            </Text>
+          ) : null}
           <ChatComposer
             backdropRef={backdropRef}
             onLayoutCommit={measureDock}

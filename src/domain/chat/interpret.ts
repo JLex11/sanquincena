@@ -220,7 +220,11 @@ function compoundQuestion(
     const cached = split?.rawClauses[index] === clause ? split.parsedClauses[index] : undefined
     const parsed =
       cached ??
-      parseChatMessage(clause, { todayISO: options.todayISO, pockets: options.state.pockets })
+      parseChatMessage(clause, {
+        todayISO: options.todayISO,
+        pockets: options.state.pockets,
+        personalAliases: options.personalAliases,
+      })
     let query = parsed.query
     // «Cuánto gasté en comida y en transporte» shares a verb and period.
     if (
@@ -298,6 +302,7 @@ function interpretSingleMessage(
     parseChatMessage(input, {
       todayISO: options.todayISO,
       pockets: options.state.pockets,
+      personalAliases: options.personalAliases,
     })
   // The 12-month projection is computed at most once per interpret call,
   // even when a chained input is interpreted step by step.

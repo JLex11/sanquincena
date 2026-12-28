@@ -1,5 +1,5 @@
 import { expenseCategory } from '../../domain/expenseCategory'
-import type { TimelineEvent } from '../../domain/types'
+import type { PocketId, TimelineEvent } from '../../domain/types'
 import type { TimelineFilterParams } from '../../navigation/types'
 
 export type TimelineFilterValue = 'all' | 'income' | 'expense' | 'pending' | 'yield'
@@ -11,6 +11,7 @@ export interface TimelineFilterCriteria {
   monthKey?: string
   category?: string
   search?: string
+  pocketId?: PocketId
   range?: { startISO: string; endISO: string; scheduled?: boolean }
 }
 
@@ -22,6 +23,7 @@ export function timelineRouteParams(criteria: TimelineFilterCriteria): TimelineF
     initialMonthKey: criteria.monthKey,
     initialCategory: criteria.category,
     initialSearch: criteria.search,
+    initialPocketId: criteria.pocketId,
     initialRange: criteria.range,
     initialOverdueBeforeISO: criteria.overdueBeforeISO,
   }
@@ -106,6 +108,10 @@ export function matchesTimelineFilter(
         }
       }
     }
+  }
+
+  if (criteria.pocketId && event.pocketId !== criteria.pocketId) {
+    return false
   }
 
   if (criteria.range) {
