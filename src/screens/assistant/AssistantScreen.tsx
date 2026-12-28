@@ -112,6 +112,7 @@ import { ReceiptCard } from './components/ReceiptCard'
 import { ReceiptStackCard } from './components/ReceiptStackCard'
 import { SettlementCard } from './components/SettlementCard'
 import { SuggestionCard } from './components/SuggestionCard'
+import { TurnEntrance } from './components/TurnEntrance'
 import {
   type AssistantTurnItemData,
   buildAssistantTurnItems,
@@ -177,6 +178,7 @@ const TurnRow = memo(function TurnRow({
   onRefresh,
   onReceiptEntered,
   onRetryNote,
+  seenTurnIds,
 }: {
   turn: AssistantTurn
   debts: readonly Debt[]
@@ -198,8 +200,9 @@ const TurnRow = memo(function TurnRow({
   onRefresh: (turnId: string) => void
   onReceiptEntered: (turnId: string) => void
   onRetryNote: (turnId: string) => void
+  seenTurnIds: Set<string>
 }) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, motion, spacing, typography } = useTheme()
   const handleReceiptEntered = useCallback(() => {
     onReceiptEntered(turn.id)
   }, [onReceiptEntered, turn.id])
@@ -276,9 +279,19 @@ const TurnRow = memo(function TurnRow({
         paddingBottom: spacing.lg,
       }}
     >
-      {turn.kind === 'user' ? <UserBubble text={turn.text} /> : null}
+      {turn.kind === 'user' ? (
+        <TurnEntrance
+          id={turn.id}
+          enabled={!readOnly}
+          seenIds={seenTurnIds}
+          offsetY={6}
+          duration={motion.stateChange}
+        >
+          <UserBubble text={turn.text} />
+        </TurnEntrance>
+      ) : null}
       {turn.kind === 'answer' ? (
-        <>
+        <TurnEntrance id={turn.id} enabled={!readOnly} seenIds={seenTurnIds} offsetY={8}>
           {turn.reference ? (
             <Text
               color={colors.onSurfaceVariant}
@@ -342,31 +355,37 @@ const TurnRow = memo(function TurnRow({
               />
             </View>
           </View>
-        </>
+        </TurnEntrance>
       ) : null}
       {turn.kind === 'receipt' ? (
         receiptFlewIn ? (
           receiptCard
         ) : (
-          <EnteringView>{receiptCard}</EnteringView>
+          <TurnEntrance id={turn.id} enabled={!readOnly} seenIds={seenTurnIds} offsetY={8}>
+            {receiptCard}
+          </TurnEntrance>
         )
       ) : null}
       {turn.kind === 'note' ? (
-        <NoteCard
-          tone={turn.tone}
-          title={turn.title}
-          body={turn.body}
-          actionLabel={!readOnly && turn.retryable ? 'Reintentar' : undefined}
-          onAction={!readOnly && turn.retryable ? handleRetryNote : undefined}
-        />
+        <TurnEntrance id={turn.id} enabled={!readOnly} seenIds={seenTurnIds} offsetY={8}>
+          <NoteCard
+            tone={turn.tone}
+            title={turn.title}
+            body={turn.body}
+            actionLabel={!readOnly && turn.retryable ? 'Reintentar' : undefined}
+            onAction={!readOnly && turn.retryable ? handleRetryNote : undefined}
+          />
+        </TurnEntrance>
       ) : null}
       {turn.kind === 'receipts' ? (
-        <ReceiptStackCard
-          key={turn.id}
-          itemIds={turn.itemIds}
-          onOpen={(itemId) => actions.open_receipt?.(itemId)}
-          onOpenReceipts={readOnly ? undefined : () => actions.open_receipts?.(undefined)}
-        />
+        <TurnEntrance id={turn.id} enabled={!readOnly} seenIds={seenTurnIds} offsetY={8}>
+          <ReceiptStackCard
+            key={turn.id}
+            itemIds={turn.itemIds}
+            onOpen={(itemId) => actions.open_receipt?.(itemId)}
+            onOpenReceipts={readOnly ? undefined : () => actions.open_receipts?.(undefined)}
+          />
+        </TurnEntrance>
       ) : null}
     </View>
   )
@@ -523,6 +542,15 @@ function AssistantSession() {
     inputRef,
     focusInput,
   } = useChatSession({ triage: triageSnapshot, triageRevision })
+  const seenTurnIdsRef = useRef<Set<string> | null>(null)
+  const seedSeenAfterResumeRef = useRef(false)
+  if (seenTurnIdsRef.current === null) {
+    seenTurnIdsRef.current = new Set(turns.map((turn) => turn.id))
+  } else if (seedSeenAfterResumeRef.current) {
+    for (const turn of turns) seenTurnIdsRef.current.add(turn.id)
+    seedSeenAfterResumeRef.current = false
+  }
+  const seenTurnIds = seenTurnIdsRef.current
   const attachments = useReceiptAttachments(appendReceipts)
 
   const [refreshing, setRefreshing] = useState(false)
@@ -617,6 +645,7 @@ function AssistantSession() {
   const handleResume = useCallback(
     (id: string) => {
       if (!resumeHistory(id)) return false
+      seedSeenAfterResumeRef.current = true
       resetConversationView()
       return true
     },
@@ -903,6 +932,7 @@ function AssistantSession() {
           onRefresh={refreshAnswer}
           onReceiptEntered={clearReceiptFlight}
           onRetryNote={retryNote}
+          seenTurnIds={seenTurnIds}
         />
       ),
       conversationClear: ({ item }) => (
@@ -946,6 +976,7 @@ function AssistantSession() {
       undoDebtPayment,
       refreshAnswer,
       retryNote,
+      seenTurnIds,
       handleResume,
       state.debts,
       todayISO,

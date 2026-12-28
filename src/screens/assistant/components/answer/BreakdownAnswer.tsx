@@ -1,6 +1,6 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { Fragment, memo, useCallback, useMemo, useRef, useState } from 'react'
-import { Badge, Button, SegmentedControl } from '../../../../components/ui'
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Badge, Button, EnteringView, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { ChatAnswer, QueryScope } from '../../../../domain/chat/query/types'
@@ -79,7 +79,7 @@ const BreakdownRow = memo(function BreakdownRow({
   onOpenFilter,
   onSuggestion,
 }: BreakdownRowProps) {
-  const { colors, fonts, spacing, typography } = useTheme()
+  const { colors, fonts, motion, spacing, typography } = useTheme()
   const percent = sharePercent(row.share)
   const amountLabel = formatCOP(row.amount)
   const { viewRef, gestureRecognizers } = usePressFeedback({
@@ -157,62 +157,66 @@ const BreakdownRow = memo(function BreakdownRow({
       </View>
 
       {showDetailStrip ? (
-        <View layout={{ gap: spacing.xs, paddingLeft: spacing.lg, paddingBottom: spacing.xs }}>
-          {countLabel || averageLabel || deltaInfo ? (
-            <View
-              layout={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: spacing.xs,
-              }}
-            >
-              {countLabel || averageLabel ? (
-                <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
-                  {[countLabel, averageLabel].filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
-              {deltaInfo ? <Badge label={deltaInfo.label} tone={deltaInfo.tone} size="sm" /> : null}
-            </View>
-          ) : null}
-          {onOpenFilter || canOpenMerchants ? (
-            <View
-              layout={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                gap: spacing.sm,
-              }}
-            >
-              {canOpenMerchants && onSuggestion && row.filter.category ? (
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  title="Ver comercios"
-                  accessibilityLabel={`Ver comercios en ${row.filter.category}`}
-                  onPress={() =>
-                    onSuggestion({
-                      kind: 'breakdown',
-                      grouping: 'merchant',
-                      category: row.filter.category,
-                      compare: undefined,
-                      comparePeriod: undefined,
-                    })
-                  }
-                />
-              ) : null}
-              {onOpenFilter ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  title="Ver en Línea temporal"
-                  accessibilityLabel={`Ver movimientos de ${row.label} en Línea temporal`}
-                  onPress={() => onOpenFilter(row.filter)}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
+        <EnteringView offsetY={4} duration={motion.stateChange}>
+          <View layout={{ gap: spacing.xs, paddingLeft: spacing.lg, paddingBottom: spacing.xs }}>
+            {countLabel || averageLabel || deltaInfo ? (
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: spacing.xs,
+                }}
+              >
+                {countLabel || averageLabel ? (
+                  <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+                    {[countLabel, averageLabel].filter(Boolean).join(' · ')}
+                  </Text>
+                ) : null}
+                {deltaInfo ? (
+                  <Badge label={deltaInfo.label} tone={deltaInfo.tone} size="sm" />
+                ) : null}
+              </View>
+            ) : null}
+            {onOpenFilter || canOpenMerchants ? (
+              <View
+                layout={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: spacing.sm,
+                }}
+              >
+                {canOpenMerchants && onSuggestion && row.filter.category ? (
+                  <Button
+                    variant="subtle"
+                    size="sm"
+                    title="Ver comercios"
+                    accessibilityLabel={`Ver comercios en ${row.filter.category}`}
+                    onPress={() =>
+                      onSuggestion({
+                        kind: 'breakdown',
+                        grouping: 'merchant',
+                        category: row.filter.category,
+                        compare: undefined,
+                        comparePeriod: undefined,
+                      })
+                    }
+                  />
+                ) : null}
+                {onOpenFilter ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title="Ver en Línea temporal"
+                    accessibilityLabel={`Ver movimientos de ${row.label} en Línea temporal`}
+                    onPress={() => onOpenFilter(row.filter)}
+                  />
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        </EnteringView>
       ) : null}
     </View>
   )
@@ -224,8 +228,10 @@ export function BreakdownAnswer({
   onSuggestion,
   onOpenFilter,
 }: BreakdownAnswerProps) {
-  const { colors, spacing, typography } = useTheme()
+  const { colors, motion, reducedMotion, spacing, typography } = useTheme()
   const totalRef = useRef<ViewRef | null>(null)
+  const rowsRef = useRef<ViewRef | null>(null)
+  const tabKeyRef = useRef<string | null>(null)
   const pulseEnabled = useAnswerPulseEnabled()
   const [scopeTab, setScopeTab] = useState<BreakdownScopeTab>('paid')
   const [groupingTab, setGroupingTab] = useState<BreakdownGroupingTab>(
@@ -234,6 +240,26 @@ export function BreakdownAnswer({
   const [selectedRowKey, setSelectedRowKey] = useState<string | undefined>(undefined)
   const [expanded, setExpanded] = useState(false)
   const quickChips = breakdownQuickChips(answer, todayISO)
+  const tabKey = `${groupingTab}:${scopeTab}`
+
+  useLayoutEffect(() => {
+    if (tabKeyRef.current === null) {
+      tabKeyRef.current = tabKey
+      return
+    }
+    if (tabKeyRef.current === tabKey) return
+    tabKeyRef.current = tabKey
+    const view = rowsRef.current
+    if (!view || reducedMotion) return
+    view.opacity = 0.4
+    view.setTranslation(0, 4, 0)
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.opacity = 1
+        view.setTranslation(0, 0, 0)
+      })
+      .startAnimation()
+  }, [motion.curve, motion.stateChange, reducedMotion, tabKey])
 
   const handleScopeChange = useCallback((next: BreakdownScopeTab) => {
     setScopeTab(next)
@@ -350,40 +376,42 @@ export function BreakdownAnswer({
         <StackedShareBar segments={barSegments} height={12} selectedKey={selectedBarKey} />
       ) : null}
 
-      <ExpandableRows
-        rows={activeRows}
-        limit={EVENT_PREVIEW_COUNT}
-        expanded={expanded}
-        renderRow={(row, index) => {
-          const key = rowKeyFor(row, index)
-          const selected = selectedRowKey === key
-          const dimmed = selectedRowKey !== undefined && !selected
-          return (
-            <Fragment
-              key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
-            >
-              {index > 0 ? <AnswerDivider /> : null}
-              <BreakdownRow
-                row={row}
-                dotColor={
-                  index < MAX_BAR_SLICES
-                    ? palette[index % (palette.length - 1)]
-                    : colors.onSurfaceVariant
-                }
-                selected={selected}
-                dimmed={dimmed}
-                activeGrouping={groupingTab}
-                onToggle={() => {
-                  hapticSelection()
-                  setSelectedRowKey((current) => (current === key ? undefined : key))
-                }}
-                onOpenFilter={onOpenFilter}
-                onSuggestion={onSuggestion}
-              />
-            </Fragment>
-          )
-        }}
-      />
+      <View ref={rowsRef}>
+        <ExpandableRows
+          rows={activeRows}
+          limit={EVENT_PREVIEW_COUNT}
+          expanded={expanded}
+          renderRow={(row, index) => {
+            const key = rowKeyFor(row, index)
+            const selected = selectedRowKey === key
+            const dimmed = selectedRowKey !== undefined && !selected
+            return (
+              <Fragment
+                key={`${row.label}-${row.amount}-${row.filter.period?.startISO ?? ''}-${row.filter.period?.endISO ?? ''}`}
+              >
+                {index > 0 ? <AnswerDivider /> : null}
+                <BreakdownRow
+                  row={row}
+                  dotColor={
+                    index < MAX_BAR_SLICES
+                      ? palette[index % (palette.length - 1)]
+                      : colors.onSurfaceVariant
+                  }
+                  selected={selected}
+                  dimmed={dimmed}
+                  activeGrouping={groupingTab}
+                  onToggle={() => {
+                    hapticSelection()
+                    setSelectedRowKey((current) => (current === key ? undefined : key))
+                  }}
+                  onOpenFilter={onOpenFilter}
+                  onSuggestion={onSuggestion}
+                />
+              </Fragment>
+            )
+          }}
+        />
+      </View>
 
       {activeFootnote ? (
         <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>

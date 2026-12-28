@@ -3,6 +3,7 @@ import { Fragment, memo, useRef } from 'react'
 import { Icon } from '../../../../assets/icons'
 import { Badge, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
+import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
 import type { AnswerTriageRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
@@ -121,9 +122,20 @@ const ReceiptRow = memo(function ReceiptRow({
   const { colors, radii, spacing } = useTheme()
   const image = useReceiptImage(row.thumbnailFileName)
   const busy = row.status === 'processing' || row.status === 'queued'
+  const interactive = Boolean(onOpen && !busy)
   const label = busy ? 'En proceso' : row.status === 'failed' ? 'No se pudo leer' : 'Por revisar'
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: interactive,
+    onPress: () => onOpen?.(row.id),
+    pressedScale: 0.985,
+  })
   return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+    <View
+      ref={viewRef}
+      gestureRecognizers={interactive ? gestureRecognizers : undefined}
+      isUserInteractionEnabled={interactive}
+      layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+    >
       <View
         layout={{
           width: 44,

@@ -8,7 +8,6 @@ import {
 } from 'nitro-ui-renderer'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { sliderAmount, THUMB_SIZE } from '../../components/ui/amountSliderMath'
-import { registerSidebarExclusion } from '../../components/ui/sidebarGestureExclusion'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
@@ -69,7 +68,6 @@ export function AbonoSlider({
     return gesture
   }, [])
   useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => registerSidebarExclusion(() => track.current), [])
 
   // Stable on purpose: it only reads the latest ref, so the tap gesture is
   // created once and never rebuilt per render.

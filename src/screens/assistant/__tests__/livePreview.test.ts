@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AnswerEvent, AnswerFilter, ChatAnswer } from '../../../domain/chat/query/types'
-import { livePreviewModel } from '../livePreview'
+import { areLivePreviewPropsEqual, livePreviewModel } from '../livePreview'
 
 const filter: AnswerFilter = {}
 
@@ -321,5 +321,139 @@ describe('livePreviewModel', () => {
       caption: '1 comprobante por revisar · 1 requiere revisión',
     }
     expect(livePreviewModel(receipts)?.caption).toBe('1 comprobante')
+  })
+})
+
+describe('areLivePreviewPropsEqual', () => {
+  const baseMetric: ChatAnswer = {
+    kind: 'metric',
+    title: 'Gastos de diciembre',
+    overline: 'Diciembre',
+    amount: 1_250_000,
+    caption: 'Frente a noviembre subió un 8 %.',
+    secondary: { label: 'Pendiente', amount: 320_000, caption: '3 planes' },
+    filter,
+    scope: 'paid',
+  }
+
+  const baseComparison: ChatAnswer = {
+    kind: 'comparison',
+    title: 'Diciembre frente a noviembre',
+    overline: 'Diciembre',
+    current: {
+      period: { startISO: '2026-12-01', endISO: '2026-12-31' },
+      label: 'Diciembre',
+      amount: 900,
+      caption: 'x',
+    },
+    previous: {
+      period: { startISO: '2026-11-01', endISO: '2026-11-30' },
+      label: 'Noviembre',
+      amount: 800,
+      caption: 'y',
+    },
+    delta: 100,
+    deltaPercent: 12.5,
+    direction: 'up',
+    scope: 'paid',
+    caption: 'Subió.',
+    filter,
+  }
+
+  test('returns true for distinct answer instances with identical preview fields', () => {
+    const nextMetric: ChatAnswer = {
+      ...baseMetric,
+      secondary: { ...baseMetric.secondary! },
+      filter: { ...filter },
+    }
+    expect(areLivePreviewPropsEqual({ answer: baseMetric }, { answer: nextMetric })).toBe(true)
+  })
+
+  test('returns false when any displayed preview field changes', () => {
+    expect(
+      areLivePreviewPropsEqual({ answer: baseMetric }, { answer: { ...baseMetric, amount: 1 } }),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseMetric },
+        { answer: { ...baseMetric, title: 'Ingresos' } },
+      ),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseMetric },
+        { answer: { ...baseMetric, overline: 'Noviembre' } },
+      ),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseMetric },
+        { answer: { ...baseMetric, caption: 'Otro detalle.' } },
+      ),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseMetric },
+        { answer: { ...baseMetric, secondary: undefined } },
+      ),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual({ answer: baseMetric }, { answer: { ...baseMetric, scope: 'all' } }),
+    ).toBe(false)
+  })
+
+  test('checks onRespond only for comparison and trend answers', () => {
+    const first = () => {}
+    const second = () => {}
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseMetric, onRespond: first },
+        { answer: { ...baseMetric }, onRespond: second },
+      ),
+    ).toBe(true)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseComparison, onRespond: first },
+        { answer: { ...baseComparison }, onRespond: second },
+      ),
+    ).toBe(false)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseComparison, onRespond: first },
+        { answer: { ...baseComparison }, onRespond: first },
+      ),
+    ).toBe(true)
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: baseComparison, onRespond: first },
+        { answer: { ...baseComparison } },
+      ),
+    ).toBe(false)
+
+    const trend: ChatAnswer = {
+      kind: 'trend',
+      title: 'Tendencia',
+      caption: 'Últimos meses',
+      scope: 'paid',
+      filter,
+      months: [],
+    }
+    expect(
+      areLivePreviewPropsEqual(
+        { answer: trend, onRespond: first },
+        { answer: { ...trend }, onRespond: second },
+      ),
+    ).toBe(false)
+  })
+
+  test('returns true when both models are null and false when only one is null', () => {
+    const clarify: ChatAnswer = {
+      kind: 'clarify',
+      title: '¿Cuál?',
+      body: 'Elige.',
+      suggestions: [],
+    }
+    expect(areLivePreviewPropsEqual({ answer: clarify }, { answer: { ...clarify } })).toBe(true)
+    expect(areLivePreviewPropsEqual({ answer: clarify }, { answer: baseMetric })).toBe(false)
   })
 })

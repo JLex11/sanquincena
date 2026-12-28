@@ -10,7 +10,6 @@ import type { MoneyInputHandle } from '../../components/MoneyInput'
 import { ShareBar } from '../../components/ShareBar'
 import { AmountSlider } from '../../components/ui'
 import { THUMB_SIZE } from '../../components/ui/amountSliderMath'
-import { registerSidebarExclusion } from '../../components/ui/sidebarGestureExclusion'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
@@ -154,7 +153,6 @@ function BalanceDivider(props: TransferPreviewProps) {
     return gesture
   }, [])
   useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => registerSidebarExclusion(() => track.current), [])
   useAccessibility(
     track,
     `Editar transferencia de ${formatCOP(props.amount)} a ${props.destinationName}`,

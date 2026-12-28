@@ -43,7 +43,6 @@ import {
 } from './chartGeometry'
 import { chartScrubIndex, chartStripTargets } from './chartScrub'
 import { useAdaptiveLayout } from './ui/Adaptive'
-import { registerSidebarExclusion } from './ui/sidebarGestureExclusion'
 import { useAccessibility } from './ui/useAccessibility'
 
 export interface ChartScrubReadout {
@@ -259,7 +258,6 @@ export const ProjectionChart = memo(function ProjectionChart({
   const hostWidth = useContainerHostWidth()
   const { contentWidth, supportsColumns } = useAdaptiveLayout()
   const containerRef = useRef<ViewRef | null>(null)
-  useEffect(() => registerSidebarExclusion(() => containerRef.current), [])
   const [measuredWidth, setMeasuredWidth] = useState<number>(0)
   // The native layout is committed after React. A panel's size may change even
   // when the hosting controller stays the same (e.g. collapsing the sidebar).

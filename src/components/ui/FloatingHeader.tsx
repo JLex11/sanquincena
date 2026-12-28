@@ -458,7 +458,7 @@ interface FloatingHeaderFadeProps {
 /** Keep the title legible across safe-area sizes, then fade below the controls. */
 function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
   const { colors, spacing } = useTheme()
-  const height = headerHeight + spacing.lg
+  const height = headerHeight + spacing.sm
   const base = veil ? colors.surfaceFade : colors.backgroundFade
   return (
     <View
@@ -474,7 +474,7 @@ function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
       style={{
         background: {
           type: 'linear-gradient',
-          colors: [`${base}99`, `${base}33`, `${base}00`],
+          colors: [`${base}80`, `${base}22`, `${base}00`],
           locations: [0, (headerHeight - spacing.sm) / height, 1],
           start: { x: 0.5, y: 0 },
           end: { x: 0.5, y: 1 },
@@ -825,7 +825,7 @@ export function FloatingHeader({
     }
   }, [navigation, routeName, showSidebarButton, sidebar])
 
-  // Opening the sidebar (button or gesture) closes this header's dropdowns.
+  // Opening the sidebar closes this header's dropdowns.
   useEffect(() => {
     if (sidebarOpen) {
       backdropTokenRef.current++

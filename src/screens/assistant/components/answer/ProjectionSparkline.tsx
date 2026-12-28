@@ -6,7 +6,6 @@ import {
   type ViewRef,
 } from 'nitro-ui-renderer'
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { registerSidebarExclusion } from '../../../../components/ui/sidebarGestureExclusion'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import { formatCOP, formatSpanishDate } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
@@ -159,10 +158,6 @@ export function ProjectionSparkline({
   }, [])
 
   useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => {
-    if (!interactive) return
-    return registerSidebarExclusion(() => summaryRef.current)
-  }, [interactive])
 
   const first = bars[0]
   const last = bars[bars.length - 1]

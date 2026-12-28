@@ -7,7 +7,6 @@ import {
 } from 'nitro-ui-renderer'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { columnIndexAt } from './chartScrub'
-import { registerSidebarExclusion } from './ui/sidebarGestureExclusion'
 import { useAccessibility } from './ui/useAccessibility'
 
 export function ChartColumns({
@@ -47,7 +46,6 @@ export function ChartColumns({
     return gesture
   }, [])
   useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => registerSidebarExclusion(() => track.current), [])
   return (
     <View
       ref={track}

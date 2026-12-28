@@ -27,7 +27,7 @@ mock.module('../../../../../components/ui', () => ({
   Card: () => null,
   EmptyStateCard: () => null,
   FloatingIconButton: () => null,
-  EnteringView: () => null,
+  EnteringView: ({ children }: { children?: unknown }) => children ?? null,
   SegmentedControl: () => null,
   SheetHeader: () => null,
   SheetFormLayout: () => null,
@@ -73,6 +73,16 @@ mock.module('../../../../../theme/tokens', () => ({
       labelSm: { fontSize: 11, lineHeight: 14, fontWeight: 'medium' },
     },
     radii: { sm: 6, default: 10, md: 12, lg: 16, xl: 20, '2xl': 24, full: 9999 },
+    motion: {
+      stateChange: 0.12,
+      selectionSlide: 0.3,
+      surfaceEnter: 0.24,
+      surfaceExit: 0.16,
+      sharedElement: 0.36,
+      curve: 'easeOut',
+      sharedElementCurve: 'easeInOut',
+    },
+    reducedMotion: false,
   }),
 }))
 

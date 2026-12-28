@@ -22,7 +22,6 @@ import { useTheme } from '../../theme/tokens'
 import { MoneyInput, type MoneyInputHandle } from '../MoneyInput'
 import { sliderAmount, sliderMaximum, THUMB_SIZE } from './amountSliderMath'
 import { Button } from './Button'
-import { registerSidebarExclusion } from './sidebarGestureExclusion'
 import { useAccessibility } from './useAccessibility'
 
 export interface AmountSliderProps {
@@ -129,10 +128,6 @@ export function AmountSlider({
     return gesture
   }, [input, externalInput])
   useEffect(() => () => pan.dispose(), [pan])
-  useEffect(() => {
-    if (disabled) return
-    return registerSidebarExclusion(() => track.current)
-  }, [disabled])
 
   const edit = () => {
     if (disabled) return

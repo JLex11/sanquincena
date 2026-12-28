@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   SIDEBAR_DESTINATIONS,
-  SIDEBAR_GESTURE_ROUTES,
   SIDEBAR_GROUPS,
   SIDEBAR_PAGE_DESTINATIONS,
   SIDEBAR_PROFILE,
@@ -70,19 +69,5 @@ describe('tabForRoute', () => {
     expect(tabForRoute('MovimientoDetalle')).toBeUndefined()
     expect(tabForRoute(null)).toBeUndefined()
     expect(tabForRoute(undefined)).toBeUndefined()
-  })
-})
-
-describe('SIDEBAR_GESTURE_ROUTES', () => {
-  test('arms the gesture only on the four root screens', () => {
-    expect(SIDEBAR_GESTURE_ROUTES).toEqual(['HoyHome', 'PlanHome', 'MovimientosHome', 'Asistente'])
-    // Root-stack pages render without the sidebar button: no gesture there.
-    expect(SIDEBAR_GESTURE_ROUTES).not.toContain('Prestaciones')
-    expect(SIDEBAR_GESTURE_ROUTES).not.toContain('Comprobantes')
-  })
-
-  test('every gesture route is a declared active route', () => {
-    const activeRoutes = SIDEBAR_DESTINATIONS.map((destination) => destination.activeRoute)
-    for (const route of SIDEBAR_GESTURE_ROUTES) expect(activeRoutes).toContain(route)
   })
 })

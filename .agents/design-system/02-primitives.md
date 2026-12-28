@@ -493,7 +493,7 @@ Para compartir un campo de monto existente, pasa su ref en `externalInput`. El c
 **Reglas**
 
 - Alto fijo 44 (`FLOATING_HEADER_BAR_HEIGHT`), radio `full`. Escala de presión `0.95`.
-- Con superficie usa el material compartido `GlassBackdrop`: `LiquidGlassView` en iOS 26 (tinte `66` claro / `99` oscuro), blur vivo en Android 12+ si hay `blurSourceRef` (velo `73` claro / `B8` oscuro) con boost de saturación/brillo, o respaldo `${colors.surface}CC` claro / `E6` oscuro con hairline `outlineVariant`. Sin sombra.
+- Con superficie usa el material compartido `GlassBackdrop`: `LiquidGlassView` en iOS 26 (tinte `4D` claro / `80` oscuro), blur vivo en Android 12+ si hay `blurSourceRef` (velo `52` claro / `99` oscuro) con boost de saturación/brillo, o respaldo `${colors.surface}CC` claro / `E6` oscuro con hairline `outlineVariant`. Sin sombra.
 - `surface={false}`: sin fondo, sin cristal y sin blur — así va el título del `FloatingHeader` (solo texto).
 
 ### FloatingIconButton
@@ -542,7 +542,7 @@ Para compartir un campo de monto existente, pasa su ref en `externalInput`. El c
 
 ### FloatingHeader
 
-La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de los botones, el título y los filtros hasta el borde superior de la pantalla. El degradado protege la lectura desde la barra de estado hasta los controles y se desvanece por completo `spacing.lg` después de la cabecera. Para que aparezca gradualmente al desplazarse, pasa el resultado de `useScrollingHeader()` como `scroll` al `FloatingHeader` y su método `onScroll` al `ScrollView` o `List` vertical.
+La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de los botones, el título y los filtros hasta el borde superior de la pantalla. El degradado protege la lectura desde la barra de estado hasta los controles y se desvanece por completo `spacing.sm` después de la cabecera. Para que aparezca gradualmente al desplazarse, pasa el resultado de `useScrollingHeader()` como `scroll` al `FloatingHeader` y su método `onScroll` al `ScrollView` o `List` vertical.
 
 **Uso:** header flotante de las pantallas raíz de tab y del asistente (vía `ChatHeader`). Va al final del árbol, sobre el scroll; nunca dentro de él.
 
@@ -566,7 +566,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 - Alturas fijas, no tocar a mano: barra 44, gap superior 6, fila secundaria 40 con gap 8. Insets de contenido con `getFloatingHeaderContentOffset(insetTop, hasSecondaryRow?)` y `getFloatingBottomContentOffset(insetBottom)` (exportadas; constantes `FLOATING_HEADER_*`, `TAB_BAR_HEIGHT`=72 también en el barrel).
 - Título centrado en pantalla: ambos lados reservan el inset del cluster mayor (`sideInset = max(left, right)`) vía `getFloatingHeaderTitleInsets` + `countFloatingHeaderActions` en `floatingHeaderLayout.ts` — **helpers internos, no están en el barrel**. Añadir un botón a un lado no desplaza el título; contar acciones directas (un wrapper cuenta 1).
 - El botón de sidebar (izquierda, «Abrir menú de páginas») solo aparece con `showSidebarButton` **y** con provider montado (`useAppSidebar() !== null`); sin provider se oculta entero.
-- Con el botón visible, el header reporta foco/pérdida de foco de ruta al sidebar: el gesto de apertura solo se arma en raíces con `FloatingHeader`; los detalles conservan el back nativo.
+- Con el botón visible, el header reporta foco/pérdida de foco de ruta al sidebar para la navegación. El menú se abre con el botón; los detalles conservan el back nativo.
 - `titleMenu` convierte el título en dropdown anclado (radio `radii.lg`, `MenuSurface` con `snapshotBackdrop`: cristal en iOS 26 y captura desenfocada con boost tonal de la pantalla bajo velo `${colors.surface}99` claro / `B8` oscuro en Android, fallback por esquema si la captura falla, sin sombra; `PopupMenu` exterior para la entrada y chevron ±90°). El menú de avatar (perfil + modo de color) usa el mismo tratamiento. Usar cuando hay varias vistas de la misma lista; el filtro activo va en la etiqueta del disparador y visible en la `secondaryRow`, sin chips nuevos.
 - `search` añade una lupa en la acción derecha (cuenta en el inset del título) que, al abrir, oculta el título y las acciones del header y superpone en la misma fila un `MenuSurface` a ancho completo entre `pageMargin` con el mismo `PopupMenu`/`PopupScrim` y snapshot de blur; se muestra solo cuando el llamante pasa la prop. La fila lleva `SheetBackButton` (cierra), `TextField` y `×` solo cuando hay texto (sin hueco reservado), abre con foco automático, cierra con la flecha, el velo, `blur` de navegación o Back de Android (si está abierto), conserva el valor al cerrar y tiñe la lupa de `primary` con filtro activo. No se abre a la vez que `titleMenu` ni el menú de avatar.
 - El asistente lo reutiliza con `showSidebarButton={false}` + `showAvatarMenu={false}` (verificado en `ChatHeader.tsx`).
@@ -580,7 +580,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 **Reglas**
 
 - Botón central de 50×50 con variante `ghost` e icono `onSurfaceVariant` sin fondo. La versión flotante independiente mantiene 56×56. El signo «+» rota 45° al abrir.
-- El menú agrupa movimiento, comprobante y transferencia. Un divisor separa deuda y cuenta por cobrar. El panel usa `QuickAddMenuSurface` (compartido con la burbuja): radio `radii['2xl']`; en iOS 26 `LiquidGlassView` regular no interactivo con tinte `surface` al `66` claro / `99` oscuro y sin borde visible; en Android 12+ el FAB in-app le pasa `blurSourceRef` (contenido de `AdaptiveScaffold`) y pinta blur vivo con `attachBlur` y velo `surface73` claro / `surfaceB8` oscuro; sin blur o sin fuente, fondo `${colors.surface}` `CC` claro / `E6` oscuro con borde `outlineVariant` (la burbuja pasa `F2`, más opaco, porque flota sobre otras apps); sin sombra. El `View` exterior conserva la animación de entrada/salida. Reserva al pie el espacio del botón que rota a «×» sobre `surfaceContainer` y conserva su posición.
+- El menú agrupa movimiento, comprobante y transferencia. Un divisor separa deuda y cuenta por cobrar. El panel usa `QuickAddMenuSurface` (compartido con la burbuja): radio `radii['2xl']`; en iOS 26 `LiquidGlassView` regular no interactivo con tinte `surface` al `4D` claro / `80` oscuro y sin borde visible; en Android 12+ el FAB in-app le pasa `blurSourceRef` (contenido de `AdaptiveScaffold`) y pinta blur vivo con `attachBlur` y velo `surface52` claro / `surface99` oscuro; sin blur o sin fuente, fondo `${colors.surface}` `CC` claro / `E6` oscuro con borde `outlineVariant` (la burbuja pasa `F2`, más opaco, porque flota sobre otras apps); sin sombra. El `View` exterior conserva la animación de entrada/salida. Reserva al pie el espacio del botón que rota a «×» sobre `surfaceContainer` y conserva su posición.
 - La barra compartida reserva su espacio con `getFloatingBottomContentOffset`. Solo la variante flotante independiente requiere sumar `QUICK_ADD_CONTENT_INSET`.
 
 ### PopupMenu + PopupScrim (sin ficha previa — añadida 2026-12-11)
@@ -620,7 +620,7 @@ La cabecera permanece fija sin fondo sólido. El contenido pasa por debajo de lo
 - El barrel exporta **solo** `AppSidebarProvider` y `useAppSidebar`. No existe un componente `AppSidebar` público: el panel lo renderiza el provider (montado una vez en `RootNavigator`).
 - Fuera del provider, `useAppSidebar()` devuelve `null` (no lanza): `FloatingHeader` oculta su botón en ese caso.
 - Panel a ancho completo (absoluto `left/right 0`; el ancho 400 es solo respaldo pre-medida). Tras la primera apertura queda montado estacionado fuera de pantalla (íconos cargados).
-- Fondo translúcido: `LiquidGlassView` con tinte `surface` al 60 % si hay soporte; si no, `background` al ~95 % con respaldo rasterizado (snapshot con boost de saturación/brillo). Zoom de contenido `0.96` abierto. El gesto de apertura solo se arma en rutas reportadas con foco por `FloatingHeader`.
+- Fondo translúcido: `LiquidGlassView` con tinte `surface` al 60 % si hay soporte; si no, `background` al ~95 % con respaldo rasterizado (snapshot con boost de saturación/brillo). Zoom de contenido `0.96` abierto. El botón abre el menú y el gesto lateral permite cerrarlo.
 - Filas y rótulos de sección comparten el inset izquierdo `SIDEBAR_ROW_INSET` (`spacing.xl + spacing.md` = 36 dp, más los 4 dp del `ScrollViewContent`): el panel ocupa el ancho completo y el inset deja la columna de íconos dentro del alcance del pulgar derecho. Las filas se estiran hasta los bordes del panel con el mismo inset a la derecha, así toda la línea es clicable; la píldora de Perfil conserva su ancho intrínseco. El tap para cerrar queda solo en las zonas vacías del panel (franja superior y espacio bajo la lista), más el swipe a la izquierda y el back. No bajar el inset sin revisar esa ergonomía.
 
 ---

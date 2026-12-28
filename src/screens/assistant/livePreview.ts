@@ -169,3 +169,46 @@ export function livePreviewModel(answer: ChatAnswer): LivePreviewModel | null {
   const view = resolveAnswerView(answer)
   return previewForView(view.id, view.answer)
 }
+
+function isAvailableMetric(answer: ChatAnswer): boolean {
+  return answer.kind === 'metric' && answer.detail?.kind === 'available'
+}
+
+function showsRespondButton(props: { answer: ChatAnswer; onRespond?: () => void }): boolean {
+  return (
+    Boolean(props.onRespond) &&
+    (props.answer.kind === 'comparison' || props.answer.kind === 'trend')
+  )
+}
+
+export function areLivePreviewPropsEqual(
+  prev: { answer: ChatAnswer; onRespond?: () => void },
+  next: { answer: ChatAnswer; onRespond?: () => void },
+): boolean {
+  const prevModel = livePreviewModel(prev.answer)
+  const nextModel = livePreviewModel(next.answer)
+  if (prevModel === null && nextModel === null) return true
+  if (prevModel === null || nextModel === null) return false
+
+  if (
+    prevModel.title !== nextModel.title ||
+    prevModel.overline !== nextModel.overline ||
+    prevModel.amount !== nextModel.amount ||
+    prevModel.caption !== nextModel.caption ||
+    prevModel.secondary !== nextModel.secondary ||
+    prevModel.scope !== nextModel.scope
+  ) {
+    return false
+  }
+
+  if (isAvailableMetric(prev.answer) !== isAvailableMetric(next.answer)) {
+    return false
+  }
+
+  const prevShowRespond = showsRespondButton(prev)
+  const nextShowRespond = showsRespondButton(next)
+  if (prevShowRespond !== nextShowRespond) return false
+  if (prevShowRespond && prev.onRespond !== next.onRespond) return false
+
+  return true
+}

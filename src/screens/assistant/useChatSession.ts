@@ -670,6 +670,7 @@ export function useChatSession(options?: {
       alternativeRef.current = undefined
     }
     if (input.trim() === '') {
+      parsedInputRef.current = ''
       setInterpretation(null)
       setBankResult(null)
       return
@@ -702,7 +703,7 @@ export function useChatSession(options?: {
   const localPreviewValid =
     localPreview !== null && localPreview.text === input.trim() ? localPreview : null
   const effectiveInterpretation =
-    localPreviewValid?.interpretation ?? (parsedInputRef.current === input ? interpretation : null)
+    localPreviewValid?.interpretation ?? (input.trim() === '' ? null : interpretation)
   const settlement = input.trim() ? effectiveInterpretation?.settlement : pendingSettlement
   interpretationRef.current = effectiveInterpretation
   const isChained = (effectiveInterpretation?.steps?.length ?? 0) >= 2

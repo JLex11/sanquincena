@@ -35,7 +35,7 @@ describe('pullToExpandGesture', () => {
     expect(shouldBeginPullToExpand(0, 3, 0, 220)).toBe(true)
     // Upward scroll
     expect(shouldBeginPullToExpand(0, -10, 0, -200)).toBe(false)
-    // Horizontal swipe (sidebar)
+    // Horizontal swipe should not expand the hero.
     expect(shouldBeginPullToExpand(10, 6, 300, 100)).toBe(false)
     expect(shouldBeginPullToExpand(-12, 8, -250, 80)).toBe(false)
     // Too small

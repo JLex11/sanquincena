@@ -2,11 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   SIDEBAR_COMMIT_PROGRESS,
   SIDEBAR_DRAG_GAIN,
-  SIDEBAR_OPEN_DRAG_GAIN,
   sidebarCloseRampProgress,
   sidebarCloseRampTuning,
-  sidebarOpenRampProgress,
-  sidebarOpenRampTuning,
 } from '../src/components/ui/sidebarGesture'
 import { createHapticRamp, HAPTIC_RAMP_DETENT, HAPTIC_RAMP_STEPS } from '../src/native/hapticRamp'
 import type { HapticImpact } from '../src/native/haptics'
@@ -227,44 +224,6 @@ describe('haptic ramp tuning', () => {
 
 describe('sidebar ramp composition', () => {
   const WIDTH = 400
-  const openCommit = (start: number) =>
-    (SIDEBAR_COMMIT_PROGRESS * Math.max(WIDTH - Math.min(start, WIDTH * 0.7), 1)) /
-    SIDEBAR_OPEN_DRAG_GAIN
-
-  test('a mid-screen grab drops to the ticks the travel allows', () => {
-    const emitted: HapticImpact[] = []
-    const ramp = createHapticRamp({ threshold: 1, emit: (kind) => emitted.push(kind) })
-    ramp.reset(sidebarOpenRampTuning(350, WIDTH))
-    const commit = openCommit(350)
-
-    ramp.update(sidebarOpenRampProgress(0, 350, WIDTH))
-    expect(emitted).toEqual([])
-    for (let t = 1; t < commit; t += 1) {
-      ramp.update(sidebarOpenRampProgress(t, 350, WIDTH))
-    }
-    // 42 pt of travel (1:1 with the finger) holds two ticks, each at least
-    // 6 pt before the detent.
-    expect(emitted).toEqual(['soft', 'soft'])
-    ramp.update(sidebarOpenRampProgress(commit, 350, WIDTH))
-    expect(emitted).toEqual(['soft', 'soft', 'rigid'])
-  })
-
-  test('an edge grab keeps the three-tick ladder the window allows', () => {
-    const emitted: HapticImpact[] = []
-    const ramp = createHapticRamp({ threshold: 1, emit: (kind) => emitted.push(kind) })
-    ramp.reset(sidebarOpenRampTuning(20, WIDTH))
-    const commit = openCommit(20)
-
-    for (let t = 1; t < commit; t += 1) {
-      ramp.update(sidebarOpenRampProgress(t, 20, WIDTH))
-    }
-    // The 0.96 band sits 3.8 pt before the detent and is trimmed; the other
-    // three keep 6+ pt between them and the detent.
-    expect(emitted).toEqual(['soft', 'soft', 'light'])
-    ramp.update(sidebarOpenRampProgress(commit, 20, WIDTH))
-    expect(emitted).toEqual(['soft', 'soft', 'light', 'rigid'])
-  })
-
   test('a mid-screen close keeps two ticks and drops the ones near the detent', () => {
     const START = 160
     const commit = (SIDEBAR_COMMIT_PROGRESS * START) / SIDEBAR_DRAG_GAIN

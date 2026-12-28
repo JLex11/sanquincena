@@ -52,7 +52,7 @@ export function canStartPullToExpand({
   return enabled && !open && scrollY <= PULL_TOP_TOLERANCE
 }
 
-/** Downward vertical-dominant pan claims the pull; sideways drags stay free for the sidebar. */
+/** Downward vertical-dominant pan claims the pull; sideways drags remain free. */
 export function shouldBeginPullToExpand(
   translationX: number,
   translationY: number,

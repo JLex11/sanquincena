@@ -40,7 +40,7 @@ La barra inferior compacta da acceso a Hoy, Plan, Plata y Asistente mediante ico
 | `inbox` | Bandeja | root | `BandejaSheet` |
 | `moto` | Mi moto | nested (PlanTab) | `MiMotoHome` |
 
-Solo las cuatro raíces muestran el menú y admiten el gesto lateral. Las pantallas secundarias muestran «Volver» y los formularios permiten cancelar o cerrar.
+Solo las cuatro raíces muestran el botón del menú. El panel se abre con ese botón y conserva el gesto lateral para cerrarse; no se abre deslizando sobre la pantalla. Las pantallas secundarias muestran «Volver» y los formularios permiten cancelar o cerrar.
 
 ### 1.2 Stacks por tab y raíz
 

@@ -148,14 +148,6 @@ export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
   ...SIDEBAR_PAGE_DESTINATIONS,
 ]
 
-/**
- * Screens that render `FloatingHeader` with the sidebar button enabled: the
- * only ones where the swipe-right-to-open gesture is armed.
- */
-export const SIDEBAR_GESTURE_ROUTES: readonly string[] = SIDEBAR_TAB_DESTINATIONS.map(
-  (destination) => destination.activeRoute,
-)
-
 /** Tab that owns a focused route, or undefined for routes outside the tabs. */
 export function tabForRoute(routeName: string | null | undefined): SidebarTabName | undefined {
   if (!routeName) return undefined

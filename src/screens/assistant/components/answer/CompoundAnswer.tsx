@@ -1,6 +1,6 @@
 import { Text, View } from 'nitro-ui-renderer'
 import { type ReactNode, useState } from 'react'
-import { Button } from '../../../../components/ui'
+import { Button, EnteringView } from '../../../../components/ui'
 import type {
   CompoundModel,
   CompoundValue,
@@ -160,7 +160,7 @@ export function CompoundDetails({
   selected?: number
   onSelect: (index: number | undefined) => void
 }) {
-  const { spacing } = useTheme()
+  const { motion, spacing } = useTheme()
   const section =
     selected !== undefined && model.details.some((detail) => detail.index === selected)
       ? answer.answers[selected]
@@ -186,9 +186,11 @@ export function CompoundDetails({
         })}
       </View>
       {section ? (
-        <AnswerSectionContext.Provider key={selected} value={true}>
-          {renderSection(section)}
-        </AnswerSectionContext.Provider>
+        <EnteringView key={selected} offsetY={4} duration={motion.stateChange}>
+          <AnswerSectionContext.Provider value={true}>
+            {renderSection(section)}
+          </AnswerSectionContext.Provider>
+        </EnteringView>
       ) : null}
     </>
   )

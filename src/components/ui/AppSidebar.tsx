@@ -34,7 +34,6 @@ import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { registerSidebarBackHandlers, setSidebarBackEnabled } from '../../native/sidebarBack'
 import {
   SIDEBAR_DESTINATIONS,
-  SIDEBAR_GESTURE_ROUTES,
   SIDEBAR_GROUPS,
   SIDEBAR_PROFILE,
   type SidebarDestination,
@@ -72,23 +71,13 @@ import { spacing as spacingScale, useTheme } from '../../theme/tokens'
 import { useAdaptiveLayout } from './Adaptive'
 import { Badge } from './Badge'
 import {
-  isInSidebarGestureExclusion,
-  movimientosCarouselExclusionBottom,
   SIDEBAR_COMMIT_PROGRESS,
   shouldBeginSidebarClose,
-  shouldBeginSidebarOpen,
   sidebarClosePreviewTranslationX,
   sidebarCloseProgress,
   sidebarCloseRampProgress,
   sidebarCloseRampTuning,
-  sidebarGestureStartY,
-  sidebarOpenPanelFraction,
-  sidebarOpenPreviewTranslationX,
-  sidebarOpenProgress,
-  sidebarOpenRampProgress,
-  sidebarOpenRampTuning,
 } from './sidebarGesture'
-import { isPointInSidebarExclusion } from './sidebarGestureExclusion'
 import { useAccessibility } from './useAccessibility'
 import { usePressFeedback } from './usePressFeedback'
 
@@ -147,7 +136,6 @@ const SIDEBAR_ICON_NAMES = [
 // the host view has been laid out and measured.
 const FALLBACK_SIDEBAR_WIDTH = 400
 const SIDEBAR_Z = 12
-const OPEN_VELOCITY_X = 400
 const CLOSE_VELOCITY_X = -400
 // Subtle content zoom while the sidebar is open (ChatGPT-style).
 const SUBTLE_CONTENT_ZOOM = 0.96
@@ -167,14 +155,12 @@ interface AppSidebarProviderProps {
 
 /**
  * Owns the page sidebar shown above the tabs: panel, backdrop and the
- * swipe-right-to-open gesture. `FloatingHeader` screens report focus here so
- * the gesture only arms on tab roots;
- * detail screens keep the native back gesture untouched.
+ * close gesture. `FloatingHeader` screens report focus for navigation state.
  */
 export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const { adaptive, navigationMode, width } = useAdaptiveLayout()
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
-  const { colors, motion, scheme, spacing, typography } = useTheme()
+  const { colors, motion, scheme, spacing } = useTheme()
   const insets = useSafeAreaInsets()
 
   const [open, setOpen] = useState(false)
@@ -190,20 +176,12 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const [panelWarmed, setPanelWarmed] = useState(false)
   const [iconsWarmed, setIconsWarmed] = useState(false)
   const [activeRoute, setActiveRoute] = useState<string | null>(null)
-  // Bumped early in the enter spring (tap) or as the open drag crosses the
-  // icon column (gesture): rows remount on-screen so their images load
-  // (see enter effect and openPan.onPan).
+  // Remount rows during the enter spring so their images load on-screen.
   const [contentEpoch, setContentEpoch] = useState(0)
   const [backdropImage, setBackdropImage] = useState<LoadedImage | undefined>(undefined)
-  const [openPan] = useState(() => new PanGestureRecognizer())
   const [closePan] = useState(() => new PanGestureRecognizer())
   const [tapClose] = useState(() => new TapGestureRecognizer())
-  // Rising ticks that land a detent when either drag crosses the commit
-  // threshold, so the hand feels the edge before the UI commits. The input is
-  // normalized to 1 at the commit point; each gesture re-tunes the ladder to
-  // the points it actually has left, so a short grab drops bands instead of
-  // clumping them (see sidebarOpenRampTuning).
-  const [openRamp] = useState(() => createHapticRamp({ threshold: 1, emit: hapticImpact }))
+  // Rising ticks lead to a detent at the close gesture commit threshold.
   const [closeRamp] = useState(() => createHapticRamp({ threshold: 1, emit: hapticImpact }))
 
   const openRef = useRef(open)
@@ -211,22 +189,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   // Synchronous close latch: openRef only flips on the next render, so it
   // cannot stop a commit and a back press that land in the same frame.
   const closingRef = useRef(false)
-  const activeRouteRef = useRef(activeRoute)
-  activeRouteRef.current = activeRoute
   // Last route reported focused (not cleared on blur): transitions between
   // reports are how tab arrivals are detected — see reportFocusedRoute.
   const lastFocusedRouteRef = useRef<string | null>(null)
   const motionRef = useRef(motion)
   motionRef.current = motion
-  const insetsTopRef = useRef(insets.top)
-  insetsTopRef.current = insets.top
-  // Live typography/spacing for gesture-zone math (the pocket carousel zone
-  // scales with the device font size); refs so the recognizer callback,
-  // registered once, always reads the current tokens.
-  const typographyRef = useRef(typography)
-  typographyRef.current = typography
-  const spacingRef = useRef(spacing)
-  spacingRef.current = spacing
   const panelRef = useRef<ViewRef | null>(null)
   const hostRef = useRef<ViewRef | null>(null)
   const backdropRef = useRef<ViewRef | null>(null)
@@ -236,7 +203,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const backdropTokenRef = useRef(0)
-  const draggingRef = useRef(false)
   const lastDragEndAtRef = useRef(0)
   const dragStartXRef = useRef(0)
   const hasBeenVisibleRef = useRef(false)
@@ -250,7 +216,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   // The panel's own close pan must stay out of the way then: the edge touch
   // reaches it as ACTION_CANCEL, whose spring-back would fight the drive.
   const predictiveActiveRef = useRef(false)
-  const dragTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Sidebar summary inputs/cache live here, outside the remounted panel
   // content: `ScrollViewContent` remounts on every open via `contentEpoch`,
   // so any memo inside it would rebuild the summary per open. The bridge
@@ -264,7 +229,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     return resolveSidebarSummary(summaryCacheRef, inputs)
   }, [])
 
-  const openRecognizers = useMemo(() => [openPan], [openPan])
   // The tap-to-close recognizer only attaches once the panel is open:
   // attached mid-drag it claims the touch-up and cancels the pan.
   const closeRecognizers = useMemo(
@@ -285,23 +249,13 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     }
   }, [])
 
-  const startBackdropCapture = useCallback(() => {
-    if (isLiquidGlassSupported) return
-    const token = ++backdropTokenRef.current
-    setBackdropImage(undefined)
-    void loadBackdropCapture(token)
-  }, [loadBackdropCapture])
-
   const openSidebar = useCallback(
     (options?: { haptic?: boolean }) => {
       if (openRef.current) return
       closingRef.current = false
-      // Fires at commit intent (header tap, or a drag released past the
-      // threshold) before the backdrop snapshot delays the panel. A drag whose
-      // ramp already landed the detent passes haptic:false so the two cues do
-      // not supersede each other on Android.
+      // Fire at button intent before the backdrop snapshot delays the panel.
       if (options?.haptic !== false) hapticImpact('light')
-      if (isLiquidGlassSupported || draggingRef.current) {
+      if (isLiquidGlassSupported) {
         setOpen(true)
         return
       }
@@ -316,24 +270,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     [loadBackdropCapture],
   )
 
-  // Gesture drag start: mount the panel off-screen (positioned by the drag
-  // layout effect) and capture in parallel — the panel is still invisible
-  // when PixelCopy runs, so it never appears in its own snapshot.
-  const beginDrag = useCallback(() => {
-    if (draggingRef.current || openRef.current) return
-    draggingRef.current = true
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current)
-      closeTimerRef.current = null
-    }
-    if (dragTimerRef.current) {
-      clearTimeout(dragTimerRef.current)
-      dragTimerRef.current = null
-    }
-    needsEnterResetRef.current = false
-    startBackdropCapture()
-    setMounted(true)
-  }, [startBackdropCapture])
   const closeSidebar = useCallback((options?: { haptic?: boolean }) => {
     // Predictive-back commit and the back handler can land in the same
     // frame; only the first close owns the cue and the exit.
@@ -413,8 +349,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     tapClose.onTap = () => {
       // A finger lifting after a drag reads as a tap to this recognizer;
       // never let it undo the drag that just happened.
-      if (!openRef.current || draggingRef.current || Date.now() - lastDragEndAtRef.current < 350)
-        return
+      if (!openRef.current || Date.now() - lastDragEndAtRef.current < 350) return
       closeSidebar()
     }
   }, [tapClose, closeSidebar])
@@ -583,7 +518,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     return () => {
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
       if (enterTimerRef.current) clearTimeout(enterTimerRef.current)
-      if (dragTimerRef.current) clearTimeout(dragTimerRef.current)
     }
   }, [])
 
@@ -631,9 +565,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     // Remounting the rows once the icon column has crossed on-screen makes
     // the fresh views attach visible and request their (cached) images.
     // Every open bumps at ~35% into the spring (front-loaded travel: the
-    // panel is already ~93% across). A drag preview stops 10% short, so the
-    // icon column is still (just) off-screen when the finger lifts; the
-    // release spring crosses it, and this timer fires just past that crossing.
+    // panel is already ~93% across).
     if (enterTimerRef.current) {
       clearTimeout(enterTimerRef.current)
       enterTimerRef.current = null
@@ -648,10 +580,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   }, [mounted, open, motion.surfaceEnter, stopSurfaceAnimators])
 
   useLayoutEffect(() => {
-    // While a drag has the panel mounted but not yet open, the drag itself
-    // owns positioning — running the exit here would slide it out and
-    // unmount it mid-gesture.
-    if (!mounted || open || draggingRef.current) return
+    if (!mounted || open) return
     const view = panelRef.current
     if (view) {
       const backdrop = backdropRef.current
@@ -692,18 +621,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       motion.surfaceExit * 1000 + UNMOUNT_GRACE_MS,
     )
   }, [mounted, open, motion.curve, motion.surfaceExit])
-
-  // While a gesture drag mounts the panel (not yet open), park it fully
-  // off-screen before first paint; onPan then follows the finger from there.
-  useLayoutEffect(() => {
-    if (!mounted || open || !draggingRef.current) return
-    const measuredWidth = hostRef.current?.getFrame().width
-    if (measuredWidth && measuredWidth > 0) widthRef.current = measuredWidth
-    const panel = panelRef.current
-    if (panel) panel.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
-    const backdrop = backdropRef.current
-    if (backdrop) backdrop.opacity = 0
-  }, [mounted, open])
 
   // Android back closes the sidebar while it is up (mounted covers the exit
   // animation too, so a back press mid-exit cannot pop the stack underneath).
@@ -776,163 +693,12 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     setSidebarBackEnabled(open)
   }, [open])
 
-  // Swipe right anywhere on a FloatingHeader screen opens the sidebar; swipe
-  // left on the panel itself closes it, following the finger.
+  // Swipe left on the open panel closes it, following the finger.
   useEffect(() => {
     // Progress math (edge-relative denominator, drag gain) lives in
     // sidebarGesture.ts so the thresholds stay unit-testable.
-    const openProgress = (translationX: number) =>
-      sidebarOpenProgress(translationX, dragStartXRef.current, widthRef.current)
     const closeProgress = (translationX: number) =>
       sidebarCloseProgress(translationX, dragStartXRef.current, widthRef.current)
-    try {
-      openPan.minimumNumberOfTouches = 1
-      openPan.maximumNumberOfTouches = 1
-      openPan.gestureRecognizerShouldBegin = (recognizer, view) => {
-        if (openRef.current) return false
-        const route = activeRouteRef.current
-        if (!route || !SIDEBAR_GESTURE_ROUTES.includes(route)) return false
-        // The ancestor recognizer wins over horizontal children, so let
-        // them keep swipes that begin in their bounds. The zone test
-        // runs on the reconstructed touch start: Android reports the
-        // current MOVE location here, and its drift could carry a swipe
-        // that began inside the zone past its top/bottom edge.
-        const translation = recognizer.translation(view)
-        const location = recognizer.locationInAttachedView()
-        const startY = sidebarGestureStartY(location.y, translation.y)
-        try {
-          const hostFrame = view.getFrameInWindow()
-          const windowStartX = hostFrame.x + (location.x - translation.x)
-          const windowStartY = hostFrame.y + startY
-          if (isPointInSidebarExclusion(windowStartX, windowStartY)) return false
-        } catch {
-          // Skip dynamic exclusion if the host frame is unavailable.
-        }
-        const contentTop = insetsTopRef.current + 64
-        const carouselBottom = movimientosCarouselExclusionBottom(
-          typographyRef.current,
-          spacingRef.current,
-        )
-        if (isInSidebarGestureExclusion(route, startY, contentTop, carouselBottom)) return false
-        const velocity = recognizer.velocity(view)
-        return shouldBeginSidebarOpen(translation.x, translation.y, velocity.x, velocity.y)
-      }
-      const cancelDrag = () => {
-        lastDragEndAtRef.current = Date.now()
-        const panel = panelRef.current
-        const backdrop = backdropRef.current
-        const host = hostRef.current
-        const { curve, surfaceExit } = motionRef.current
-        if (panel) {
-          panel
-            .animate(surfaceExit, curve, () => {
-              panel.setTranslation(-widthRef.current, 0, SIDEBAR_Z)
-              if (backdrop) backdrop.opacity = 0
-            })
-            .startAnimation()
-        }
-        if (host) {
-          host
-            .animate(surfaceExit, curve, () => {
-              host.setScale(1, 1, 1)
-            })
-            .startAnimation()
-        }
-        if (backdrop) {
-          backdrop
-            .animate(surfaceExit, curve, () => {
-              backdrop.setScale(1, 1, 1)
-            })
-            .startAnimation()
-        }
-        if (dragTimerRef.current) clearTimeout(dragTimerRef.current)
-        dragTimerRef.current = setTimeout(
-          () => {
-            dragTimerRef.current = null
-            draggingRef.current = false
-            needsEnterResetRef.current = !hasBeenVisibleRef.current
-            setBackdropImage(undefined)
-            setMounted(false)
-          },
-          surfaceExit * 1000 + UNMOUNT_GRACE_MS,
-        )
-      }
-      openPan.onPan = (recognizer, view) => {
-        if (openRef.current) return
-        const translation = recognizer.translation(view)
-        if (
-          recognizer.state === GestureRecognizerState.Began ||
-          recognizer.state === GestureRecognizerState.Changed
-        ) {
-          if (recognizer.state === GestureRecognizerState.Began) {
-            // Exact touch-down x: the pan only wakes after touchSlop, so the
-            // location alone is already offset. Arm only on Began (the
-            // recognizer never reaches Changed without it): a cancel's unmount
-            // timer may flip draggingRef mid-gesture, and that must not
-            // re-arm the ramp under the finger.
-            dragStartXRef.current = recognizer.locationInAttachedView().x - translation.x
-            openRamp.reset(sidebarOpenRampTuning(dragStartXRef.current, widthRef.current))
-          }
-          if (!draggingRef.current) beginDrag()
-          const panel = panelRef.current
-          if (!panel) return
-          const width = widthRef.current
-          const progress = openProgress(translation.x)
-          // Ticks only when a band is crossed (never per frame); the detent
-          // lands when the finger reaches the commit point.
-          openRamp.update(sidebarOpenRampProgress(translation.x, dragStartXRef.current, width))
-          // Ease-out mirror of the close preview: the panel leads the finger
-          // and decelerates into a cap 10% short of fully open, so the last
-          // stretch feels like a magnetic limit and the release spring covers
-          // the rest. The open drag maps finger travel 1:1 so that cap lands
-          // exactly when the finger reaches the edge. Backdrop opacity and
-          // content scale follow the same fraction so the three surfaces agree.
-          const fraction = sidebarOpenPanelFraction(progress)
-          panel.setTranslation(sidebarOpenPreviewTranslationX(progress, width), 0, SIDEBAR_Z)
-          const backdrop = backdropRef.current
-          if (backdrop) backdrop.opacity = fraction
-          const scale = 1 - (1 - SUBTLE_CONTENT_ZOOM) * fraction
-          view.setScale(scale, scale, 1)
-          if (backdrop) backdrop.setScale(scale, scale, 1)
-          return
-        }
-        if (recognizer.state === GestureRecognizerState.Ended) {
-          lastDragEndAtRef.current = Date.now()
-          const velocity = recognizer.velocity(view)
-          const finalProgress = openProgress(translation.x)
-          // The release frame may be the one that crosses the commit point.
-          openRamp.update(
-            sidebarOpenRampProgress(translation.x, dragStartXRef.current, widthRef.current),
-          )
-          // The detent already confirmed the crossing; only flings that commit
-          // on velocity alone need the release cue. Never carry the latch into
-          // the next gesture (a recognizer can begin on Changed after a cancel
-          // and skip the Began reset).
-          const detented = openRamp.didDetent()
-          openRamp.reset()
-          if (
-            detented ||
-            finalProgress >= SIDEBAR_COMMIT_PROGRESS ||
-            velocity.x > OPEN_VELOCITY_X
-          ) {
-            openSidebar({ haptic: !detented })
-            draggingRef.current = false
-          } else {
-            cancelDrag()
-          }
-          return
-        }
-        if (
-          recognizer.state === GestureRecognizerState.Cancelled ||
-          recognizer.state === GestureRecognizerState.Failed
-        ) {
-          openRamp.reset()
-          cancelDrag()
-        }
-      }
-    } catch {
-      // The renderer can release the recognizer between creation and setup.
-    }
     try {
       closePan.minimumNumberOfTouches = 1
       closePan.maximumNumberOfTouches = 1
@@ -958,7 +724,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           recognizer.state === GestureRecognizerState.Changed
         ) {
           if (recognizer.state === GestureRecognizerState.Began) {
-            // Exact touch-down x (see the open pan) plus tuning for this
+            // Exact touch-down x plus tuning for this
             // grab's travel to the commit point.
             dragStartXRef.current = recognizer.locationInAttachedView().x - translation.x
             closeRamp.reset(sidebarCloseRampTuning(dragStartXRef.current, widthRef.current))
@@ -1010,11 +776,6 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
     }
     return () => {
       try {
-        openPan.dispose()
-      } catch {
-        // Already released by the renderer.
-      }
-      try {
         closePan.dispose()
       } catch {
         // Already released by the renderer.
@@ -1026,13 +787,9 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       }
     }
   }, [
-    openPan,
     closePan,
-    openRamp,
-    openSidebar,
     tapClose,
     closeRamp,
-    beginDrag,
     closeSidebar,
     applySidebarCloseProgress,
     springSidebarBack,
@@ -1059,11 +816,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
           ))}
         </View>
       ) : null}
-      <View
-        ref={hostRef}
-        gestureRecognizers={adaptive ? undefined : openRecognizers}
-        layout={{ flex: 1 }}
-      >
+      <View ref={hostRef} layout={{ flex: 1 }}>
         {children}
       </View>
       {/* Static full-screen backdrop: it never moves, so the blur/tint is

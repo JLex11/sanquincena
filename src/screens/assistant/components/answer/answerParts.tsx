@@ -1,5 +1,14 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { createContext, type ReactNode, type RefObject, useContext } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Badge, Card } from '../../../../components/ui'
 import type { QueryScope } from '../../../../domain/chat/query/types'
 import type { Pocket } from '../../../../domain/types'
@@ -157,6 +166,46 @@ export interface StackedShareSegment {
   color: string
 }
 
+function AnimatedShareSegment({
+  share,
+  height,
+  color,
+  dimmed,
+}: {
+  share: number
+  height: number
+  color: string
+  dimmed: boolean
+}) {
+  const { motion, reducedMotion } = useTheme()
+  const viewRef = useRef<ViewRef | null>(null)
+  const mountedRef = useRef(false)
+  const targetOpacity = dimmed ? 0.35 : 1
+
+  useLayoutEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    if (!mountedRef.current || reducedMotion) {
+      mountedRef.current = true
+      view.opacity = targetOpacity
+      return
+    }
+    view
+      .animate(motion.stateChange, motion.curve, () => {
+        view.opacity = targetOpacity
+      })
+      .startAnimation()
+  }, [motion.curve, motion.stateChange, reducedMotion, targetOpacity])
+
+  return (
+    <View
+      ref={viewRef}
+      layout={{ width: shareBarWidth(share), height }}
+      style={{ background: color }}
+    />
+  )
+}
+
 /** Contiguous rounded bar used for balance and spending distributions. */
 export function StackedShareBar({
   segments,
@@ -176,17 +225,20 @@ export function StackedShareBar({
       style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
     >
       {visible.map((segment) => (
-        <View
+        <AnimatedShareSegment
           key={segment.key}
-          layout={{ width: shareBarWidth(segment.share), height }}
-          style={{
-            background: segment.color,
-            opacity: selectedKey === undefined || segment.key === selectedKey ? 1 : 0.35,
-          }}
+          share={segment.share}
+          height={height}
+          color={segment.color}
+          dimmed={selectedKey !== undefined && segment.key !== selectedKey}
         />
       ))}
     </View>
   )
+}
+
+function easeOutCubic(progress: number): number {
+  return 1 - (1 - progress) ** 3
 }
 
 /** Single rounded progress bar on a subtle neutral track. */
@@ -199,14 +251,63 @@ export function HorizontalBar({
   color: string
   height?: number
 }) {
-  const { colors, radii } = useTheme()
+  const { colors, radii, motion, reducedMotion } = useTheme()
+  const safeRatio = Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : 0
+  const [display, setDisplay] = useState(safeRatio)
+  const displayRef = useRef(safeRatio)
+  const frameRef = useRef<number | null>(null)
+  const mountedRef = useRef(false)
+
+  useLayoutEffect(() => {
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    if (!mountedRef.current || reducedMotion) {
+      mountedRef.current = true
+      displayRef.current = safeRatio
+      setDisplay(safeRatio)
+      return
+    }
+    const from = displayRef.current
+    if (Math.abs(safeRatio - from) < 0.0005) {
+      if (from !== safeRatio) {
+        displayRef.current = safeRatio
+        setDisplay(safeRatio)
+      }
+      return
+    }
+    const durationMs = Math.max(1, motion.stateChange * 1000)
+    const start = Date.now()
+    const step = () => {
+      const progress = Math.min(1, (Date.now() - start) / durationMs)
+      const next = from + (safeRatio - from) * easeOutCubic(progress)
+      displayRef.current = next
+      setDisplay(next)
+      if (progress < 1) {
+        frameRef.current = requestAnimationFrame(step)
+      } else {
+        frameRef.current = null
+        displayRef.current = safeRatio
+        setDisplay(safeRatio)
+      }
+    }
+    frameRef.current = requestAnimationFrame(step)
+  }, [motion.stateChange, reducedMotion, safeRatio])
+
+  useEffect(() => {
+    return () => {
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    }
+  }, [])
+
   return (
     <View
       layout={{ width: '100%', height, overflow: 'hidden' }}
       style={{ background: colors.surfaceContainerHigh, cornerRadius: radii.full }}
     >
       <View
-        layout={{ width: shareBarWidth(ratio), height }}
+        layout={{ width: shareBarWidth(display), height }}
         style={{ background: color, cornerRadius: radii.full }}
       />
     </View>

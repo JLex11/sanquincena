@@ -27,6 +27,15 @@ function getUiSourceFiles(): string[] {
 }
 
 describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () => {
+  test('sidebar opens from its button, not a content pan; closing gestures remain attached', () => {
+    const sidebar = readProjectFile('src/components/ui/AppSidebar.tsx')
+    const header = readProjectFile('src/components/ui/FloatingHeader.tsx')
+    expect(sidebar).toContain('<View ref={hostRef} layout={{ flex: 1 }}>')
+    expect(sidebar).toContain('gestureRecognizers={closeRecognizers}')
+    expect(sidebar).toContain('closePan.gestureRecognizerShouldBegin')
+    expect(sidebar).toContain('registerSidebarBackHandlers')
+    expect(header).toContain('onPress={() => sidebar?.openSidebar()}')
+  })
   // ---------------------------------------------------------------------------
   // F1: Stack, Deps & NitroUI layout/style Separation
   // ---------------------------------------------------------------------------

@@ -110,6 +110,7 @@ En «Gasté», el menú de atajos del nombre muestra hasta tres gastos frecuente
 ### Detalle y shared element
 
 - La lista prioriza las próximas cuotas. «Vista de tarjetas» abre la vista de tarjetas. El detalle usa `SharedElement` con `debt-<id>` en el importe de la cuota y permite desplegar pago, tabla e historial. En Simple, `DeudaFormSheet` pide nombre, saldo, cuota y día de pago. La tarjeta requiere además el corte. La tasa es opcional y el resumen aclara cuándo se estima sin intereses. La estrategia de tarjeta, los últimos dígitos y el color quedan en opciones. El detalle conserva las advertencias y pliega el cálculo.
+- En préstamos, «Actualizar mi crédito» permite revisar el saldo real y la fecha completa del próximo pago antes de confirmar. No descuenta bolsillos ni inventa pagos; conserva el historial y advierte que no se podrán deshacer pagos anteriores a la actualización. Una cuota parcial abierta requiere revisión previa.
 - La primitiva expone además una variante `bleed` (a sangre, sin altura ni radio propios, para que el padre pinte el fondo), pero **el detalle actual no la usa**: monta la card estándar contenida.
 - En Android, el vuelo del shared element se manifiesta como corte directo (igual que `event-<key>` en Línea temporal). Verificado en POCO: no es regresión del wallet.
 
@@ -216,7 +217,7 @@ Zonas: raíz → deep link `moto` (ficha) · héroe → `mark_paid` a `MarcarPag
 
 ### Excepciones y deuda
 - **DEUDA de offsets:** el scroll usa `paddingBottom: spacing.xl` en vez de `getFloatingBottomContentOffset` (ese helper ni siquiera se importa aquí). La CTA fijada sí eleva su barra manualmente: `paddingBottom: insets.bottom + TAB_BAR_HEIGHT + spacing.sm` sobre fondo `background` (el comentario del código reconoce que replica la aritmética del offset flotante). Al tocar tab bar o FAB, revisar esta pantalla primero.
-- **Sidebar:** `MiMotoHome` **no está** en `SIDEBAR_DESTINATIONS` ni en `SIDEBAR_GESTURE_ROUTES` (`sidebarDestinations.ts`): solo 7 rutas arman el gesto y MiMoto no es una. Se entra desde Plan. No añadirla a la lista sin revisar el gesto.
+- **Sidebar:** `MiMotoHome` es un destino del menú; su pantalla muestra «Volver» en lugar del botón del sidebar. El menú no se abre mediante gestos.
 
 ## 5. Comprobantes / escaneo
 
