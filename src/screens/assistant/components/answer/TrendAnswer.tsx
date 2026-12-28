@@ -53,11 +53,14 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
   const fixedMode = answer.filter.kind
   const mode: TrendChartMode = fixedMode ?? seriesMode
   const series = mode === 'both' ? (['expense', 'income'] as const) : [mode]
+  const titleSuffix = answer.title.startsWith('Tendencia · ')
+    ? answer.title.slice('Tendencia'.length)
+    : ''
   const title =
     fixedMode === 'expense'
-      ? 'Tendencia de gastos'
+      ? `Tendencia de gastos${titleSuffix}`
       : fixedMode === 'income'
-        ? 'Tendencia de ingresos'
+        ? `Tendencia de ingresos${titleSuffix}`
         : answer.title
   const first = answer.months[0]
   const last = answer.months[answer.months.length - 1]

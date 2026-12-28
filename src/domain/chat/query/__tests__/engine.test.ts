@@ -139,9 +139,11 @@ describe('buildAnswer · movements', () => {
     expect(answer.overline).toBe('Diciembre · Pagado')
     expect(answer.amount).toBe(200_000)
     expect(answer.caption).toBe('2 movimientos pagados')
-    expect(answer.detail).toEqual({
+    expect(answer.detail).toMatchObject({
       kind: 'movements',
       periodLabel: 'Diciembre',
+      rowsHeading: 'Por categoría',
+      rowsShowShares: true,
       rows: [
         { label: 'Alimentación', amount: 120_000 },
         { label: 'Transporte', amount: 80_000 },

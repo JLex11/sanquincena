@@ -43,6 +43,13 @@ import type {
   AnswerEvent,
   AnswerFilter,
   ChatAnswer,
+  MetricDetail,
+  MetricRow,
+  MovementActivity,
+  MovementActivityBucket,
+  MovementBudgetContext,
+  MovementDeltaContext,
+  MovementShareContext,
   QueryLedger,
   QueryLedgerEntry,
   QueryPeriod,
@@ -406,6 +413,159 @@ function withSearchSuffix(base: string, search: string | undefined): string {
   return trimmed ? `${base} · ${trimmed}` : base
 }
 
+function contextualTitle(
+  base: string,
+  spec: QuerySpec,
+  state: FinancialState,
+  movementKind?: MovementBucket,
+): string {
+  const parts: string[] = [base]
+  if (spec.category) {
+    parts.push(categoryLabel(spec.category, movementKind ?? 'expense'))
+  }
+  const trimmedSearch = spec.search?.trim()
+  if (trimmedSearch) {
+    parts.push(trimmedSearch)
+  } else if (!spec.category && spec.pocketId) {
+    const pocket = state.pockets.find((item) => item.id === spec.pocketId)
+    if (pocket?.name) parts.push(pocket.name)
+  }
+  return parts.join(' · ')
+}
+
+function buildActiveFilterChips(
+  spec: QuerySpec,
+  state: FinancialState,
+  movementKind?: MovementBucket,
+): string[] {
+  const chips: string[] = []
+  if (spec.pocketId && (spec.category || spec.search?.trim())) {
+    const pocket = state.pockets.find((item) => item.id === spec.pocketId)
+    if (pocket?.name) {
+      chips.push(`${movementKind === 'income' ? 'En' : 'Desde'} ${pocket.name}`)
+    }
+  }
+  if (spec.sourceFilter === 'recurring') chips.push('Solo fijos')
+  else if (spec.sourceFilter === 'once') chips.push('Solo puntuales')
+  else if (spec.sourceFilter === 'debt') chips.push('Solo deudas')
+  if (spec.excludeCategory) {
+    chips.push(`Sin ${categoryLabel(spec.excludeCategory, movementKind ?? 'expense')}`)
+  }
+  if (spec.minAmount !== undefined) {
+    chips.push(`≥ ${formatCOP(spec.minAmount, { compact: true })}`)
+  }
+  if (spec.maxAmount !== undefined) {
+    chips.push(`≤ ${formatCOP(spec.maxAmount, { compact: true })}`)
+  }
+  return chips
+}
+
+function buildMovementActivity(
+  rows: readonly QueryLedgerEntry[],
+  period: QueryPeriod,
+  movementKind: MovementBucket,
+): MovementActivity | undefined {
+  const relevant = rows.filter((entry) => bucketOf(entry) === movementKind)
+  if (period.startISO >= period.endISO || relevant.length === 0) return undefined
+
+  const spanDays = daysBetweenISO(period.startISO, period.endISO) + 1
+  let granularity: MovementActivity['granularity']
+  const slots: Array<{
+    key: string
+    label: string
+    fullLabel: string
+    startISO: string
+    endISO: string
+  }> = []
+
+  if (spanDays <= 14) {
+    granularity = 'day'
+    for (let cursor = period.startISO; cursor <= period.endISO; cursor = addDaysISO(cursor, 1)) {
+      slots.push({
+        key: cursor,
+        label: String(Number(cursor.slice(8, 10))),
+        fullLabel: formatSpanishDate(cursor, 'medium'),
+        startISO: cursor,
+        endISO: cursor,
+      })
+    }
+  } else if (spanDays <= 62) {
+    granularity = 'week'
+    let cursor = period.startISO
+    let weekNumber = 1
+    while (cursor <= period.endISO) {
+      const candidateEnd = addDaysISO(cursor, 6)
+      let sliceEnd = candidateEnd
+      if (sliceEnd > period.endISO) sliceEnd = period.endISO
+      slots.push({
+        key: `w${weekNumber}-${cursor}`,
+        label: `Sem ${weekNumber}`,
+        fullLabel: rangeLabel(cursor, sliceEnd, period.endISO),
+        startISO: cursor,
+        endISO: sliceEnd,
+      })
+      cursor = addDaysISO(sliceEnd, 1)
+      weekNumber += 1
+    }
+  } else {
+    granularity = 'month'
+    const months = trendMonthList(period)
+    if (!months || months.length < 2 || months.length > 12) return undefined
+    for (const slot of months) {
+      const rawStart = `${slot.monthISO}-01`
+      const rawEnd = endOfMonth(rawStart)
+      let startISO = rawStart
+      if (startISO < period.startISO) startISO = period.startISO
+      let endISO = rawEnd
+      if (endISO > period.endISO) endISO = period.endISO
+      const monthIdx = Number(slot.monthISO.slice(5, 7)) - 1
+      const monthNameLabel = MONTH_NAMES_ES[monthIdx] ?? slot.label
+      slots.push({
+        key: slot.monthISO,
+        label: slot.label,
+        fullLabel: `${monthNameLabel} ${slot.monthISO.slice(0, 4)}`,
+        startISO,
+        endISO,
+      })
+    }
+  }
+
+  if (slots.length < 2) return undefined
+
+  const buckets: MovementActivityBucket[] = slots.map((slot) => {
+    let rawTotal = 0
+    let count = 0
+    let topEntry: QueryLedgerEntry | undefined
+    let topAmount = -1
+    for (const entry of relevant) {
+      if (entry.dateISO < slot.startISO || entry.dateISO > slot.endISO) continue
+      const magnitude = entryMagnitude(entry)
+      rawTotal += entry.isReversal ? -magnitude : magnitude
+      if (!entry.isReversal) {
+        count += 1
+        if (magnitude > topAmount) {
+          topAmount = magnitude
+          topEntry = entry
+        }
+      }
+    }
+    const bucket: MovementActivityBucket = {
+      key: slot.key,
+      label: slot.label,
+      fullLabel: slot.fullLabel,
+      amount: Math.max(0, rawTotal),
+      count,
+      startISO: slot.startISO,
+      endISO: slot.endISO,
+    }
+    if (topEntry?.title) bucket.topTitle = topEntry.title
+    return bucket
+  })
+
+  if (buckets.every((bucket) => bucket.amount <= 0)) return undefined
+  return { granularity, buckets }
+}
+
 function baseFilter(
   spec: QuerySpec,
   period: QueryPeriod,
@@ -664,6 +824,8 @@ function buildMovements(
   state: FinancialState,
   todayISO: string,
   projection: ProjectionResult,
+  budgets?: readonly Budget[],
+  includeContext = true,
 ): ChatAnswer {
   const period = resolvePeriod(spec, state, todayISO)
   const scope = spec.scope ?? 'paid'
@@ -758,9 +920,11 @@ function buildMovements(
     primaryCountRows.length,
     scope === 'registered' ? 'registered' : 'paid',
   )
-  let title = withSearchSuffix(
+  let title = contextualTitle(
     movementKind === 'income' ? 'Ingresos' : movementKind === 'expense' ? 'Gastos' : 'Movimientos',
-    spec.search,
+    spec,
+    state,
+    movementKind,
   )
   let amount = primaryAmount
   const scopeLabel =
@@ -828,11 +992,171 @@ function buildMovements(
     filter: baseFilter(spec, period, scope, movementKind),
     scope,
   }
-  if (movementKind && !spec.measure && !spec.category) {
-    const grouped = groupLedgerByCategory(primaryRows, spec, movementKind)
-    // A refund can make a category negative. Don't show a partial positive breakdown.
-    if (grouped && grouped.total === amount) {
-      answer.detail = { kind: 'movements', periodLabel: period.label, rows: grouped.rows }
+  if (movementKind && !spec.measure) {
+    let rows: MetricRow[] = []
+    let rowsHeading: string | undefined
+    let rowsShowShares: boolean | undefined
+
+    const trimmedSearch = spec.search?.trim()
+    if (!spec.category && !trimmedSearch) {
+      const grouped = groupLedgerByCategory(primaryRows, spec, movementKind)
+      // A refund can make a category negative. Don't show a partial positive breakdown.
+      if (grouped && grouped.total === amount) {
+        rows = grouped.rows.map((row, index) => {
+          const item: MetricRow = { label: row.label, amount: row.amount }
+          if (index < MAX_BREAKDOWN_ROWS) {
+            item.filter = { ...answer.filter, category: row.label }
+          } else {
+            item.filter = { ...answer.filter }
+          }
+          return item
+        })
+        rowsHeading = 'Por categoría'
+        rowsShowShares = true
+      }
+    } else if (spec.category && !trimmedSearch) {
+      const grouped = groupLedgerByMerchant(primaryRows, spec, movementKind)
+      if (grouped && grouped.total === amount) {
+        rows = grouped.rows.map((row, index) => {
+          const item: MetricRow = { label: row.label, amount: row.amount }
+          if (index < MAX_BREAKDOWN_ROWS) {
+            item.filter = { ...answer.filter, search: row.label }
+          } else {
+            item.filter = { ...answer.filter }
+          }
+          return item
+        })
+        rowsHeading = 'Por comercio'
+        rowsShowShares = true
+      }
+    } else if (trimmedSearch) {
+      const recent = [...primaryCountRows]
+        .sort((a, b) => {
+          const byDate = b.dateISO.localeCompare(a.dateISO)
+          return byDate !== 0 ? byDate : b.key.localeCompare(a.key)
+        })
+        .slice(0, MAX_BREAKDOWN_ROWS)
+      if (recent.length > 0) {
+        rows = recent.map((entry) => ({
+          id: entry.key,
+          label: entry.title,
+          caption: formatSpanishDate(entry.dateISO, 'short'),
+          amount: entryMagnitude(entry),
+        }))
+        rowsHeading = 'Movimientos recientes'
+        rowsShowShares = false
+      }
+    }
+
+    const filterChips = buildActiveFilterChips(spec, state, movementKind)
+    const hasNarrowingFilter = Boolean(
+      spec.category ||
+        trimmedSearch ||
+        spec.pocketId ||
+        spec.sourceFilter ||
+        spec.minAmount !== undefined ||
+        spec.maxAmount !== undefined ||
+        spec.excludeCategory,
+    )
+
+    let shareOfTotal: MovementShareContext | undefined
+    if (hasNarrowingFilter && amount > 0) {
+      const baseEntries =
+        (scope === 'registered' ? registeredLedger?.entries : paidLedger?.entries) ?? []
+      const unfilteredTotal = amountFor(entriesForKind(baseEntries, movementKind), movementKind)
+      if (unfilteredTotal > amount) {
+        shareOfTotal = {
+          percent: Math.max(1, Math.round((amount / unfilteredTotal) * 100)),
+          totalAmount: unfilteredTotal,
+          label: movementKind === 'income' ? 'de tus ingresos' : 'de tus gastos',
+        }
+      }
+    }
+
+    const averagePerMovement =
+      primaryCountRows.length >= 2 && amount > 0
+        ? Math.round(amount / primaryCountRows.length)
+        : undefined
+
+    let previousDelta: MovementDeltaContext | undefined
+    if (includeContext && period.id !== 'all_time') {
+      const prev = comparisonPeriodFor(period, todayISO, 'previous_period')
+      if (prev) {
+        const prevLedger = buildQueryLedger(
+          state,
+          prev.startISO,
+          prev.endISO,
+          scope === 'registered' ? 'registered' : 'paid',
+          todayISO,
+          projection,
+        )
+        const prevFiltered = prevLedger.entries.filter((entry) => matchesLedgerFilters(entry, spec))
+        const prevAmount = amountFor(entriesForKind(prevFiltered, movementKind), movementKind)
+        if (prevAmount > 0) {
+          const delta = amount - prevAmount
+          previousDelta = {
+            amount: delta,
+            percent: Math.round((delta / prevAmount) * 100),
+            previousLabel: rangeLabel(prev.startISO, prev.endISO, todayISO) || prev.label,
+            direction: delta > 0 ? 'up' : delta < 0 ? 'down' : 'equal',
+          }
+        }
+      }
+    }
+
+    let budget: MovementBudgetContext | undefined
+    if (
+      movementKind === 'expense' &&
+      spec.category &&
+      budgets &&
+      budgets.length > 0 &&
+      (period.id === 'this_month' || period.id === 'this_semimonth')
+    ) {
+      const overview = buildBudgetOverview(state, budgets, todayISO)
+      const target = normalizeText(expenseCategory(spec.category)).text
+      const item = overview.items.find(
+        (entry) =>
+          normalizeText(expenseCategory(entry.category)).text === target ||
+          normalizeText(entry.category).text === target,
+      )
+      if (item) {
+        const ratio = item.limit > 0 ? item.spent / item.limit : item.spent > 0 ? 1 : 0
+        budget = {
+          limit: item.limit,
+          spent: item.spent,
+          remaining: item.remaining,
+          ratio,
+          status: item.over ? 'exceeded' : ratio >= 0.85 ? 'warning' : 'ok',
+        }
+      }
+    }
+
+    const activity = buildMovementActivity(primaryRows, period, movementKind)
+
+    const hasEnrichment =
+      rows.length > 0 ||
+      filterChips.length > 0 ||
+      shareOfTotal !== undefined ||
+      previousDelta !== undefined ||
+      averagePerMovement !== undefined ||
+      budget !== undefined ||
+      activity !== undefined
+
+    if (hasEnrichment) {
+      const detail: Extract<MetricDetail, { kind: 'movements' }> = {
+        kind: 'movements',
+        periodLabel: period.label,
+        rows,
+      }
+      if (rowsHeading !== undefined) detail.rowsHeading = rowsHeading
+      if (rowsShowShares !== undefined) detail.rowsShowShares = rowsShowShares
+      if (filterChips.length > 0) detail.filterChips = filterChips
+      if (shareOfTotal !== undefined) detail.shareOfTotal = shareOfTotal
+      if (previousDelta !== undefined) detail.previousDelta = previousDelta
+      if (averagePerMovement !== undefined) detail.averagePerMovement = averagePerMovement
+      if (budget !== undefined) detail.budget = budget
+      if (activity !== undefined) detail.activity = activity
+      answer.detail = detail
     }
   }
   if (secondary) answer.secondary = secondary
@@ -920,13 +1244,15 @@ function buildMovementEvents(
     return event
   })
 
-  const title = withSearchSuffix(
+  const title = contextualTitle(
     spec.movementKind === 'income'
       ? 'Ingresos'
       : spec.movementKind === 'expense'
         ? 'Gastos'
         : 'Movimientos',
-    spec.search,
+    spec,
+    state,
+    movementKind,
   )
 
   const totalRows = spec.limit !== undefined ? sliced : sorted
@@ -1800,7 +2126,7 @@ function buildTrend(
   const scopeLabel = dataScope === 'registered' ? 'Registrado' : 'Pagado'
   const answer: ChatAnswer = {
     kind: 'trend',
-    title: 'Tendencia',
+    title: contextualTitle('Tendencia', spec, state, spec.movementKind),
     scope: dataScope,
     months,
     caption: `${period.label} · ${scopeLabel}`,
@@ -2086,10 +2412,12 @@ function buildBaseAnswer(
   budgets?: readonly Budget[],
   triage?: TriageSnapshot,
   payCycleDays?: readonly number[],
+  includeContext = true,
 ): ChatAnswer {
   if (spec.kind === 'inbox') return buildInboxAnswer(triage)
   if (spec.kind === 'receipts') return buildReceiptsAnswer(triage)
-  if (spec.kind === 'movements') return buildMovements(spec, state, todayISO, projection)
+  if (spec.kind === 'movements')
+    return buildMovements(spec, state, todayISO, projection, budgets, includeContext)
   if (spec.kind === 'trend') return buildTrend(spec, state, todayISO, projection)
   if (spec.kind === 'breakdown') return buildBreakdown(spec, state, todayISO, projection)
   if (spec.kind === 'events') return buildMovementEvents(spec, state, todayISO, projection)
@@ -2159,8 +2487,26 @@ function buildComparisonAnswer(
   budgets?: readonly Budget[],
 ): ChatAnswer {
   const { current, previous, currentPeriod, previousPeriod } = specs
-  const currentAnswer = buildBaseAnswer(current, state, todayISO, projection, budgets)
-  const previousAnswer = buildBaseAnswer(previous, state, todayISO, projection, budgets)
+  const currentAnswer = buildBaseAnswer(
+    current,
+    state,
+    todayISO,
+    projection,
+    budgets,
+    undefined,
+    undefined,
+    false,
+  )
+  const previousAnswer = buildBaseAnswer(
+    previous,
+    state,
+    todayISO,
+    projection,
+    budgets,
+    undefined,
+    undefined,
+    false,
+  )
 
   // An ambiguity clarify ("¿Gastos o ingresos?" from a bare "movimientos"
   // with no direction on either side) must win over a fabricated "0 vs 0"

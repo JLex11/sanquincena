@@ -201,11 +201,50 @@ export interface AnswerMetricSecondary {
   caption?: string
 }
 
-interface MetricRow {
+export interface MetricRow {
   id?: string
   caption?: string
   label: string
   amount: number
+  filter?: AnswerFilter
+  count?: number
+}
+
+export interface MovementActivityBucket {
+  key: string
+  label: string
+  fullLabel: string
+  amount: number
+  count: number
+  topTitle?: string
+  startISO: string
+  endISO: string
+}
+
+export interface MovementActivity {
+  granularity: 'day' | 'week' | 'month'
+  buckets: MovementActivityBucket[]
+}
+
+export interface MovementShareContext {
+  percent: number
+  totalAmount: number
+  label: string
+}
+
+export interface MovementDeltaContext {
+  amount: number
+  percent: number | null
+  previousLabel: string
+  direction: 'up' | 'down' | 'equal'
+}
+
+export interface MovementBudgetContext {
+  limit: number
+  spent: number
+  remaining: number
+  ratio: number
+  status: 'ok' | 'warning' | 'exceeded'
 }
 
 export interface SimulationParams {
@@ -231,7 +270,19 @@ export type MetricDetail =
   | { kind: 'tool'; rows: MetricRow[] }
   | { kind: 'vehicle' | 'goals'; rows: MetricRow[] }
   | { kind: 'balance'; rows: MetricRow[] }
-  | { kind: 'movements'; periodLabel: string; rows: MetricRow[] }
+  | {
+      kind: 'movements'
+      periodLabel: string
+      rows: MetricRow[]
+      rowsHeading?: string
+      rowsShowShares?: boolean
+      filterChips?: string[]
+      shareOfTotal?: MovementShareContext
+      previousDelta?: MovementDeltaContext
+      averagePerMovement?: number
+      budget?: MovementBudgetContext
+      activity?: MovementActivity
+    }
   | { kind: 'available'; untilISO?: string; rows: MetricRow[] }
   | {
       kind: 'briefing'
