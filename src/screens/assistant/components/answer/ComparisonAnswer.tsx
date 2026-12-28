@@ -2,17 +2,93 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { useRef } from 'react'
 import { Badge, Button } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
-import type { ChatAnswer } from '../../../../domain/chat/query/types'
+import { usePressFeedback } from '../../../../components/ui/usePressFeedback'
+import type { AnswerComparisonDriver, ChatAnswer } from '../../../../domain/chat/query/types'
 import { formatCOP } from '../../../../domain/format'
 import { useTheme } from '../../../../theme/tokens'
 import { comparisonDeltaLabel, comparisonPercentLabel } from './answerLabels'
 import { AnswerDivider, AnswerFooter, AnswerFrame, HorizontalBar, ScopeBadge } from './answerParts'
-import type { AnswerHandlers } from './types'
+import type { AnswerFilterHandler, AnswerHandlers } from './types'
 
 type ComparisonAnswerData = Extract<ChatAnswer, { kind: 'comparison' }>
 
 export interface ComparisonAnswerProps extends AnswerHandlers {
   answer: ComparisonAnswerData
+}
+
+function DriverRow({
+  driver,
+  kind,
+  onOpenFilter,
+}: {
+  driver: AnswerComparisonDriver
+  kind: 'income' | 'expense' | undefined
+  onOpenFilter?: AnswerFilterHandler
+}) {
+  const { colors, fonts, spacing, typography } = useTheme()
+  const filter = driver.filter
+  const interactive = Boolean(filter && onOpenFilter)
+  const unfavorable =
+    kind === 'expense' ? driver.delta > 0 : kind === 'income' ? driver.delta < 0 : false
+  const deltaColor =
+    driver.delta === 0 || !kind
+      ? colors.onSurface
+      : unfavorable
+        ? colors.onWarningContainer
+        : colors.primary
+  const deltaLabel = formatCOP(driver.delta, { signed: true })
+  const subtitle = `${formatCOP(driver.previousAmount, { compact: true })} → ${formatCOP(driver.currentAmount, { compact: true })}`
+  const { viewRef, gestureRecognizers } = usePressFeedback({
+    enabled: interactive,
+    onPress: () => {
+      if (filter) onOpenFilter?.(filter)
+    },
+    pressedScale: 0.985,
+  })
+  useAccessibility(
+    viewRef,
+    `${driver.label}. ${subtitle}. Diferencia ${deltaLabel}`,
+    interactive ? 'button' : 'text',
+    interactive,
+    false,
+    () => {
+      if (filter) onOpenFilter?.(filter)
+    },
+  )
+
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled={interactive}
+      layout={{
+        minHeight: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        paddingVertical: spacing.xs,
+      }}
+    >
+      <View layout={{ flex: 1, flexShrink: 1, gap: spacing.xxs }}>
+        <Text {...typography.bodyMd} color={colors.onSurface} numberOfLines={1}>
+          {driver.label}
+        </Text>
+        <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+          {subtitle}
+        </Text>
+      </View>
+      <Text
+        font={fonts.tabularBold}
+        fontSize={typography.titleMd.fontSize}
+        lineHeight={typography.titleMd.lineHeight}
+        color={deltaColor}
+        numberOfLines={1}
+        layout={{ flexShrink: 0 }}
+      >
+        {deltaLabel}
+      </Text>
+    </View>
+  )
 }
 
 /** Current vs. previous period comparison with rounded horizontal bars. */
@@ -134,6 +210,25 @@ export function ComparisonAnswer({ answer, onSuggestion, onOpenFilter }: Compari
           </Text>
         ) : null}
       </View>
+
+      {answer.drivers && answer.drivers.length > 0 ? (
+        <View layout={{ gap: spacing.xs }}>
+          <AnswerDivider />
+          <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+            Qué movió la diferencia
+          </Text>
+          <View layout={{ gap: spacing.xxs }}>
+            {answer.drivers.map((driver) => (
+              <DriverRow
+                key={driver.label}
+                driver={driver}
+                kind={answer.filter.kind}
+                onOpenFilter={onOpenFilter}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
 
       {answer.footnote ? (
         <Text {...typography.bodySm} color={colors.onSurfaceVariant} numberOfLines={2}>

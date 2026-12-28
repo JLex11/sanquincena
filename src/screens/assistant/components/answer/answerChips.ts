@@ -85,26 +85,30 @@ export function breakdownQuickChips(
       label: 'Ver lista',
       patch: { kind: 'events', grouping: 'none', compare: undefined, comparePeriod: undefined },
     },
-    byMerchant
-      ? {
-          label: 'Por categoría',
-          patch: {
-            kind: 'breakdown',
-            grouping: 'category',
-            compare: undefined,
-            comparePeriod: undefined,
-          },
-        }
-      : {
-          label: 'Por comercio',
-          patch: {
-            kind: 'breakdown',
-            grouping: 'merchant',
-            compare: undefined,
-            comparePeriod: undefined,
-          },
-        },
   ]
+  if (!answer.alternate) {
+    chips.push(
+      byMerchant
+        ? {
+            label: 'Por categoría',
+            patch: {
+              kind: 'breakdown',
+              grouping: 'category',
+              compare: undefined,
+              comparePeriod: undefined,
+            },
+          }
+        : {
+            label: 'Por comercio',
+            patch: {
+              kind: 'breakdown',
+              grouping: 'merchant',
+              compare: undefined,
+              comparePeriod: undefined,
+            },
+          },
+    )
+  }
   chips.push(...quickPeriodChips(currentPeriod, todayISO))
   return chips
 }

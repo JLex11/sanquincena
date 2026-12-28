@@ -387,6 +387,9 @@ export interface AnswerBreakdownRow {
   amount: number
   share: number
   filter: AnswerFilter
+  count?: number
+  average?: number
+  previousDeltaPercent?: number | null
 }
 
 export interface AnswerBreakdownSet {
@@ -395,6 +398,21 @@ export interface AnswerBreakdownSet {
   rows: AnswerBreakdownRow[]
   caption: string
   footnote?: string
+}
+
+export interface AnswerBreakdownAlternate {
+  grouping: 'category' | 'merchant'
+  rows: AnswerBreakdownRow[]
+  caption: string
+  secondary?: AnswerBreakdownSet
+}
+
+export interface AnswerComparisonDriver {
+  label: string
+  currentAmount: number
+  previousAmount: number
+  delta: number
+  filter?: AnswerFilter
 }
 
 export type ToolReview =
@@ -445,6 +463,8 @@ export type SingleChatAnswer =
       footnote?: string
       /** Present when scope is 'all': paid and registered shown separately. */
       secondary?: AnswerBreakdownSet
+      grouping?: 'category' | 'merchant'
+      alternate?: AnswerBreakdownAlternate
     }
   | {
       kind: 'trend'
@@ -470,6 +490,7 @@ export type SingleChatAnswer =
       caption: string
       footnote?: string
       filter: AnswerFilter
+      drivers?: AnswerComparisonDriver[]
     }
   | {
       kind: 'events'

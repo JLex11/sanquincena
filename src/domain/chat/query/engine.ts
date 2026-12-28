@@ -38,8 +38,10 @@ import { parseQueryPeriod, withPayPeriods } from './period'
 import { buildToolAnswer } from './toolQuery'
 import { buildInboxAnswer, buildReceiptsAnswer } from './triage'
 import type {
+  AnswerBreakdownAlternate,
   AnswerBreakdownRow,
   AnswerClarifySuggestion,
+  AnswerComparisonDriver,
   AnswerEvent,
   AnswerFilter,
   ChatAnswer,
@@ -1285,9 +1287,37 @@ function breakdownClarify(
 }
 
 interface GroupedBreakdown {
-  rows: Array<{ label: string; amount: number }>
+  rows: Array<{ label: string; amount: number; count: number }>
   total: number
   categoryCount: number
+}
+
+function rawPositiveTotals(
+  entries: readonly QueryLedgerEntry[],
+  spec: QuerySpec,
+  movementKind: MovementBucket,
+  byMerchant: boolean,
+): Map<string, { label: string; amount: number }> {
+  const grouped = new Map<string, { label: string; amount: number }>()
+  for (const entry of entries) {
+    if (bucketOf(entry) !== movementKind) continue
+    if (!matchesLedgerFilters(entry, spec)) continue
+    const display = byMerchant
+      ? entry.title.trim() || 'Sin nombre'
+      : categoryLabel(entry.category, movementKind)
+    const key = byMerchant ? normalizeText(display).text.trim() || display.toLowerCase() : display
+    const magnitude = entryMagnitude(entry)
+    const delta = entry.isReversal ? -magnitude : magnitude
+    const previous = grouped.get(key)
+    if (previous) previous.amount += delta
+    else grouped.set(key, { label: display, amount: delta })
+  }
+  const positive = new Map<string, { label: string; amount: number }>()
+  for (const [key, row] of grouped) {
+    const amount = finiteOrZero(row.amount)
+    if (amount > 0) positive.set(key, { label: row.label, amount })
+  }
+  return positive
 }
 
 /** Single grouping pass shared by paid, registered and split breakdowns. */
@@ -1296,18 +1326,20 @@ function groupLedgerByCategory(
   spec: QuerySpec,
   movementKind: MovementBucket,
 ): GroupedBreakdown | null {
-  const grouped = new Map<string, number>()
+  const grouped = new Map<string, { amount: number; count: number }>()
   for (const entry of entries) {
     if (bucketOf(entry) !== movementKind) continue
     if (!matchesLedgerFilters(entry, spec)) continue
     const category = categoryLabel(entry.category, movementKind)
     const magnitude = entryMagnitude(entry)
-    const previous = grouped.get(category) ?? 0
-    grouped.set(category, previous + (entry.isReversal ? -magnitude : magnitude))
+    const previous = grouped.get(category) ?? { amount: 0, count: 0 }
+    previous.amount += entry.isReversal ? -magnitude : magnitude
+    if (!entry.isReversal) previous.count += 1
+    grouped.set(category, previous)
   }
 
   const categories = [...grouped.entries()]
-    .map(([label, amount]) => ({ label, amount: finiteOrZero(amount) }))
+    .map(([label, row]) => ({ label, amount: finiteOrZero(row.amount), count: row.count }))
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, 'es'))
 
@@ -1320,6 +1352,7 @@ function groupLedgerByCategory(
     rows.push({
       label: top.some((row) => row.label === 'Otros') ? 'Más categorías' : 'Otros',
       amount: safeSum(rest.map((row) => row.amount)),
+      count: safeSum(rest.map((row) => row.count)),
     })
   }
   return {
@@ -1334,7 +1367,7 @@ function groupLedgerByMerchant(
   spec: QuerySpec,
   movementKind: MovementBucket,
 ): GroupedBreakdown | null {
-  const grouped = new Map<string, { label: string; amount: number }>()
+  const grouped = new Map<string, { label: string; amount: number; count: number }>()
   for (const entry of entries) {
     if (bucketOf(entry) !== movementKind) continue
     if (!matchesLedgerFilters(entry, spec)) continue
@@ -1345,13 +1378,14 @@ function groupLedgerByMerchant(
     const delta = entry.isReversal ? -magnitude : magnitude
     if (previous) {
       previous.amount += delta
+      if (!entry.isReversal) previous.count += 1
     } else {
-      grouped.set(key, { label: display, amount: delta })
+      grouped.set(key, { label: display, amount: delta, count: entry.isReversal ? 0 : 1 })
     }
   }
 
   const merchants = [...grouped.values()]
-    .map((row) => ({ label: row.label, amount: finiteOrZero(row.amount) }))
+    .map((row) => ({ label: row.label, amount: finiteOrZero(row.amount), count: row.count }))
     .filter((row) => row.amount > 0)
     .sort((a, b) => b.amount - a.amount || a.label.localeCompare(b.label, 'es'))
 
@@ -1364,6 +1398,7 @@ function groupLedgerByMerchant(
     rows.push({
       label: top.some((row) => row.label === 'Otros') ? 'Más comercios' : 'Otros',
       amount: safeSum(rest.map((row) => row.amount)),
+      count: safeSum(rest.map((row) => row.count)),
     })
   }
   return {
@@ -1373,10 +1408,39 @@ function groupLedgerByMerchant(
   }
 }
 
+function previousBreakdownTotals(
+  spec: QuerySpec,
+  state: FinancialState,
+  period: QueryPeriod,
+  todayISO: string,
+  projection: ProjectionResult,
+  dataScope: 'paid' | 'registered',
+  movementKind: MovementBucket,
+  byMerchant: boolean,
+): Map<string, number> | undefined {
+  if (period.id === 'all_time') return undefined
+  const prev = comparisonPeriodFor(period, todayISO, 'previous_period')
+  if (!prev) return undefined
+  const prevLedger = buildQueryLedger(
+    state,
+    prev.startISO,
+    prev.endISO,
+    dataScope,
+    todayISO,
+    projection,
+  )
+  const positive = rawPositiveTotals(prevLedger.entries, spec, movementKind, byMerchant)
+  if (positive.size === 0) return undefined
+  const totals = new Map<string, number>()
+  for (const row of positive.values()) totals.set(row.label, row.amount)
+  return totals
+}
+
 function breakdownRows(
   grouped: GroupedBreakdown,
   filterBase: AnswerFilter,
   byMerchant = false,
+  previousTotals?: ReadonlyMap<string, number>,
 ): AnswerBreakdownRow[] {
   return grouped.rows.map((row, index) => {
     const share = grouped.total > 0 ? Math.min(1, Math.max(0, row.amount / grouped.total)) : 0
@@ -1385,7 +1449,16 @@ function breakdownRows(
       if (byMerchant) filter.search = row.label
       else filter.category = row.label
     }
-    return { label: row.label, amount: row.amount, share, filter }
+    const result: AnswerBreakdownRow = { label: row.label, amount: row.amount, share, filter }
+    if (row.count > 0) result.count = row.count
+    if (row.count >= 2 && row.amount > 0) result.average = Math.round(row.amount / row.count)
+    if (index < MAX_BREAKDOWN_ROWS && previousTotals) {
+      const prev = previousTotals.get(row.label)
+      if (prev !== undefined && prev > 0) {
+        result.previousDeltaPercent = Math.round(((row.amount - prev) / prev) * 100)
+      }
+    }
+    return result
   })
 }
 
@@ -1398,6 +1471,49 @@ function breakdownCaption(
     ? plural(grouped.categoryCount, 'comercio', 'comercios')
     : plural(grouped.categoryCount, 'categoría', 'categorías')
   return `${noun} · ${period.label}`
+}
+
+function buildBreakdownAlternate(
+  spec: QuerySpec,
+  period: QueryPeriod,
+  primaryEntries: readonly QueryLedgerEntry[],
+  registeredEntries: readonly QueryLedgerEntry[] | undefined,
+  primaryScope: 'paid' | 'registered',
+  movementKind: MovementBucket,
+  altByMerchant: boolean,
+  altPrevTotals: ReadonlyMap<string, number> | undefined,
+): AnswerBreakdownAlternate | undefined {
+  if (spec.category) return undefined
+  const altGroup = altByMerchant ? groupLedgerByMerchant : groupLedgerByCategory
+  const altPrimaryGrouped = altGroup(primaryEntries, spec, movementKind)
+  const altSecondaryGrouped = registeredEntries
+    ? altGroup(registeredEntries, spec, movementKind)
+    : null
+  if (!altPrimaryGrouped && !altSecondaryGrouped) return undefined
+  const primarySafe = altPrimaryGrouped ?? { rows: [], total: 0, categoryCount: 0 }
+  const alternate: AnswerBreakdownAlternate = {
+    grouping: altByMerchant ? 'merchant' : 'category',
+    rows: breakdownRows(
+      primarySafe,
+      baseFilter(spec, period, primaryScope, movementKind),
+      altByMerchant,
+      altPrevTotals,
+    ),
+    caption: breakdownCaption(primarySafe, period, altByMerchant),
+  }
+  if (altSecondaryGrouped) {
+    alternate.secondary = {
+      scope: 'registered',
+      total: altSecondaryGrouped.total,
+      rows: breakdownRows(
+        altSecondaryGrouped,
+        baseFilter(spec, period, 'registered', movementKind),
+        altByMerchant,
+      ),
+      caption: breakdownCaption(altSecondaryGrouped, period, altByMerchant),
+    }
+  }
+  return alternate
 }
 
 function buildBreakdown(
@@ -1450,15 +1566,50 @@ function buildBreakdown(
     )
     if (omissionNote) notes.push(omissionNote)
 
-    return {
+    const prevTotals = previousBreakdownTotals(
+      spec,
+      state,
+      period,
+      todayISO,
+      projection,
+      'paid',
+      movementKind,
+      byMerchant,
+    )
+    const altPrevTotals = !spec.category
+      ? previousBreakdownTotals(
+          spec,
+          state,
+          period,
+          todayISO,
+          projection,
+          'paid',
+          movementKind,
+          !byMerchant,
+        )
+      : undefined
+    const alternate = buildBreakdownAlternate(
+      spec,
+      period,
+      paidLedger.entries,
+      registeredLedger.entries,
+      'paid',
+      movementKind,
+      !byMerchant,
+      altPrevTotals,
+    )
+
+    const answer: Extract<ChatAnswer, { kind: 'breakdown' }> = {
       kind: 'breakdown',
       title,
       total: paidRowsGrouped.total,
       scope: 'all',
+      grouping: byMerchant ? 'merchant' : 'category',
       rows: breakdownRows(
         paidRowsGrouped,
         baseFilter(spec, period, 'paid', movementKind),
         byMerchant,
+        prevTotals,
       ),
       caption: breakdownCaption(paidRowsGrouped, period, byMerchant),
       secondary: {
@@ -1473,6 +1624,8 @@ function buildBreakdown(
       },
       footnote: notes.join(' · '),
     }
+    if (alternate) answer.alternate = alternate
+    return answer
   }
 
   if (scope === 'paid') {
@@ -1509,12 +1662,51 @@ function buildBreakdown(
     )
     if (omissionNote) notes.push(omissionNote)
 
-    const answer: ChatAnswer = {
+    const prevTotals = previousBreakdownTotals(
+      spec,
+      state,
+      period,
+      todayISO,
+      projection,
+      'paid',
+      movementKind,
+      byMerchant,
+    )
+    const altPrevTotals = !spec.category
+      ? previousBreakdownTotals(
+          spec,
+          state,
+          period,
+          todayISO,
+          projection,
+          'paid',
+          movementKind,
+          !byMerchant,
+        )
+      : undefined
+    const alternate = buildBreakdownAlternate(
+      spec,
+      period,
+      paidLedger.entries,
+      registeredGrouped !== null ? registeredLedger?.entries : undefined,
+      'paid',
+      movementKind,
+      !byMerchant,
+      altPrevTotals,
+    )
+
+    const answer: Extract<ChatAnswer, { kind: 'breakdown' }> = {
       kind: 'breakdown',
       title,
       total: paidSafe.total,
       scope: 'paid',
-      rows: breakdownRows(paidSafe, baseFilter(spec, period, 'paid', movementKind), byMerchant),
+      grouping: byMerchant ? 'merchant' : 'category',
+      rows: breakdownRows(
+        paidSafe,
+        baseFilter(spec, period, 'paid', movementKind),
+        byMerchant,
+        prevTotals,
+      ),
       caption: breakdownCaption(paidSafe, period, byMerchant),
     }
     if (registeredGrouped !== null) {
@@ -1530,6 +1722,7 @@ function buildBreakdown(
       }
       notes.push('Pagado y registrado se muestran por separado.')
     }
+    if (alternate) answer.alternate = alternate
     if (notes.length > 0) answer.footnote = notes.join(' · ')
     return answer
   }
@@ -1551,14 +1744,54 @@ function buildBreakdown(
   const omissionNote = omissionsFootnote(ledger.omissions)
   if (omissionNote) notes.push(omissionNote)
 
-  const answer: ChatAnswer = {
+  const prevTotals = previousBreakdownTotals(
+    spec,
+    state,
+    period,
+    todayISO,
+    projection,
+    scope,
+    movementKind,
+    byMerchant,
+  )
+  const altPrevTotals = !spec.category
+    ? previousBreakdownTotals(
+        spec,
+        state,
+        period,
+        todayISO,
+        projection,
+        scope,
+        movementKind,
+        !byMerchant,
+      )
+    : undefined
+  const alternate = buildBreakdownAlternate(
+    spec,
+    period,
+    ledger.entries,
+    undefined,
+    scope,
+    movementKind,
+    !byMerchant,
+    altPrevTotals,
+  )
+
+  const answer: Extract<ChatAnswer, { kind: 'breakdown' }> = {
     kind: 'breakdown',
     title,
     total: grouped.total,
     scope,
-    rows: breakdownRows(grouped, baseFilter(spec, period, scope, movementKind), byMerchant),
+    grouping: byMerchant ? 'merchant' : 'category',
+    rows: breakdownRows(
+      grouped,
+      baseFilter(spec, period, scope, movementKind),
+      byMerchant,
+      prevTotals,
+    ),
     caption: breakdownCaption(grouped, period, byMerchant),
   }
+  if (alternate) answer.alternate = alternate
   if (notes.length > 0) answer.footnote = notes.join(' · ')
   return answer
 }
@@ -2479,6 +2712,64 @@ interface ComparisonSpecs {
   notes?: readonly string[]
 }
 
+function buildComparisonDrivers(
+  current: QuerySpec,
+  currentPeriod: QueryPeriod,
+  previousPeriod: QueryPeriod,
+  state: FinancialState,
+  todayISO: string,
+  projection: ProjectionResult,
+  scope: QueryScope,
+  filterBase: AnswerFilter,
+): AnswerComparisonDriver[] {
+  if (
+    (current.kind !== 'movements' && current.kind !== 'breakdown' && current.kind !== 'events') ||
+    current.movementKind === undefined
+  ) {
+    return []
+  }
+  const dataScope: 'paid' | 'registered' = scope === 'registered' ? 'registered' : 'paid'
+  const byMerchant = Boolean(current.category)
+  const currLedger = buildQueryLedger(
+    state,
+    currentPeriod.startISO,
+    currentPeriod.endISO,
+    dataScope,
+    todayISO,
+    projection,
+  )
+  const prevLedger = buildQueryLedger(
+    state,
+    previousPeriod.startISO,
+    previousPeriod.endISO,
+    dataScope,
+    todayISO,
+    projection,
+  )
+  const currMap = rawPositiveTotals(currLedger.entries, current, current.movementKind, byMerchant)
+  const prevMap = rawPositiveTotals(prevLedger.entries, current, current.movementKind, byMerchant)
+  const keys = new Set<string>([...currMap.keys(), ...prevMap.keys()])
+  const drivers: AnswerComparisonDriver[] = []
+  for (const key of keys) {
+    const currEntry = currMap.get(key)
+    const prevEntry = prevMap.get(key)
+    const label = currEntry?.label ?? prevEntry?.label ?? key
+    const currentAmount = currEntry?.amount ?? 0
+    const previousAmount = prevEntry?.amount ?? 0
+    const delta = currentAmount - previousAmount
+    if (delta === 0) continue
+    const filter: AnswerFilter = {
+      ...filterBase,
+      ...(byMerchant ? { search: label } : { category: label }),
+    }
+    drivers.push({ label, currentAmount, previousAmount, delta, filter })
+  }
+  drivers.sort(
+    (a, b) => Math.abs(b.delta) - Math.abs(a.delta) || a.label.localeCompare(b.label, 'es'),
+  )
+  return drivers.slice(0, 3)
+}
+
 function buildComparisonAnswer(
   specs: ComparisonSpecs,
   state: FinancialState,
@@ -2562,6 +2853,17 @@ function buildComparisonAnswer(
     caption: `Comparado con ${previousLabel}`,
     filter,
   }
+  const drivers = buildComparisonDrivers(
+    current,
+    currentPeriod,
+    previousPeriod,
+    state,
+    todayISO,
+    projection,
+    scope,
+    filter,
+  )
+  if (drivers.length > 0) answer.drivers = drivers
   if (notes.length > 0) answer.footnote = notes.join(' · ')
   return answer
 }

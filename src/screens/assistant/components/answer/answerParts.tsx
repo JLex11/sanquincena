@@ -161,9 +161,11 @@ export interface StackedShareSegment {
 export function StackedShareBar({
   segments,
   height = 12,
+  selectedKey,
 }: {
   segments: readonly StackedShareSegment[]
   height?: number
+  selectedKey?: string
 }) {
   const { colors, radii } = useTheme()
   const visible = segments.filter((segment) => Number.isFinite(segment.share) && segment.share > 0)
@@ -177,7 +179,10 @@ export function StackedShareBar({
         <View
           key={segment.key}
           layout={{ width: shareBarWidth(segment.share), height }}
-          style={{ background: segment.color }}
+          style={{
+            background: segment.color,
+            opacity: selectedKey === undefined || segment.key === selectedKey ? 1 : 0.35,
+          }}
         />
       ))}
     </View>
