@@ -1258,7 +1258,9 @@ function buildMovementEvents(
   )
 
   const totalRows = spec.limit !== undefined ? sliced : sorted
-  const answer: ChatAnswer = {
+  const filterChips = buildActiveFilterChips(spec, state, movementKind)
+  if (spec.limit !== undefined) filterChips.unshift(`Top ${maxRows}`)
+  const answer: Extract<ChatAnswer, { kind: 'events' }> = {
     kind: 'events',
     title,
     periodLabel: period.label,
@@ -1268,6 +1270,8 @@ function buildMovementEvents(
     filter: baseFilter(spec, period, dataScope, movementKind),
     scope: dataScope,
   }
+  if (filterChips.length > 0) answer.filterChips = filterChips
+  if (spec.sortBy === 'amount') answer.sortedByAmount = true
   if (scope === 'all') answer.footnote = 'Solo pagado; el registrado no está incluido.'
   return answer
 }

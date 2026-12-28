@@ -502,6 +502,8 @@ export type SingleChatAnswer =
       footnote?: string
       filter: AnswerFilter
       scope?: QueryScope
+      filterChips?: string[]
+      sortedByAmount?: boolean
     }
   | {
       kind: 'projection'

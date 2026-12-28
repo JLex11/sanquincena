@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Button, SegmentedControl } from '../../../../components/ui'
 import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { ChatAnswer } from '../../../../domain/chat/query/types'
-import { formatCOP } from '../../../../domain/format'
+import { daysInMonth, formatCOP } from '../../../../domain/format'
 import { hapticSelection } from '../../../../native/haptics'
 import { useTheme } from '../../../../theme/tokens'
 import { trendQuickChips } from './answerChips'
@@ -26,6 +26,13 @@ const SERIES_OPTIONS = [
   { value: 'expense', label: 'Gastos' },
   { value: 'income', label: 'Ingresos' },
 ] as const
+
+function monthPeriodRange(monthISO: string): { startISO: string; endISO: string } {
+  const year = Number(monthISO.slice(0, 4))
+  const month = Number(monthISO.slice(5, 7))
+  const lastDay = String(daysInMonth(year, month)).padStart(2, '0')
+  return { startISO: `${monthISO}-01`, endISO: `${monthISO}-${lastDay}` }
+}
 
 export interface TrendAnswerProps extends AnswerHandlers {
   answer: TrendAnswerData
@@ -108,6 +115,12 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
         />
       ) : null}
 
+      {mode !== 'both' && answer.months.length > 1 && totals[mode] > 0 ? (
+        <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+          {`Promedio mensual: ${formatCOP(Math.round(totals[mode] / answer.months.length))}`}
+        </Text>
+      ) : null}
+
       <ChatBarChart
         months={answer.months}
         mode={mode}
@@ -132,17 +145,39 @@ export function TrendAnswer({ answer, todayISO, onSuggestion, onOpenFilter }: Tr
               gap: spacing.sm,
             }}
           >
-            <Text {...typography.titleMd} color={colors.onSurface} numberOfLines={1}>
+            <Text
+              {...typography.titleMd}
+              color={colors.onSurface}
+              numberOfLines={1}
+              layout={{ flex: 1, flexShrink: 1 }}
+            >
               {trendMonthLabel(selectedMonth)}
             </Text>
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Ver todos"
-              accessibilityLabel="Volver al resumen de todos los meses"
-              onPress={() => selectMonth(undefined)}
-              layout={{ flexShrink: 0 }}
-            />
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              {onOpenFilter ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Ver movimientos"
+                  accessibilityLabel={`Ver movimientos de ${trendMonthLabel(selectedMonth)}`}
+                  onPress={() =>
+                    onOpenFilter({
+                      ...answer.filter,
+                      period: monthPeriodRange(selectedMonth.monthISO),
+                    })
+                  }
+                  layout={{ flexShrink: 0 }}
+                />
+              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Ver todos"
+                accessibilityLabel="Volver al resumen de todos los meses"
+                onPress={() => selectMonth(undefined)}
+                layout={{ flexShrink: 0 }}
+              />
+            </View>
           </View>
           {mode === 'both' ? (
             <View layout={{ gap: spacing.md }}>

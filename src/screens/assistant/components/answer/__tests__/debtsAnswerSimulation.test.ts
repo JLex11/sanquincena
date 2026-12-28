@@ -9,6 +9,7 @@ const {
   extraPaymentMonthsLabel,
   simulateDebtAnswerScenario,
   simulateExtraPaymentForAnswer,
+  singleDebtInstallmentSplit,
   suggestedExtraPaymentMax,
 } = await import('../DebtsAnswer')
 
@@ -259,5 +260,37 @@ describe('simulateDebtAnswerScenario', () => {
         targetDebtId: 'missing',
       }),
     ).toBeNull()
+  })
+})
+
+describe('singleDebtInstallmentSplit', () => {
+  test('splits monthly payment into interest and principal using EA rate', () => {
+    const split = singleDebtInstallmentSplit(
+      makeDebt({ balance: 2_000_000, monthlyPayment: 250_000, annualRateEA: 0.28 }),
+    )
+    expect(split).not.toBeNull()
+    if (!split) return
+    expect(split.interest).toBeGreaterThan(0)
+    expect(split.principal).toBeGreaterThan(0)
+    expect(split.interest + split.principal).toBe(250_000)
+    expect(split.interestPercent + split.principalPercent).toBe(100)
+  })
+
+  test('caps interest at payment when balance makes monthly interest exceed payment', () => {
+    const split = singleDebtInstallmentSplit(
+      makeDebt({ balance: 50_000_000, monthlyPayment: 100_000, annualRateEA: 0.3 }),
+    )
+    expect(split).toEqual({
+      interest: 100_000,
+      principal: 0,
+      total: 100_000,
+      interestPercent: 100,
+      principalPercent: 0,
+    })
+  })
+
+  test('returns null for zero rate or inactive debts', () => {
+    expect(singleDebtInstallmentSplit(makeDebt({ annualRateEA: 0 }))).toBeNull()
+    expect(singleDebtInstallmentSplit(makeDebt({ active: false }))).toBeNull()
   })
 })

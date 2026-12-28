@@ -5,6 +5,7 @@ import { useAccessibility } from '../../../../components/ui/useAccessibility'
 import type { AnswerDebtRow, ChatAnswer } from '../../../../domain/chat/query/types'
 import { addMonthsClamped, buildDebtPlan, type DebtStrategy } from '../../../../domain/debtPlan'
 import { formatCOP, formatSpanishDate, todayISODate } from '../../../../domain/format'
+import { eaToMonthlyRate } from '../../../../domain/rates'
 import type { Debt } from '../../../../domain/types'
 import { useTheme } from '../../../../theme/tokens'
 import { ExpandableRows } from '../ExpandableRows'
@@ -16,6 +17,8 @@ import {
   AnswerFrame,
   MetaChip,
   MetricGridCell,
+  ShareDot,
+  StackedShareBar,
 } from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerPayDebtHandler, AnswerUndoDebtPaymentHandler } from './types'
@@ -55,6 +58,44 @@ export interface DebtAnswerScenario {
   monthlyCommitted: number | null
   strategy: DebtStrategy
   targetDebtId: string | null
+}
+
+export interface InstallmentSplit {
+  interest: number
+  principal: number
+  total: number
+  interestPercent: number
+  principalPercent: number
+}
+
+/** Monthly principal vs. interest split estimated from current balance and EA rate. */
+export function singleDebtInstallmentSplit(debt: Debt): InstallmentSplit | null {
+  if (
+    !debt.active ||
+    !Number.isFinite(debt.balance) ||
+    debt.balance <= 0 ||
+    !Number.isFinite(debt.monthlyPayment) ||
+    debt.monthlyPayment <= 0 ||
+    !Number.isFinite(debt.annualRateEA) ||
+    debt.annualRateEA <= 0
+  ) {
+    return null
+  }
+  const monthlyRate = eaToMonthlyRate(debt.annualRateEA)
+  if (!Number.isFinite(monthlyRate) || monthlyRate <= 0) return null
+  const payment = Math.round(debt.monthlyPayment)
+  const interest = Math.min(payment, Math.round(debt.balance * monthlyRate))
+  const principal = Math.max(0, payment - interest)
+  const total = interest + principal
+  if (total <= 0) return null
+  const interestPercent = Math.round((interest / total) * 100)
+  return {
+    interest,
+    principal,
+    total,
+    interestPercent,
+    principalPercent: 100 - interestPercent,
+  }
 }
 
 function activeDebtRows(rows: readonly AnswerDebtRow[], targetDebtId?: string): AnswerDebtRow[] {
@@ -451,6 +492,51 @@ export function DebtsAnswer({
           layout={{ alignSelf: 'flex-start' }}
         />
       ) : null}
+
+      {(() => {
+        const singleDebt =
+          answer.rows.length === 1 && debts
+            ? debts.find((debt) => debt.id === answer.rows[0]?.debtId)
+            : undefined
+        const split = singleDebt ? singleDebtInstallmentSplit(singleDebt) : null
+        if (!split) return null
+        return (
+          <View layout={{ gap: spacing.xs }}>
+            <AnswerDivider />
+            <Text {...typography.labelMd} color={colors.onSurfaceVariant} numberOfLines={1}>
+              Composición de tu cuota
+            </Text>
+            <StackedShareBar
+              height={10}
+              segments={[
+                { key: 'principal', share: split.principal / split.total, color: colors.primary },
+                { key: 'interest', share: split.interest / split.total, color: colors.warning },
+              ]}
+            />
+            <View
+              layout={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: spacing.md,
+              }}
+            >
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <ShareDot color={colors.primary} />
+                <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  {`Capital ${formatCOP(split.principal)} (${split.principalPercent}%)`}
+                </Text>
+              </View>
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                <ShareDot color={colors.warning} />
+                <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+                  {`Interés ${formatCOP(split.interest)} (${split.interestPercent}%)`}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )
+      })()}
 
       {nextPayment && nextPaymentDate ? (
         <View layout={{ gap: 0 }}>

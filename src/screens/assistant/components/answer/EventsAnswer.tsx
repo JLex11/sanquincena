@@ -21,7 +21,14 @@ import {
   eventStatusLabel,
   scopeLabel,
 } from './answerLabels'
-import { AnswerAmount, AnswerDivider, AnswerFooter, AnswerFrame, ScopeBadge } from './answerParts'
+import {
+  AnswerAmount,
+  AnswerDivider,
+  AnswerFooter,
+  AnswerFrame,
+  HorizontalBar,
+  ScopeBadge,
+} from './answerParts'
 import { useAnswerPulseEnabled } from './MetricAnswer'
 import type { AnswerFilterHandler, AnswerHandlers, AnswerMarkPaidHandler } from './types'
 
@@ -39,6 +46,7 @@ interface EventRowProps {
   onMarkPaid?: AnswerMarkPaidHandler
   inlinePaid: boolean
   reserveMarkPaidSlot: boolean
+  barRatio?: number
 }
 
 const MARK_PAID_SLOT_SIZE = 44
@@ -63,6 +71,7 @@ const EventRow = memo(function EventRow({
   onMarkPaid,
   inlinePaid,
   reserveMarkPaidSlot,
+  barRatio,
 }: EventRowProps) {
   const { colors, fonts, spacing, typography } = useTheme()
   const amountLabel = eventAmountLabel(event)
@@ -157,6 +166,13 @@ const EventRow = memo(function EventRow({
             {scheduledLabel}
           </Text>
         ) : null}
+        {barRatio !== undefined ? (
+          <HorizontalBar
+            ratio={barRatio}
+            height={4}
+            color={event.kind === 'income' ? colors.primary : colors.onSurfaceVariant}
+          />
+        ) : null}
       </View>
 
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexShrink: 0 }}>
@@ -221,7 +237,7 @@ export function EventsAnswer({
   onUndoEventPaid,
   inlinePaidKeys,
 }: EventsAnswerProps) {
-  const { colors, typography } = useTheme()
+  const { colors, spacing, typography } = useTheme()
   const [expanded, setExpanded] = useState(false)
   const headerRef = useRef<ViewRef | null>(null)
   const amountRef = useRef<ViewRef | null>(null)
@@ -230,6 +246,15 @@ export function EventsAnswer({
   const heading = answer.periodLabel ? `${answer.title} · ${answer.periodLabel}` : answer.title
 
   const totalLabel = answer.total === undefined ? undefined : formatCOP(answer.total)
+  const knownEvents = answer.events.filter((event) => !event.unknownAmount && event.amount > 0)
+  const knownAverage =
+    knownEvents.length >= 2
+      ? Math.round(knownEvents.reduce((sum, event) => sum + event.amount, 0) / knownEvents.length)
+      : undefined
+  const maxEventAmount =
+    answer.sortedByAmount && knownEvents.length > 0
+      ? Math.max(...knownEvents.map((event) => event.amount))
+      : 0
   const canExpand = answer.events.length > EVENT_PREVIEW_COUNT
   const showExpand = canExpand || (answer.hasMore && onOpenFilter !== undefined)
   const paymentHandler = (event: AnswerEvent) =>
@@ -268,9 +293,31 @@ export function EventsAnswer({
       trailing={<ScopeBadge scope={answer.scope} />}
       headerRef={headerRef}
     >
+      {answer.filterChips && answer.filterChips.length > 0 ? (
+        <View
+          layout={{
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: spacing.xs,
+          }}
+        >
+          {answer.filterChips.map((chipLabel) => (
+            <Badge key={chipLabel} label={chipLabel} tone="neutral" size="sm" />
+          ))}
+        </View>
+      ) : null}
+
       {totalLabel ? (
-        <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
-          <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} />
+        <View layout={{ gap: spacing.xxs }}>
+          <View ref={amountRef} layout={{ alignSelf: 'flex-start' }}>
+            <AnswerAmount label={totalLabel} negative={(answer.total ?? 0) < 0} />
+          </View>
+          {knownAverage !== undefined ? (
+            <Text {...typography.labelSm} color={colors.onSurfaceVariant} numberOfLines={1}>
+              {`${knownEvents.length} movimientos · Prom. ${formatCOP(knownAverage)}`}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -290,6 +337,11 @@ export function EventsAnswer({
               onMarkPaid={paymentHandler(event)}
               inlinePaid={Boolean(inlinePaidKeys?.[event.key])}
               reserveMarkPaidSlot={reserveMarkPaidSlot}
+              barRatio={
+                answer.sortedByAmount && !event.unknownAmount && maxEventAmount > 0
+                  ? event.amount / maxEventAmount
+                  : undefined
+              }
             />
           </Fragment>
         )}
