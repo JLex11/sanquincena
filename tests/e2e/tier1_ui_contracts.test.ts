@@ -1154,18 +1154,20 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
     const items = assistant.slice(
       assistant.indexOf('const listItems ='),
-      assistant.indexOf('const openFilter ='),
+      assistant.indexOf('<AssistantTurnList'),
     )
     expect(items).toContain('items.push(...historyItems)')
     expect(items.match(/dataSource\.replaceData\(/g)).toHaveLength(1)
-    expect(items).toContain('dataSource.replaceData(listItems, animateScroll)')
+    expect(items).toContain('dataSource.replaceData([...listItems, ...tail], animateScroll)')
     expect(items).toMatch(/const animateScroll =\s*Platform\.OS === 'android' &&/)
     expect(items).toMatch(/questionId !== undefined &&\s*questionId !== publishedQuestion\.current/)
     expect(items).not.toContain('dataSource.insertItem')
     expect(items).toMatch(/if \(showIntro\)[\s\S]*?type: 'intro'/)
     expect(items).toMatch(
-      /buildAssistantTurnItems\([\s\S]*?if \(!showIntro\)[\s\S]*?type: 'conversationClear'/,
+      /buildAssistantTurnItems\([\s\S]*?const tail = conversationTail\(preview, showIntro, turns.length\)/,
     )
+    const layout = readProjectFile('src/screens/assistant/components/chatLayout.ts')
+    expect(layout).toMatch(/if \(showIntro\) return \[\][\s\S]*?type: 'conversationClear'/)
     expect(assistant).not.toContain('conversationHeader')
 
     const clearRow = assistant.slice(
@@ -1177,6 +1179,32 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(clearRow).toContain('onPress={handleClear}')
     expect(assistant).toMatch(/const handleClear = useCallback\(\(\) => \{\s*clear\(\)/)
     expect(assistant).toContain('onNew={handleClear}')
+  })
+
+  test('assistant forms scroll with the conversation above the composer', () => {
+    const assistant = readProjectFile('src/screens/assistant/AssistantScreen.tsx')
+    const preview = assistant.slice(
+      assistant.indexOf('const preview = showPreview'),
+      assistant.indexOf('const questionId ='),
+    )
+    for (const card of [
+      'Settlement',
+      'Handoff',
+      'Suggestion',
+      'BatchSuggestion',
+      'BankMessage',
+      'Clarify',
+    ]) {
+      expect(preview).toContain(`<${card}Card`)
+    }
+    expect(assistant).toMatch(/preview: \(\{ item \}\) => \([\s\S]*?\{item.data\}/)
+    const dock = assistant.slice(
+      assistant.indexOf('ref={dockRef}'),
+      assistant.indexOf('<ChatHeader'),
+    )
+    expect(dock).toContain('<ChatComposer')
+    expect(dock).not.toContain('{preview}')
+    expect(dock).not.toContain('<ScrollView')
   })
 
   test('assistant composer mounts status line only for busy or attachment hint', () => {

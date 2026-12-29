@@ -11,11 +11,11 @@ import {
   confirmationNeeded,
   conversationAnchor,
   conversationGeometry,
+  conversationTail,
   estimateComposerLines,
   findNewSavedRule,
   hasDuplicateWarning,
   introColumns,
-  previewHeight,
   showHistoryPanel,
 } from '../components/chatLayout'
 
@@ -36,6 +36,15 @@ describe('conversationAnchor', () => {
     })
     expect(conversationAnchor([answer])?.key).toBe('a')
     expect(conversationAnchor([])).toBeUndefined()
+  })
+
+  test('a draft opens at the start of its form, even without a previous question', () => {
+    const form = { type: 'preview', key: 'preview', alignment: 0 }
+    expect(conversationAnchor([], undefined, true)).toEqual(form)
+    expect(conversationAnchor([question, answer], undefined, true)).toEqual(form)
+    expect(conversationAnchor([question, answer], 'history-divider-1', true)?.type).toBe(
+      'historyDivider',
+    )
   })
 
   test('pull reveals both sides of the boundary and leaves an empty notice at the top', () => {
@@ -77,11 +86,24 @@ describe('conversationGeometry', () => {
       expect(chat).toBeLessThanOrEqual(760)
     }
   })
-  test('leaves the composer accessible when the keyboard opens', () => {
-    expect(previewHeight(360, 0)).toBe(180)
-    expect(previewHeight(360, 150)).toBe(58)
-    expect(previewHeight(210, 0)).toBe(previewHeight(360, 150))
-    expect(previewHeight(1024, 0)).toBe(360)
+})
+
+describe('conversationTail', () => {
+  test('drafts share a single natural-height row before Limpiar', () => {
+    const anchor = conversationAnchor([], undefined, true)
+    for (const draft of ['transfer', 'bank', 'batch', 'movement', 'clarify', 'settlement']) {
+      expect(conversationTail(draft, false, 0)).toEqual([
+        { type: anchor?.type, key: anchor?.key, data: draft },
+        { type: 'conversationClear', key: 'conversationClear', data: { draft: true } },
+      ])
+    }
+  })
+
+  test('removing a draft leaves only the conversation action or the welcome screen', () => {
+    expect(conversationTail(null, false, 2)).toEqual([
+      { type: 'conversationClear', key: 'conversationClear', data: { draft: false } },
+    ])
+    expect(conversationTail(null, true, 0)).toEqual([])
   })
 })
 

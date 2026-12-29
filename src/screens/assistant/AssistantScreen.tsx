@@ -7,15 +7,22 @@ import {
   type ListItem,
   type ListRenderers,
   type RefreshControl,
-  ScrollView,
-  ScrollViewContent,
   Text,
   useKeyboardInset,
   useSafeAreaInsets,
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Button,
   Card,
@@ -99,9 +106,9 @@ import {
   type ContextChip,
   conversationAnchor,
   conversationGeometry,
+  conversationTail,
   findNewSavedRule,
   introColumns,
-  previewHeight,
   showHistoryPanel,
 } from './components/chatLayout'
 import { HandoffCard } from './components/HandoffCard'
@@ -135,6 +142,7 @@ interface HistoryDividerData {
 }
 
 type AssistantListTypes = {
+  preview: ReactElement
   turn: AssistantTurnItemData
   conversationClear: { draft: boolean }
   intro: {
@@ -656,7 +664,6 @@ function AssistantSession() {
     () => settlement && reviewChatSettlement(settlement, state, todayISO),
     [settlement, state, todayISO],
   )
-  const showIntro = !settlement && turns.length === 0 && input.trim() === ''
   const headerTop = getFloatingHeaderContentOffset(
     insets.top,
     false,
@@ -762,6 +769,17 @@ function AssistantSession() {
     () => (liveAnswer ? livePreviewModel(liveAnswer) : null),
     [liveAnswer],
   )
+  // Foreign currency blocks registration (candidate/handoff), not queries.
+  const foreignBlocksSend =
+    foreignCurrency && (!!settlement || topCandidate !== undefined || handoff !== undefined)
+  const showPreview =
+    !!settlement ||
+    bankActive ||
+    showLive ||
+    foreignBlocksSend ||
+    !!gateNotice ||
+    !!(pendingPrompt && input.trim())
+  const showIntro = !showPreview && turns.length === 0 && input.trim() === ''
   const roundedIntro = showIntro && columns === 0
   const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
@@ -802,10 +820,11 @@ function AssistantSession() {
     return items
   }, [historyBlocks, historyNotice, roundedIntro, stateRevision, todayISO, triageRevision])
 
+  useEffect(() => {
+    if (showPreview) setHistoryFocus(undefined)
+  }, [showPreview])
   // The first welcome row paints its own tint behind the floating header.
-  // For turns, native list padding keeps anchors below the controls.
-  const fixedHeader = !!settlement
-  const floatingInset = fixedHeader ? 0 : headerTop
+  const floatingInset = showPreview ? 0 : headerTop
   const introInset = showIntro && !historyItems.length ? floatingInset : 0
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
@@ -844,12 +863,6 @@ function AssistantSession() {
     items.push(
       ...buildAssistantTurnItems(turns, stateRevision, false, triageRevision, pendingFreshTurnIds),
     )
-    if (!showIntro)
-      items.push({
-        key: 'conversationClear',
-        type: 'conversationClear',
-        data: { draft: turns.length === 0 },
-      })
     return items
   }, [
     historyEntries,
@@ -865,18 +878,6 @@ function AssistantSession() {
     triageRevision,
     pendingFreshTurnIds,
   ])
-
-  const questionId = turns.findLast((turn) => turn.kind === 'user')?.id
-  const publishedQuestion = useRef(questionId)
-  useLayoutEffect(() => {
-    // Android moves the viewport instead of animating cells for a new leading anchor.
-    const animateScroll =
-      Platform.OS === 'android' &&
-      questionId !== undefined &&
-      questionId !== publishedQuestion.current
-    publishedQuestion.current = questionId
-    dataSource.replaceData(listItems, animateScroll)
-  }, [dataSource, listItems, questionId])
 
   const navigator = useMemo(
     () =>
@@ -912,6 +913,17 @@ function AssistantSession() {
 
   const renderers = useMemo<ListRenderers<AssistantListTypes>>(
     () => ({
+      preview: ({ item }) => (
+        <View
+          layout={{
+            paddingHorizontal: spacing.pageMargin,
+            paddingTop: spacing.sm,
+            gap: spacing.xs,
+          }}
+        >
+          {item.data}
+        </View>
+      ),
       turn: ({ item }) => (
         <TurnRow
           turn={item.data.turn}
@@ -962,6 +974,7 @@ function AssistantSession() {
       colors.outlineVariant,
       spacing.pageMargin,
       spacing.sm,
+      spacing.xs,
       handleClear,
       collectReceivable,
       undoReceivable,
@@ -992,8 +1005,9 @@ function AssistantSession() {
       conversationAnchor(
         turns,
         historyFocus && historyFocus.turnId === latestTurnId ? historyDividerKey : undefined,
+        showPreview,
       ),
-    [historyDividerKey, historyFocus, latestTurnId, turns],
+    [historyDividerKey, historyFocus, latestTurnId, turns, showPreview],
   )
   const bottomPadding = keyboardOpen
     ? insets.bottom + keyboardInset + spacing.xs
@@ -1155,9 +1169,6 @@ function AssistantSession() {
     if (!localFallbackReady) return
     return afterFirstPaint(() => void warmup())
   }, [localFallbackReady, warmup])
-  // Foreign currency blocks registration (candidate/handoff), not queries.
-  const foreignBlocksSend =
-    foreignCurrency && (!!settlement || topCandidate !== undefined || handoff !== undefined)
   const sendDisabled =
     localInferring ||
     foreignBlocksSend ||
@@ -1172,7 +1183,7 @@ function AssistantSession() {
       onClearAll: clearArchivedHistory,
       onDelete: clearArchivedHistory,
     })
-  const preview = (
+  const preview = showPreview ? (
     <>
       {bankActive && bankResult ? (
         <EnteringView>
@@ -1357,19 +1368,6 @@ function AssistantSession() {
         />
       ) : null}
 
-      {formSavedNote && input.trim() === '' ? (
-        <Text
-          color={colors.onSurfaceVariant}
-          fontSize={typography.bodySm.fontSize}
-          lineHeight={typography.bodySm.lineHeight}
-          fontWeight={typography.bodySm.fontWeight}
-          numberOfLines={1}
-          layout={{ paddingHorizontal: spacing.sm }}
-        >
-          Registrado desde el formulario
-        </Text>
-      ) : null}
-
       {pendingPrompt && input.trim() ? (
         <View layout={{ paddingHorizontal: spacing.md }}>
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
@@ -1392,15 +1390,21 @@ function AssistantSession() {
         </View>
       ) : null}
     </>
-  )
-  const scrollPreview =
-    !!settlement ||
-    (layout.adaptive &&
-      (bankActive ||
-        showLive ||
-        foreignBlocksSend ||
-        gateNotice ||
-        (pendingPrompt && input.trim())))
+  ) : null
+
+  const questionId = turns.findLast((turn) => turn.kind === 'user')?.id
+  const publishedQuestion = useRef(questionId)
+  useLayoutEffect(() => {
+    // Android moves the viewport instead of animating cells for a new leading anchor.
+    const animateScroll =
+      Platform.OS === 'android' &&
+      questionId !== undefined &&
+      questionId !== publishedQuestion.current
+    publishedQuestion.current = questionId
+    const tail = conversationTail(preview, showIntro, turns.length)
+    dataSource.replaceData([...listItems, ...tail], animateScroll)
+  }, [dataSource, listItems, questionId, preview, showIntro, turns.length])
+
   return (
     <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.canvas }}>
       {split ? (
@@ -1415,7 +1419,7 @@ function AssistantSession() {
         layout={{
           flex: 1,
           marginHorizontal: gutter,
-          paddingTop: fixedHeader ? headerTop : 0,
+          paddingTop: showPreview ? headerTop : 0,
         }}
       >
         <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
@@ -1424,7 +1428,7 @@ function AssistantSession() {
             renderers={renderers}
             anchorItem={anchorItem}
             contentPadding={contentPadding}
-            onScroll={fixedHeader ? undefined : header.onScroll}
+            onScroll={showPreview ? undefined : header.onScroll}
             refreshControl={refreshControl}
           />
         </View>
@@ -1464,16 +1468,18 @@ function AssistantSession() {
             gap: spacing.xs,
           }}
         >
-          {scrollPreview ? (
-            <ScrollView
-              layout={{ flex: 0, height: previewHeight(layout.usableHeight, keyboardInset) }}
-              contentInsetAdjustmentBehavior="never"
+          {formSavedNote && input.trim() === '' ? (
+            <Text
+              color={colors.onSurfaceVariant}
+              fontSize={typography.bodySm.fontSize}
+              lineHeight={typography.bodySm.lineHeight}
+              fontWeight={typography.bodySm.fontWeight}
+              numberOfLines={1}
+              layout={{ paddingHorizontal: spacing.sm }}
             >
-              <ScrollViewContent layout={{ gap: spacing.xs }}>{preview}</ScrollViewContent>
-            </ScrollView>
-          ) : (
-            preview
-          )}
+              Registrado desde el formulario
+            </Text>
+          ) : null}
           {__DEV__ && devResolutionSource !== null ? (
             <Text
               color={colors.onSurfaceVariant}
@@ -1499,9 +1505,7 @@ function AssistantSession() {
             value={input}
             onChangeText={handleChangeText}
             onSend={handleSend}
-            placeholder={
-              settlement ? 'Corrige el monto, la fecha o el bolsillo' : composerPlaceholder
-            }
+            placeholder={settlement ? 'Escribe una corrección' : composerPlaceholder}
             onScanReceipt={attachments.scanReceipt}
             onPasteImage={attachments.pasteImage}
             onPickImages={attachments.pickImages}

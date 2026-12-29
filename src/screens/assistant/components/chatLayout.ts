@@ -6,11 +6,24 @@ import type { AssistantTurn } from '../chatSessionTypes'
 
 export const CHAT_MAX_BUBBLE_WIDTH = '86%'
 
-/** Keep the question in view even when its answer is taller than the list.
+const previewRow = { type: 'preview', key: 'preview' } as const
+
+export function conversationTail<T>(preview: T | null, showIntro: boolean, turnCount: number) {
+  if (showIntro) return []
+  const clear = {
+    type: 'conversationClear',
+    key: 'conversationClear',
+    data: { draft: turnCount === 0 },
+  } as const
+  return preview === null ? [clear] : [{ ...previewRow, data: preview }, clear]
+}
+
+/** Keep the draft or question in view even when it is taller than the list.
  * Native scrolling clamps to the end for short replies and yields on drag. */
 export function conversationAnchor(
   turns: readonly Pick<AssistantTurn, 'id' | 'kind'>[],
   historyDividerKey?: string,
+  showPreview = false,
 ) {
   if (historyDividerKey) {
     return {
@@ -19,6 +32,7 @@ export function conversationAnchor(
       alignment: historyDividerKey === 'history-empty' ? 0 : 0.4,
     }
   }
+  if (showPreview) return { ...previewRow, alignment: 0 }
   const last = turns.at(-1)
   if (!last) return undefined
   const previous = turns.at(-2)
@@ -46,12 +60,6 @@ export function conversationGeometry(contentWidth: number, adaptive: boolean, sp
     adaptive && split ? Math.min(400, Math.max(300, Math.round(contentWidth / 3))) : 0
   const gutter = adaptive ? Math.max(0, (contentWidth - historyWidth - 760) / 2) : 0
   return { historyWidth, gutter }
-}
-
-/** Reserve the header and input when a live answer is taller than the window. */
-export function previewHeight(usableHeight: number, keyboardInset: number) {
-  const available = Math.max(0, usableHeight - keyboardInset)
-  return Math.max(44, Math.min(360, Math.floor(available / 2), available - 152))
 }
 
 /** Window-space top-left corner of the live preview when the person committed it. */
