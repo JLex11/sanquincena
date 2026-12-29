@@ -7,7 +7,7 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { Icon, type IconName } from '../assets/icons'
 import {
   FloatingPill,
@@ -30,19 +30,12 @@ import { FLOATING_HEADER_TOP_GAP } from '../components/ui/FloatingHeader'
 import { GlassBackdrop } from '../components/ui/GlassBackdrop'
 import { MenuSurface } from '../components/ui/MenuSurface'
 import { announceAccessibility } from '../components/ui/useAccessibility'
-import { hapticSelection } from '../native/haptics'
 import { useFinancialFlags } from '../state/financialSelectors'
 import { useTheme } from '../theme/tokens'
-import { useTabBarCollapsed } from './TabBarScrollContext'
 import type { RootTabParamList } from './types'
 
 const DOCK_BORDER_WIDTH = 1
 const DOCK_INNER_PADDING = 4
-const WIDTH_EPSILON = 0.5
-
-function easeOutCubic(progress: number): number {
-  return 1 - (1 - progress) ** 3
-}
 
 function RecordingNotice({ keyboardInset }: { keyboardInset: number }) {
   const { recordingNotice } = useFinancialFlags()
@@ -102,7 +95,6 @@ export function MainTabBar({
   const layout = useAdaptiveLayout()
   const sidebar = useAppSidebar()
   const toggle = useToggleSidebar()
-  const { collapsed, expand } = useTabBarCollapsed()
 
   const dockHeight = TAB_BAR_DOCK_HEIGHT
   const dockRadius = dockHeight / 2
@@ -116,28 +108,15 @@ export function MainTabBar({
   const rowRef = useRef<ViewRef | null>(null)
   const rowWidthRef = useRef(0)
   const indicatorRef = useRef<ViewRef | null>(null)
-  const expandedRowRef = useRef<ViewRef | null>(null)
-  const compactButtonRef = useRef<ViewRef | null>(null)
   const placementRef = useRef<{ count: number; index: number } | null>(null)
-  const collapsedRef = useRef(collapsed)
-  collapsedRef.current = collapsed
-  const wasCollapsedRef = useRef(false)
-  const widthFrameRef = useRef<number | null>(null)
-  const dockWidthRef = useRef(expandedWidth)
-  const [dockWidth, setDockWidth] = useState(expandedWidth)
 
   const activeIndex = tabs.findIndex((tab) => tab.selected)
-  const activeTab = activeIndex >= 0 ? tabs[activeIndex] : tabs[0]
   const tabCount = tabs.length
   const expandedRowWidth = Math.max(0, expandedWidth - DOCK_BORDER_WIDTH * 2)
   const innerRowWidth = Math.max(0, expandedRowWidth - DOCK_INNER_PADDING * 2)
   // Keep top, bottom, left and right insets identical (border + inner padding = 5pt)
   // so the active pill's corner radius is concentric with the outer dock capsule.
   const indicatorHeight = dockHeight - (DOCK_BORDER_WIDTH + DOCK_INNER_PADDING) * 2
-  const indicatorWidth = Math.max(
-    indicatorHeight,
-    Math.floor(innerRowWidth / Math.max(1, tabCount)),
-  )
 
   // Width belongs to the layout, not to the selected tab. Cache it and refresh
   // only when the window/orientation changes (with one post-layout frame check).
@@ -167,126 +146,7 @@ export function MainTabBar({
     }
   }, [innerRowWidth, layout])
 
-  // Snap dock width immediately when window dimensions change without animating.
-  useLayoutEffect(() => {
-    if (layout.adaptive) return
-    if (widthFrameRef.current !== null) {
-      cancelAnimationFrame(widthFrameRef.current)
-      widthFrameRef.current = null
-    }
-    const target = collapsedRef.current ? TAB_BAR_DOCK_HEIGHT : expandedWidth
-    dockWidthRef.current = target
-    setDockWidth(target)
-  }, [expandedWidth, layout.adaptive])
-
-  // Animate dock width and icon cross-morph when collapsing/expanding on scroll.
-  useLayoutEffect(() => {
-    if (layout.adaptive) {
-      wasCollapsedRef.current = false
-      return
-    }
-    const prevCollapsed = wasCollapsedRef.current
-    wasCollapsedRef.current = collapsed
-
-    const expandedRow = expandedRowRef.current
-    const compactButton = compactButtonRef.current
-    const targetWidth = collapsed ? dockHeight : expandedWidth
-
-    if (prevCollapsed === collapsed) {
-      if (expandedRow) expandedRow.opacity = collapsed ? 0 : 1
-      if (compactButton) {
-        compactButton.opacity = collapsed ? 1 : 0
-        compactButton.setTranslation(0, 0, 0)
-      }
-      return
-    }
-
-    if (widthFrameRef.current !== null) {
-      cancelAnimationFrame(widthFrameRef.current)
-      widthFrameRef.current = null
-    }
-
-    const fromWidth = dockWidthRef.current
-    if (reducedMotion || Math.abs(targetWidth - fromWidth) < WIDTH_EPSILON) {
-      dockWidthRef.current = targetWidth
-      setDockWidth(targetWidth)
-    } else {
-      const durationMs = Math.max(1, (collapsed ? motion.surfaceExit : motion.surfaceEnter) * 1000)
-      const start = Date.now()
-      const step = () => {
-        const progress = Math.min(1, (Date.now() - start) / durationMs)
-        const next = fromWidth + (targetWidth - fromWidth) * easeOutCubic(progress)
-        dockWidthRef.current = next
-        setDockWidth(next)
-        if (progress < 1) {
-          widthFrameRef.current = requestAnimationFrame(step)
-        } else {
-          widthFrameRef.current = null
-          dockWidthRef.current = targetWidth
-          setDockWidth(targetWidth)
-        }
-      }
-      widthFrameRef.current = requestAnimationFrame(step)
-    }
-
-    if (expandedRow) {
-      if (reducedMotion) {
-        expandedRow.opacity = collapsed ? 0 : 1
-      } else {
-        expandedRow
-          .animate(collapsed ? motion.stateChange : motion.surfaceEnter, motion.curve, () => {
-            expandedRow.opacity = collapsed ? 0 : 1
-          })
-          .startAnimation()
-      }
-    }
-
-    if (compactButton) {
-      if (reducedMotion) {
-        compactButton.setTranslation(0, 0, 0)
-        compactButton.opacity = collapsed ? 1 : 0
-      } else if (collapsed) {
-        const colWidth = innerRowWidth / Math.max(1, tabCount)
-        const activeCenterX = DOCK_INNER_PADDING + (Math.max(0, activeIndex) + 0.5) * colWidth
-        const startOffsetX = Math.max(0, activeCenterX - dockHeight / 2)
-        compactButton.setTranslation(startOffsetX, 0, 0)
-        compactButton.opacity = 0
-        compactButton
-          .animateSpring(motion.surfaceEnter, 0.86, () => {
-            compactButton.setTranslation(0, 0, 0)
-            compactButton.opacity = 1
-          })
-          .startAnimation()
-      } else {
-        compactButton
-          .animate(motion.stateChange, motion.curve, () => {
-            compactButton.opacity = 0
-          })
-          .startAnimation()
-      }
-    }
-  }, [
-    activeIndex,
-    collapsed,
-    expandedWidth,
-    innerRowWidth,
-    layout.adaptive,
-    motion.curve,
-    motion.stateChange,
-    motion.surfaceEnter,
-    motion.surfaceExit,
-    reducedMotion,
-    tabCount,
-  ])
-
-  useEffect(() => {
-    return () => {
-      if (widthFrameRef.current !== null) cancelAnimationFrame(widthFrameRef.current)
-    }
-  }, [])
-
-  // Yoga owns the pill's final position. Only the cached layout width seeds
-  // the selection spring across equal columns.
+  // Yoga owns the final position; translate from the previous column's center.
   useLayoutEffect(() => {
     const indicator = indicatorRef.current
     if (layout.adaptive || !indicator || activeIndex < 0) {
@@ -302,9 +162,7 @@ export function MainTabBar({
     }
     const width = rowWidthRef.current
     if (width <= 0) return
-    const columnWidth = width / tabCount
-    const columnX = (index: number) => index * columnWidth
-    indicator.setTranslation(columnX(previous.index) - columnX(activeIndex), 0, 0)
+    indicator.setTranslation((width * (previous.index - activeIndex)) / tabCount, 0, 0)
     indicator
       .animateSpring(motion.selectionSlide, 0.85, () => {
         indicator.setTranslation(0, 0, 0)
@@ -552,7 +410,7 @@ export function MainTabBar({
           position: 'absolute',
           left: horizontalMargin,
           bottom: bottom + TAB_BAR_BOTTOM_PADDING,
-          width: dockWidth,
+          width: expandedWidth,
           height: dockHeight,
         }}
         contentLayout={{
@@ -560,8 +418,6 @@ export function MainTabBar({
         }}
       >
         <View
-          ref={expandedRowRef}
-          isUserInteractionEnabled={!collapsed}
           layout={{
             position: 'absolute',
             top: 0,
@@ -611,7 +467,7 @@ export function MainTabBar({
                       <View
                         ref={indicatorRef}
                         isUserInteractionEnabled={false}
-                        layout={{ width: indicatorWidth, height: indicatorHeight }}
+                        layout={{ width: '100%', height: indicatorHeight }}
                         style={{
                           background: colors.surfaceContainer,
                           cornerRadius: radii.full,
@@ -638,7 +494,7 @@ export function MainTabBar({
                 >
                   <View
                     layout={{
-                      width: indicatorWidth,
+                      width: '100%',
                       height: indicatorHeight,
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -647,60 +503,23 @@ export function MainTabBar({
                     <Icon
                       name={tabIcons[name]}
                       filled={selected}
-                      layout={{ width: 22, height: 22 }}
+                      layout={{ width: 20, height: 20 }}
                       resizeMode="contain"
                       style={{ tintColor: color }}
                     />
+                    <Text
+                      {...typography.labelSm}
+                      color={color}
+                      numberOfLines={1}
+                      layout={{ maxWidth: '100%' }}
+                    >
+                      {label}
+                    </Text>
                   </View>
                 </FloatingPill>
               )
             })}
           </View>
-        </View>
-
-        <View
-          ref={compactButtonRef}
-          isUserInteractionEnabled={collapsed}
-          layout={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: dockHeight,
-            height: dockHeight,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-          style={{ opacity: 0 }}
-        >
-          {activeTab ? (
-            <FloatingPill
-              surface={false}
-              layout={{ width: dockHeight, height: dockHeight }}
-              onPress={() => {
-                hapticSelection()
-                expand()
-              }}
-              accessibilityLabel={`Expandir navegación, ${activeTab.label} activa`}
-              accessibilityIdentifier="tab-bar-expand"
-            >
-              <View
-                layout={{
-                  width: 44,
-                  height: 44,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Icon
-                  name={tabIcons[activeTab.name]}
-                  filled
-                  layout={{ width: 22, height: 22 }}
-                  resizeMode="contain"
-                  style={{ tintColor: colors.onSurface }}
-                />
-              </View>
-            </FloatingPill>
-          ) : null}
         </View>
       </MenuSurface>
       <QuickAddFab docked blurSourceRef={blurSourceRef} />

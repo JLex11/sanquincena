@@ -769,7 +769,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).not.toContain('TimelineTab')
   })
 
-  test('compact tab bar keeps accessible icon-only destinations and quick add', () => {
+  test('mobile tab bar keeps visible labels, accessible destinations and quick add', () => {
     const bar = readProjectFile('src/navigation/MainTabBar.tsx')
     // Restrict visual assertions to the mobile branch: the adaptive rail may show labels.
     const keyboardGuard = bar.indexOf('keyboardInset > 0 && tabs.some')
@@ -780,7 +780,15 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(compact).toContain('accessibilityIdentifier=')
     expect(compact).toContain('onPress={onPress}')
     expect(compact).toContain('<Icon')
-    expect(compact).not.toMatch(/<Text\b/)
+    expect(compact).toMatch(/<Text\b[\s\S]*?\{label\}/)
+    expect(compact).not.toContain('tab-bar-expand')
+    expect(bar).not.toContain('useTabBarCollapsed')
+    expect(readProjectFile('src/navigation/RootNavigator.tsx')).not.toContain(
+      'TabBarScrollProvider',
+    )
+    expect(readProjectFile('src/components/ui/FloatingHeader.tsx')).not.toContain(
+      'useTabBarScrollReporter',
+    )
     expect(compact).toContain('<QuickAddFab docked')
     expect(compact).not.toContain('colors.outlineVariant')
     expect(compact).not.toMatch(/borderTop(?:Width|Color)?\s*:/)
@@ -795,7 +803,7 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(bar).toContain('<MenuSurface')
     expect(bar).toContain('blurSourceRef={blurSourceRef}')
     expect(bar).toContain('bottom: bottom + TAB_BAR_BOTTOM_PADDING')
-    expect(bar).toContain('accessibilityIdentifier="tab-bar-expand"')
+    expect(bar).not.toContain('accessibilityIdentifier="tab-bar-expand"')
     expect(bar).toContain('useKeyboardInset()')
     expect(bar).toContain('useAppKeyboardInset()')
     expect(bar).toMatch(/keyboardInset > 0 && tabs\.some\(.*AsistenteTab.*selected/)
@@ -811,10 +819,10 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(fab).toContain('right: spacing.md')
   })
 
-  test('compact tab bar slides a shared active pill between equal columns', () => {
+  test('mobile tab bar slides a shared active pill across equal columns', () => {
     const bar = readProjectFile('src/navigation/MainTabBar.tsx')
     expect(bar).toContain(
-      'indicator.setTranslation(columnX(previous.index) - columnX(activeIndex), 0, 0)',
+      'indicator.setTranslation((width * (previous.index - activeIndex)) / tabCount, 0, 0)',
     )
     expect(bar).toContain('.animateSpring(motion.selectionSlide, 0.85')
     expect(readProjectFile('src/theme/tokens.ts')).toContain('selectionSlide: 0.3')
@@ -822,13 +830,8 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(bar).toContain('isUserInteractionEnabled={false}')
     expect(bar).toContain('background: colors.surfaceContainer')
     expect(bar).not.toContain('background: selected ? colors.surfaceContainer : colors.canvas')
-    const widthEffect = bar.slice(
-      bar.indexOf('// Width belongs to the layout'),
-      bar.indexOf('// Snap dock width immediately'),
-    )
-    expect(widthEffect).toContain('rowWidthRef.current = width')
-    expect(widthEffect).not.toContain('activeIndex')
-    const selectionStart = bar.indexOf('// Yoga owns the pill')
+    expect(bar).not.toContain('tabWeight')
+    const selectionStart = bar.indexOf('// Yoga owns the final position')
     const selectionEffect = bar.slice(
       selectionStart,
       bar.indexOf('if (layout.adaptive) {', selectionStart),

@@ -11,7 +11,7 @@
   CSS ni librerías de animación. Excepciones puntuales con `requestAnimationFrame`: tweens que
   escriben propiedades imperativamente (`AnimatedHeight` y el total del Resumen).
 - **Solo tokens.** Duraciones y curvas salen de `useTheme().motion`; nunca números sueltos.
-- **Movimiento reducido (`reducedMotion`).** `useTheme().reducedMotion` lee de forma defensiva `AccessibilityControl.isReduceMotionEnabled?.()` (fallback `false` si no está disponible). Cuando es `true`, los tokens de `useTheme().motion` colapsan sus duraciones a `0` y los tweens `requestAnimationFrame` (`MainTabBar.tsx`, `ProjectionChart.tsx`, `TimelineCalendar.tsx` y el parámetro opcional `reducedMotion` de `chatHeight.ts`) saltan directo al valor final.
+- **Movimiento reducido (`reducedMotion`).** `useTheme().reducedMotion` lee de forma defensiva `AccessibilityControl.isReduceMotionEnabled?.()` (fallback `false` si no está disponible). Cuando es `true`, los tokens de `useTheme().motion` colapsan sus duraciones a `0` y los tweens `requestAnimationFrame` (`ProjectionChart.tsx`, `TimelineCalendar.tsx` y el parámetro opcional `reducedMotion` de `chatHeight.ts`) saltan directo al valor final.
 - **Entrar con spring, salir corto.** La entrada frena con spring; la salida es un ease-out breve.
   Se siente vivo al abrir y rápido al cerrar.
 - **La superficie sobrevive a su salida.** Nada se desmonta en el mismo render en que se cierra:

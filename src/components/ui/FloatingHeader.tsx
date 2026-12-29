@@ -25,7 +25,6 @@ import {
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
-import { useTabBarScrollReporter } from '../../navigation/TabBarScrollContext'
 import { isPeerPageRoute } from '../../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { useInboxOptional } from '../../state/InboxStore'
@@ -423,30 +422,17 @@ export function useScrollingHeader() {
   const veil = useRef<ViewRef | null>(null)
   const title = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
-  const navigation = useNavigation()
-  const tabBarScroll = useTabBarScrollReporter()
   useLayoutEffect(() => {
     if (veil.current) veil.current.opacity = opacity.current
     if (title.current) title.current.opacity = 1 - opacity.current
   }, [])
-  useEffect(() => {
-    return navigation.addListener('focus', () => {
-      tabBarScroll.reset()
-    })
-  }, [navigation, tabBarScroll])
-  const onScroll = useCallback(
-    ({ contentOffset }: ScrollEvent) => {
-      if (navigation.isFocused()) {
-        tabBarScroll.reportScroll(contentOffset.y)
-      }
-      const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
-      if (next === opacity.current) return
-      opacity.current = next
-      if (veil.current) veil.current.opacity = next
-      if (title.current) title.current.opacity = 1 - next
-    },
-    [navigation, tabBarScroll],
-  )
+  const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
+    const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
+    if (next === opacity.current) return
+    opacity.current = next
+    if (veil.current) veil.current.opacity = next
+    if (title.current) title.current.opacity = 1 - next
+  }, [])
   return { veil, title, onScroll }
 }
 
