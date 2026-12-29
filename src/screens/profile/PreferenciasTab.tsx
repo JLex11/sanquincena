@@ -154,7 +154,8 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
               onChange={props.onExperienceChange}
             />
             <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-              En Avanzada verás los simuladores y las tasas directamente.
+              Simple muestra menos opciones. Aun así, puedes pedirle al asistente que simule un
+              crédito. En Avanzada verás los simuladores y las tasas directamente.
             </Text>
           </EnteringView>
         ) : null}
@@ -266,7 +267,8 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
               lineHeight={typography.bodySm.lineHeight}
               fontWeight={typography.bodySm.fontWeight}
             >
-              Requiere una notificación permanente mientras la burbuja esté activa.
+              Desde otras apps puedes registrar gastos, ingresos, transferencias, deudas y cobros.
+              La burbuja mantiene una notificación activa.
             </Text>
           </View>
         </View>

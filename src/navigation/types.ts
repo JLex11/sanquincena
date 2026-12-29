@@ -57,7 +57,7 @@ export type RootStackParamList = {
   MensajesSheet: undefined
   DiasPagoSheet: undefined
   AjustarSaldoSheet: { pocketId?: PocketId } | undefined
-  PerfilConfig: { tab?: PerfilTabId } | undefined
+  PerfilConfig: { tab?: PerfilTabId; assistantFirst?: boolean } | undefined
   RespaldoJsonSheet: undefined
   EjemploSheet: undefined
   AnalizarMensajeSheet: { prefill?: string; inboxItemId?: string } | undefined

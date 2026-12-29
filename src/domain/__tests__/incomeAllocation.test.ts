@@ -48,6 +48,47 @@ function state(): FinancialState {
 const ids = { debtRecordId: 'ep-1', transferId: 'tr-1' }
 
 describe('incomeAllocation', () => {
+  test('allocates a recorded bonus without adding a second income or using another pocket', () => {
+    const dateISO = '2026-03-10'
+    const bonus = applyIncomeAllocation(state(), { amount: 900_000, dateISO, title: 'Prima' }, ids)
+    if (!bonus.ok) throw new Error(bonus.error)
+    const result = applyIncomeAllocation(
+      bonus.state,
+      {
+        source: 'operating',
+        dateISO,
+        debt: { debtId: 'debt-1', amount: 200_000 },
+        goal: { goalId: 'goal-1', amount: 300_000 },
+      },
+      ids,
+    )
+    if (!result.ok) throw new Error(result.error)
+    expect(result.applied).toEqual({ income: 0, debt: 200_000, goal: 300_000, kept: 400_000 })
+    expect(result.state.pockets.map((p) => p.balance)).toEqual([400_000, 300_000])
+    expect(result.state.debts[0]?.balance).toBe(300_000)
+    expect(result.state.ledger?.filter((e) => e.kind === 'rule_payment')).toEqual(
+      bonus.state.ledger,
+    )
+  })
+
+  test('rejects empty, unfunded and partially invalid allocations from the operating pocket', () => {
+    const s = state()
+    s.pockets[0]!.balance = 100_000
+    s.pockets[1]!.balance = 900_000
+    const before = JSON.stringify(s)
+    const base = { source: 'operating' as const, dateISO: '2026-03-10' }
+    const debt = { debtId: 'debt-1', amount: 80_000 }
+    for (const input of [
+      base,
+      { ...base, debt, goal: { goalId: 'goal-1', amount: 30_000 } },
+      { ...base, debt, goal: { goalId: 'missing', amount: 10_000 } },
+      { ...base, debt, goal: { goalId: 'goal-1', amount: Number.NaN } },
+    ]) {
+      expect(applyIncomeAllocation(s, input, ids).ok).toBe(false)
+      expect(JSON.stringify(s)).toBe(before)
+    }
+  })
+
   test('lands the income, pays debt, fills a goal and keeps the rest', () => {
     const result = applyIncomeAllocation(
       state(),

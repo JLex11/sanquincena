@@ -154,6 +154,11 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
     pendingCount > 0
       ? `${pendingCount} ${pendingCount === 1 ? 'mensaje' : 'mensajes'} por revisar`
       : 'Revisa los movimientos detectados en tus mensajes.'
+  const captureEnabled = settings.captureEnabled || settings.smsCaptureEnabled
+  const analyzeMessage = {
+    label: 'Analizar mensaje',
+    onPress: () => navigation.replace('AnalizarMensajeSheet'),
+  }
 
   return (
     <SheetFormLayout
@@ -183,19 +188,20 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
           title="Bandeja vacía"
           description={
             !captureSupported
-              ? 'La captura automática de notificaciones y SMS no está disponible en este dispositivo.'
-              : settings.captureEnabled || settings.smsCaptureEnabled
+              ? 'La captura automática de notificaciones y SMS no está disponible en este dispositivo. Puedes pegar un mensaje de tu banco para revisarlo.'
+              : captureEnabled
                 ? 'Los avisos compatibles pueden aparecer aquí si tienen los permisos necesarios.'
                 : 'Configura la captura de notificaciones o SMS y sus permisos para detectar movimientos.'
           }
           primaryAction={
             captureSupported
               ? {
-                  label: 'Ir a Captura',
+                  label: captureEnabled ? 'Revisar captura' : 'Configurar captura',
                   onPress: () => navigation.replace('PerfilConfig', { tab: 'captura' }),
                 }
-              : undefined
+              : analyzeMessage
           }
+          secondaryAction={captureSupported ? analyzeMessage : undefined}
           icon={
             <Icon
               name="movements"

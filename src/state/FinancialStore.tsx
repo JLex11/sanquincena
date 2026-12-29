@@ -2250,15 +2250,25 @@ export function FinancialStoreProvider({
     (
       input: IncomeAllocationInput,
     ): { ok: true; applied: IncomeAllocationApplied } | { ok: false; error: string } => {
-      const result = applyIncomeAllocationInState(stateRef.current, input, {
-        debtRecordId: generateEntityId('ep'),
-        transferId: generateEntityId('tr'),
-      })
-      if (result.ok === false) return result
-      commitState(() => result.state)
-      return { ok: true, applied: result.applied }
+      try {
+        const result = applyIncomeAllocationInState(
+          accruePastPocketYield(stateRef.current, todayISO),
+          input,
+          {
+            debtRecordId: generateEntityId('ep'),
+            transferId: generateEntityId('tr'),
+          },
+        )
+        if (result.ok === false) return result
+        commitAccruedAction(result.state)
+        return { ok: true, applied: result.applied }
+      } catch (error) {
+        if (error instanceof FinancialWriteConflict || error instanceof RangeError)
+          return { ok: false, error: error.message }
+        return { ok: false, error: 'No se pudo guardar el reparto.' }
+      }
     },
-    [commitState],
+    [commitAccruedAction, todayISO],
   )
 
   const transferBetweenPockets = useCallback(

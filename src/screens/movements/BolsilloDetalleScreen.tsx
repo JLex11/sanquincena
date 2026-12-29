@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { Button, EmptyStateCard } from '../../components/ui'
 import { movementIcon } from '../../components/ui/TabSurface'
@@ -52,6 +52,8 @@ export function BolsilloDetalleScreen({
   const state = useFinancialState()
   const availability = usePocketAvailability()
   const showRate = useExperience() === 'advanced'
+  const [ruleLimit, setRuleLimit] = useState(MAX_PREVIEW_ITEMS)
+  const [entryLimit, setEntryLimit] = useState(MAX_PREVIEW_ITEMS)
 
   const pocket = state.pockets.find((item) => item.id === pocketId && item.archived !== true)
   const onBack = useCallback(() => navigation.goBack(), [navigation])
@@ -69,16 +71,14 @@ export function BolsilloDetalleScreen({
   const linkedRules = useMemo(
     () =>
       pocket
-        ? state.rules
-            .filter((rule) => {
-              if (!rule.active || rule.pocketId !== pocket.id) return false
-              if (rule.frequency === 'once') {
-                const key = `${rule.id}:${rule.startDateISO}`
-                if (state.paidOccurrenceKeys[key]) return false
-              }
-              return true
-            })
-            .slice(0, MAX_PREVIEW_ITEMS)
+        ? state.rules.filter((rule) => {
+            if (!rule.active || rule.pocketId !== pocket.id) return false
+            if (rule.frequency === 'once') {
+              const key = `${rule.id}:${rule.startDateISO}`
+              if (state.paidOccurrenceKeys[key]) return false
+            }
+            return true
+          })
         : [],
     [pocket, state.paidOccurrenceKeys, state.rules],
   )
@@ -87,9 +87,7 @@ export function BolsilloDetalleScreen({
     if (!pocket) return []
     return (state.ledger ?? [])
       .filter((entry) => entry.pocketDeltas[pocket.id] !== undefined)
-      .slice()
       .sort((a, b) => b.effectiveDateISO.localeCompare(a.effectiveDateISO))
-      .slice(0, MAX_PREVIEW_ITEMS)
   }, [pocket, state.ledger])
 
   if (!pocket) {
@@ -276,7 +274,7 @@ export function BolsilloDetalleScreen({
             />
           ) : null}
           <MovementHeading title="Ingresos y gastos" />
-          {linkedRules.map((rule) => (
+          {linkedRules.slice(0, ruleLimit).map((rule) => (
             <MovementRow
               key={rule.id}
               icon={movementIcon(rule.title, rule.category, rule.kind === 'income' ? 'in' : 'out')}
@@ -290,6 +288,13 @@ export function BolsilloDetalleScreen({
               }
             />
           ))}
+          {linkedRules.length > ruleLimit ? (
+            <Button
+              variant="ghost"
+              title="Ver más ingresos y gastos"
+              onPress={() => setRuleLimit((limit) => limit + MAX_PREVIEW_ITEMS)}
+            />
+          ) : null}
         </>
       ) : null}
 
@@ -302,7 +307,7 @@ export function BolsilloDetalleScreen({
             />
           ) : null}
           <MovementHeading title="Movimientos recientes" />
-          {recentEntries.map((entry) => {
+          {recentEntries.slice(0, entryLimit).map((entry) => {
             const delta = entry.pocketDeltas[pocket.id] ?? 0
             return (
               <MovementRow
@@ -322,6 +327,13 @@ export function BolsilloDetalleScreen({
               />
             )
           })}
+          {recentEntries.length > entryLimit ? (
+            <Button
+              variant="ghost"
+              title="Ver movimientos anteriores"
+              onPress={() => setEntryLimit((limit) => limit + MAX_PREVIEW_ITEMS)}
+            />
+          ) : null}
         </>
       ) : null}
 

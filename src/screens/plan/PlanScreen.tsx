@@ -297,6 +297,11 @@ function ForecastDetail({
           />
         </View>
       </View>
+      {included ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
+          El disponible de Hoy no descuenta estos gastos estimados.
+        </Text>
+      ) : null}
       {expanded ? (
         <View layout={{ gap: spacing.sm, paddingBottom: spacing.sm }}>
           <ToggleSwitch
@@ -326,7 +331,7 @@ function ForecastDetail({
             </View>
           ))}
           <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
-            {`De mañana al ${formatSpanishDate(through, 'short').toLowerCase()} estimamos ${formatCOP(forecast.estimatedSpending)} adicionales según tus gastos de las últimas ${forecast.weeks} semanas.`}
+            {`De mañana al ${formatSpanishDate(through, 'short').toLowerCase()} estimamos ${formatCOP(forecast.estimatedSpending)} adicionales según tus gastos de las últimas ${forecast.weeks} semanas. ${included ? 'La gráfica ya descuenta este monto.' : 'Activa la opción para descontar este monto en la gráfica.'}`}
           </Text>
         </View>
       ) : null}

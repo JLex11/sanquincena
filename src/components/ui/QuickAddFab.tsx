@@ -67,10 +67,10 @@ export const QUICK_ADD_ACTIONS = [expense, income, transfer, movement, debt, rec
 export const QUICK_ADD_FAB_ACTIONS = [
   expense,
   income,
-  { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
-  paste,
   transfer,
   movement,
+  { id: 'receipt', label: 'Escanear comprobante', icon: 'camera' },
+  paste,
 ] as const satisfies ReadonlyArray<QuickAddActionDefinition>
 
 interface QuickAddRowProps {
@@ -215,6 +215,7 @@ export function QuickAddFab({
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const sidebar = useAppSidebar()
   const sidebarOpen = sidebar?.open ?? false
+  const setQuickAddBackHandler = sidebar?.setQuickAddBackHandler
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const needsEnterResetRef = useRef(true)
@@ -225,6 +226,12 @@ export function QuickAddFab({
 
   const [backdropTap] = useState(() => new TapGestureRecognizer())
   const backdropRecognizers = useMemo(() => [backdropTap], [backdropTap])
+
+  useLayoutEffect(() => {
+    if (!open || !setQuickAddBackHandler) return
+    setQuickAddBackHandler(() => setOpen(false))
+    return () => setQuickAddBackHandler(undefined)
+  }, [open, setQuickAddBackHandler])
 
   useEffect(() => {
     backdropTap.onTap = () => setOpen(false)
@@ -375,7 +382,7 @@ export function QuickAddFab({
   const compactRailMenu = Boolean(renderRail) && layout.headerMode === 'compact'
   const rows = QUICK_ADD_FAB_ACTIONS.map((action, index) => (
     <Fragment key={action.id}>
-      {action.id === 'movement' ? (
+      {action.id === 'receipt' ? (
         <View
           layout={{ height: 1, marginHorizontal: spacing.sm, marginVertical: spacing.xs }}
           style={{ background: colors.outlineVariant }}

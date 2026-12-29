@@ -14,6 +14,7 @@ interface ChatHeaderProps {
   canReset: boolean
   archivedCount: number
   onOpenHistory: () => void
+  onOpenSettings: () => void
   historyVisible: boolean
   onToggleHistory?: () => void
 }
@@ -25,6 +26,7 @@ export function ChatHeader({
   canReset,
   archivedCount,
   onOpenHistory,
+  onOpenSettings,
   historyVisible,
   onToggleHistory,
 }: ChatHeaderProps) {
@@ -37,6 +39,12 @@ export function ChatHeader({
       icon: 'clock',
       onPress: onOpenHistory,
     })
+  items.push({
+    id: 'settings',
+    label: 'Ajustes del asistente',
+    icon: 'sliders',
+    onPress: onOpenSettings,
+  })
   return (
     <FloatingHeader
       title="Asistente"
@@ -51,14 +59,7 @@ export function ChatHeader({
           />
         ) : undefined
       }
-      actions={
-        items.length
-          ? {
-              items,
-              menuAccessibilityLabel: 'Asistente, opciones de conversación',
-            }
-          : undefined
-      }
+      actions={{ items, menuAccessibilityLabel: 'Asistente, opciones de conversación' }}
     />
   )
 }

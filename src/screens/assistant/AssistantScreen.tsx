@@ -1535,6 +1535,10 @@ function AssistantSession() {
           }
           archivedCount={layout.supportsTwoPanes ? 0 : historyEntries.length}
           onOpenHistory={openHistory}
+          onOpenSettings={() => {
+            inputRef.current?.blur()
+            navigation.navigate('PerfilConfig', { tab: 'captura', assistantFirst: true })
+          }}
         />
       </View>
     </View>

@@ -1148,7 +1148,7 @@ function HoyScreenContent() {
               {!split ? goals : null}
               {canAllocate ? (
                 <ActionRow
-                  title="Repartir un ingreso extra"
+                  title="Repartir ingreso o saldo"
                   icon="receivable"
                   onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
                 />

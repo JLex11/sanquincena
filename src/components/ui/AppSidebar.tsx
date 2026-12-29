@@ -98,6 +98,7 @@ export interface AppSidebarContextValue {
    * owner avoids the sidebar's cleanup wiping out the tab-level handler.
    */
   setFallbackBackHandler: (handler: (() => void) | undefined) => void
+  setQuickAddBackHandler: (handler: (() => void) | undefined) => void
 }
 
 const AppSidebarContext = createContext<AppSidebarContextValue | null>(null)
@@ -170,6 +171,10 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   )
   const setFallbackBackHandler = useCallback((handler: (() => void) | undefined) => {
     setFallbackBackHandlerState(() => handler)
+  }, [])
+  const [quickAddBackHandler, setQuickAddHandler] = useState<(() => void) | undefined>(undefined)
+  const setQuickAddBackHandler = useCallback((handler: (() => void) | undefined) => {
+    setQuickAddHandler(() => handler)
   }, [])
   // Once shown, the panel stays mounted (parked off-screen while closed) so
   // its icons remain loaded across opens; only the backdrop unmounts.
@@ -445,6 +450,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       reportFocusedRoute,
       reportBlurredRoute,
       setFallbackBackHandler,
+      setQuickAddBackHandler,
       navigateTo,
     }),
     [
@@ -455,6 +461,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
       reportFocusedRoute,
       reportBlurredRoute,
       setFallbackBackHandler,
+      setQuickAddBackHandler,
       navigateTo,
     ],
   )
@@ -638,10 +645,10 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
         },
       })
     } else {
-      navigation.setOptions({ onAndroidBackPress: fallbackBackHandler })
+      navigation.setOptions({ onAndroidBackPress: quickAddBackHandler ?? fallbackBackHandler })
     }
     return () => navigation.setOptions({ onAndroidBackPress: undefined })
-  }, [mounted, navigation, closeSidebar, fallbackBackHandler])
+  }, [mounted, navigation, closeSidebar, quickAddBackHandler, fallbackBackHandler])
 
   // System predictive back (Android): while the sidebar is open, the native
   // bridge callback wins back arbitration over the navigation stacks and

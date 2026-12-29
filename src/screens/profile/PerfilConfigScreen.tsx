@@ -169,8 +169,10 @@ function CloudAssistantSection() {
         lineHeight={typography.bodySm.lineHeight}
         fontWeight={typography.bodySm.fontWeight}
       >
-        Solo se envía el texto que escribes y los nombres de tus bolsillos, deudas y metas. Nunca
-        tus saldos ni montos.
+        Si activas Gemini, puede recibir lo que escribes al hacer una pausa, incluso antes de
+        enviar. También recibe la fecha, nombres de bolsillos, deudas, metas y personas que te
+        deben, y hasta tres mensajes anteriores con el contexto de tus consultas. Esto incluye los
+        montos que escribas.
       </Text>
 
       <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -801,6 +803,12 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       </View>
     </View>
   )
+  const assistantSettings = (
+    <>
+      <CloudAssistantSection />
+      <LocalAssistantSection />
+    </>
+  )
   const tabContent =
     tab === 'preferencias' ? (
       <View key="preferencias" layout={{ gap: spacing.lg }}>
@@ -839,6 +847,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
       </View>
     ) : tab === 'captura' ? (
       <View key="captura" layout={{ gap: spacing.lg }}>
+        {route.params?.assistantFirst ? assistantSettings : null}
         <CapturaTab
           inboxSupported={capturePermissions.supported}
           captureEnabled={inboxSettings.captureEnabled}
@@ -863,8 +872,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
           onAutoRegisterChange={setAutoRegister}
           imageRetentionDays={receiptSettings.imageRetentionDays}
         />
-        <CloudAssistantSection />
-        <LocalAssistantSection />
+        {route.params?.assistantFirst ? null : assistantSettings}
       </View>
     ) : (
       <PerfilTab
