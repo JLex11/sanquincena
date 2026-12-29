@@ -20,6 +20,8 @@ export interface MenuSurfaceProps {
   cornerRadius: number
   /** Padding, gap, overflow and other geometry inside the surface. */
   contentLayout?: LayoutProps
+  /** Optional surface tint over the backdrop, underneath the menu rows. */
+  contentTintAlpha?: string
   /** Makes the root and content fill an explicit-height parent. */
   fill?: boolean
   /** Content behind the menu; Android samples it for the live blur. */
@@ -46,6 +48,7 @@ export function MenuSurface({
   layout,
   cornerRadius,
   contentLayout,
+  contentTintAlpha,
   fill = false,
   blurSourceRef,
   blurRadius,
@@ -80,6 +83,7 @@ export function MenuSurface({
         }}
         style={{
           cornerRadius,
+          ...(contentTintAlpha ? { background: `${colors.surface}${contentTintAlpha}` } : {}),
           ...hairlineBorderStyle(
             colors,
             glass ? `${colors.outlineVariant}${TRANSPARENT_ALPHA}` : colors.outlineVariant,

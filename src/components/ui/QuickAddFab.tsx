@@ -86,6 +86,7 @@ const ROW_ENTRANCE_STAGGER = 0.018
 const MENU_WIDTH = 288
 
 interface QuickAddMenuSurfaceProps {
+  closeButtonSize?: number
   surfaceRef: RefObject<ViewRef | null>
   layout: LayoutProps
   /** Fills an explicit-height surface so its scroll content can flex. */
@@ -103,6 +104,7 @@ interface QuickAddMenuSurfaceProps {
  * generic menu material.
  */
 export function QuickAddMenuSurface({
+  closeButtonSize,
   surfaceRef,
   layout,
   fill = false,
@@ -115,7 +117,8 @@ export function QuickAddMenuSurface({
     <MenuSurface
       surfaceRef={surfaceRef}
       layout={layout}
-      cornerRadius={radii['2xl']}
+      cornerRadius={closeButtonSize ? closeButtonSize / 2 + spacing.sm : radii['2xl']}
+      contentTintAlpha={closeButtonSize ? '20' : undefined}
       contentLayout={{ padding: spacing.sm, gap: spacing.xxs }}
       fill={fill}
       blurSourceRef={blurSourceRef}
@@ -474,6 +477,7 @@ export function QuickAddFab({
 
       {mounted ? (
         <QuickAddMenuSurface
+          closeButtonSize={renderRail ? undefined : size}
           surfaceRef={menuRef}
           fill={scrollMenu}
           blurSourceRef={blurSourceRef}

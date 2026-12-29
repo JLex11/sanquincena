@@ -2,6 +2,7 @@ package com.margelo.nitro.app.backdropblur
 
 import android.graphics.Canvas
 import android.graphics.ColorFilter
+import android.graphics.Matrix
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -13,6 +14,7 @@ import android.util.LruCache
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 @RequiresApi(31)
@@ -47,13 +49,15 @@ internal class LiveBlur(
   radius: Float,
   private val cornerRadius: Float,
 ) : Drawable(), View.OnAttachStateChangeListener, ViewTreeObserver.OnScrollChangedListener,
-  ViewTreeObserver.OnGlobalLayoutListener {
+  ViewTreeObserver.OnGlobalLayoutListener, ViewTreeObserver.OnPreDrawListener {
   private val node = RenderNode("Backdrop blur").apply {
     setRenderEffect(LiveBlurEffects.get(radius))
   }
   private val clip = Path()
-  private val sourcePosition = IntArray(2)
-  private val hostPosition = IntArray(2)
+  // Give the Gaussian kernel three radii of real content beyond the visible edge.
+  private val padding = ceil(3f * radius).toInt()
+  private val sourceToHost = Matrix()
+  private val recordedTransform = Matrix()
   private var observer: ViewTreeObserver? = null
 
   fun attach() {
@@ -70,6 +74,7 @@ internal class LiveBlur(
     observer = view.viewTreeObserver.also {
       it.addOnScrollChangedListener(this)
       it.addOnGlobalLayoutListener(this)
+      it.addOnPreDrawListener(this)
     }
     invalidateSelf()
   }
@@ -78,6 +83,7 @@ internal class LiveBlur(
     observer?.takeIf { it.isAlive }?.let {
       it.removeOnScrollChangedListener(this)
       it.removeOnGlobalLayoutListener(this)
+      it.removeOnPreDrawListener(this)
     }
     observer = null
     node.discardDisplayList()
@@ -86,8 +92,21 @@ internal class LiveBlur(
   override fun onScrollChanged() = invalidateSelf()
   override fun onGlobalLayout() = invalidateSelf()
 
+  private fun updateTransform() {
+    sourceToHost.reset()
+    source.transformMatrixToGlobal(sourceToHost)
+    host.transformMatrixToLocal(sourceToHost)
+  }
+
+  override fun onPreDraw(): Boolean {
+    // Ancestor scale and translation can animate without a layout or scroll.
+    updateTransform()
+    if (sourceToHost != recordedTransform) invalidateSelf()
+    return true
+  }
+
   override fun onBoundsChange(bounds: Rect) {
-    node.setPosition(0, 0, bounds.width(), bounds.height())
+    node.setPosition(-padding, -padding, bounds.width() + padding, bounds.height() + padding)
     clip.rewind()
     clip.addRoundRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat(),
       cornerRadius, cornerRadius, Path.Direction.CW)
@@ -101,18 +120,13 @@ internal class LiveBlur(
       if (ancestor === source) return
       ancestor = ancestor.parent as? View
     }
-    source.getLocationInWindow(sourcePosition)
-    host.getLocationInWindow(hostPosition)
+    updateTransform()
+    recordedTransform.set(sourceToHost)
     val recording = node.beginRecording()
     try {
-      // Clip in the node's coordinate space before translating into the source
-      // view's local coordinates, so Skia culls source operations outside the
-      // blurred surface. Clipping after translate would offset the clip too.
-      recording.clipRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat())
-      recording.translate(
-        (sourcePosition[0] - hostPosition[0]).toFloat(),
-        (sourcePosition[1] - hostPosition[1]).toFloat(),
-      )
+      recording.clipRect(0f, 0f, node.width.toFloat(), node.height.toFloat())
+      recording.translate(padding.toFloat(), padding.toFloat())
+      recording.concat(sourceToHost)
       source.draw(recording)
     } finally {
       node.endRecording()

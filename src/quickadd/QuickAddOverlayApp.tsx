@@ -44,7 +44,6 @@ const CARD_WIDTH = 268
 const BUBBLE_SURFACE_ALPHA = 'F2'
 const CORNER_SIZE = 56
 const CORNER_RADIUS = CORNER_SIZE / 2
-const CARD_INSET = 8
 
 interface BubbleAnchor {
   x?: number
@@ -111,27 +110,26 @@ function QuickAddOverlayHome({
       : anchorY - insets.top
   const scrollMenu = adaptive || availableHeight < 448
 
+  const cornerOffset = CORNER_RADIUS + spacing.sm
   const horizontal = hasAnchor
     ? isRight
-      ? { right: Math.max(CARD_INSET, rootWidth - (anchorX + CORNER_RADIUS + CARD_INSET)) }
-      : { left: Math.max(CARD_INSET, anchorX - CORNER_RADIUS - CARD_INSET) }
+      ? { right: Math.max(0, rootWidth - anchorX - cornerOffset) }
+      : { left: Math.max(0, anchorX - cornerOffset) }
     : { right: spacing.pageMargin }
   const vertical = hasAnchor
     ? onTop
-      ? { top: Math.max(CARD_INSET, anchorY - CORNER_RADIUS - CARD_INSET) }
-      : { bottom: Math.max(CARD_INSET, rootHeight - (anchorY + CORNER_RADIUS + CARD_INSET)) }
+      ? { top: Math.max(0, anchorY - cornerOffset) }
+      : { bottom: Math.max(0, rootHeight - anchorY - cornerOffset) }
     : { bottom: Math.max(insets.bottom, spacing.pageMargin) }
 
   const cornerLayout = {
     position: 'absolute' as const,
     width: CORNER_SIZE,
     height: CORNER_SIZE,
-    // Absolute children lay out inside the card's padding, which already pro-
-    // vides the 8 dp inset from the visible edge.
-    right: isRight ? 0 : undefined,
-    left: isRight ? undefined : 0,
-    top: onTop ? 0 : undefined,
-    bottom: onTop ? undefined : 0,
+    right: isRight ? spacing.sm : undefined,
+    left: isRight ? undefined : spacing.sm,
+    top: onTop ? spacing.sm : undefined,
+    bottom: onTop ? undefined : spacing.sm,
   }
 
   useLayoutEffect(() => {
@@ -198,6 +196,7 @@ function QuickAddOverlayHome({
       />
 
       <QuickAddMenuSurface
+        closeButtonSize={CORNER_SIZE}
         surfaceRef={cardRef}
         fill={scrollMenu}
         fallbackAlpha={BUBBLE_SURFACE_ALPHA}
