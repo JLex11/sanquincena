@@ -1,6 +1,8 @@
 # Guard de Argent
 
-`scripts/argent-guard.mjs` lee la base de sesiones de OpenCode y marca los patrones que más retrabajo han costado en este proyecto. No toca el dispositivo ni la base: solo lee `session_part`.
+`scripts/argent-guard.mjs` lee la sesión actual de OpenCode o Codex y marca patrones que han costado retrabajo. En OpenCode consulta `session_part`; en Codex lee el rollout JSONL del hilo identificado por `CODEX_THREAD_ID`, verificando su metadata y directorio. No toca el dispositivo ni modifica el historial.
+
+En Codex, `device:lock` y el guard usan el mismo `CODEX_THREAD_ID`. El guard identifica comandos `argent run` y `adb` pasados como literales de comillas dobles y primera propiedad a `tools.exec_command({cmd: ...})` en `functions.exec`. Rechaza expresiones dinámicas. Usa siempre serial explícito. Si no se encuentra el rollout de ese hilo, falla en lugar de usar otra conversación. `CODEX_SESSIONS_DIR` permite indicar otra raíz de rollouts.
 
 ## Qué detecta
 
@@ -25,7 +27,7 @@ El lock vive en `/tmp/opencode/device-locks/<serial>/owner.json` (directorio at�
 
 ```sh
 # Antes de cada bloque de UI: solo lo nuevo desde el último chequeo
-bun run argent:guard
+bun run argent:guard --serial emulator-5554
 
 # Auditar toda una sesión (histórico o cierre)
 bun run argent:guard --all --session ses_xxx
@@ -41,6 +43,7 @@ bun run argent:guard --json
 ```
 
 El guard guarda un watermark por sesión en `/tmp/opencode/argent-guard-<session>.json`. La primera ejecución audita los últimos 60 mensajes; las siguientes solo lo nuevo. Por eso sirve como chequeo de flujo, no solo como auditoría posterior.
+`--serial` verifica también que el lock siga perteneciendo a esta sesión aunque no haya llamadas nuevas; cámbialo por el serial asignado. En Codex el watermark identifica además el archivo. Si el rollout cambia, el guard falla: revisa manualmente la actividad no auditada en el archivo anterior y la continuación antes de ejecutar `--reset`; ese reinicio descarta el watermark anterior y por sí mismo no comprueba la brecha.
 
 Si hay errores, el watermark **no avanza**: el mismo rango se vuelve a auditar hasta que corrijas. Eso evita que un error quede “tapado” por una segunda ejecución.
 

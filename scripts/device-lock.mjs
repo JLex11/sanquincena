@@ -4,7 +4,7 @@
 //   bun run device:lock acquire --serial emulator-5554 [--ttl 300] [--wait 60]
 //   bun run device:lock release [--serial emulator-5554] [--force]
 //   bun run device:lock status [--json]
-// La sesión se toma de OPENCODE_SESSION_ID (o --session ses_xxx).
+// La sesión se toma de CODEX_THREAD_ID, OPENCODE_SESSION_ID o --session.
 // Salidas: 0 ok, 2 uso/sin sesión, 3 bloqueado por otra sesión.
 import {
   acquireLock,
@@ -23,7 +23,11 @@ const getArg = (name) => {
 }
 const asJson = argv.includes('--json')
 const force = argv.includes('--force')
-const sessionId = getArg('--session') ?? process.env.OPENCODE_SESSION_ID
+const sessionId =
+  getArg('--session') ??
+  process.env.CODEX_THREAD_ID ??
+  process.env.CODEX_SESSION_ID ??
+  process.env.OPENCODE_SESSION_ID
 
 function usage(detail) {
   if (detail) console.error('device-lock: ' + detail)
@@ -72,9 +76,7 @@ if (command === 'status') {
 }
 
 if (!sessionId) {
-  usage(
-    'sin OPENCODE_SESSION_ID en el entorno; ejecútalo desde una sesión de OpenCode o pasa --session ses_xxx',
-  )
+  usage('sin CODEX_THREAD_ID ni OPENCODE_SESSION_ID en el entorno; pasa --session <id>')
 }
 
 if (command === 'acquire') {

@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
+import { codexShellCommands, readCodexSession } from './argent-guard-codex.mjs'
 import { locksForSession, refreshLocksForSession } from './device-lock-lib.mjs'
 
 const argv = process.argv.slice(2)
@@ -15,20 +16,29 @@ const allowDescribePair = argv.includes('--allow-describe-pair')
 const strict = argv.includes('--strict')
 const all = argv.includes('--all')
 const reset = argv.includes('--reset')
+const expectedSerial = getArg('--serial') ?? process.env.DEVICE_SERIAL
 if (argv.includes('--help') || argv.includes('-h')) {
   console.log(
-    'argent-guard: audita la sesión de OpenCode en busca de describe dobles, sleep, gestos crudos y uso de dispositivo sin device-lock.',
+    'argent-guard: audita la sesión de Codex u OpenCode para detectar describe dobles, sleep, gestos crudos y uso de dispositivo sin device-lock.',
   )
   console.log(
-    'Uso: bun run argent:guard [--all] [--strict] [--reset] [--allow-describe-pair] [--json] [--session <id>]',
+    'Uso: bun run argent:guard [--serial <serial>] [--all] [--strict] [--reset] [--allow-describe-pair] [--json] [--session <id>]',
   )
   process.exit(0)
 }
-const sessionArg = getArg('--session') ?? process.env.OPENCODE_SESSION_ID
+const codexId = process.env.CODEX_THREAD_ID ?? process.env.CODEX_SESSION_ID
+const sessionArg = getArg('--session') ?? codexId ?? process.env.OPENCODE_SESSION_ID
 const dbPath = process.env.OPENCODE_DB ?? resolve(homedir(), '.local/share/opencode/opencode.db')
-const db = new Database(dbPath, { readonly: true })
+const wantsCodex = Boolean(
+  sessionArg && (sessionArg === codexId || /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(sessionArg)),
+)
+const codex = wantsCodex
+  ? readCodexSession(sessionArg, process.cwd(), process.env.CODEX_SESSIONS_DIR)
+  : null
+const db = !wantsCodex && existsSync(dbPath) ? new Database(dbPath, { readonly: true }) : null
 
 function pickSession() {
+  if (!db) return null
   if (sessionArg) {
     return db.query('select id, title, directory from session_v2 where id = ?').get(sessionArg)
   }
@@ -47,19 +57,21 @@ function pickSession() {
   )
 }
 
-const session = pickSession()
+const session = codex?.session ?? pickSession()
 if (!session) {
   console.error(
-    'argent-guard: no encontré una sesión de OpenCode para este directorio. Usa --session <id>.',
+    'argent-guard: no encontré la sesión de Codex u OpenCode para este directorio. Comprueba el identificador o usa --session <id>.',
   )
   process.exit(2)
 }
 
-const rows = db
-  .query(
-    "select p.data, m.seq, p.ordinal from session_part p join session_message m on m.id = p.message_id where p.session_id = ? and p.type = 'tool' order by m.seq, p.ordinal",
-  )
-  .all(session.id)
+const rows =
+  codex?.rows ??
+  db
+    .query(
+      "select p.data, m.seq, p.ordinal from session_part p join session_message m on m.id = p.message_id where p.session_id = ? and p.type = 'tool' order by m.seq, p.ordinal",
+    )
+    .all(session.id)
 
 const statePath = resolve(
   process.env.TMPDIR ?? '/tmp',
@@ -67,9 +79,27 @@ const statePath = resolve(
   `argent-guard-${session.id}.json`,
 )
 let lastSeq = 0
+let priorTreeState
+if (codex && !reset && existsSync(statePath)) {
+  let saved
+  try {
+    saved = JSON.parse(readFileSync(statePath, 'utf8'))
+  } catch {
+    console.error('argent-guard: watermark ilegible; revisa el historial antes de usar --reset.')
+    process.exit(2)
+  }
+  if (saved.source && saved.source !== codex.path) {
+    console.error(
+      `argent-guard: cambió el rollout de Codex desde ${saved.source} a ${codex.path}; revisa los dos archivos antes de usar --reset.`,
+    )
+    process.exit(2)
+  }
+}
 if (!all && !reset && existsSync(statePath)) {
   try {
-    lastSeq = JSON.parse(readFileSync(statePath, 'utf8')).lastSeq ?? 0
+    const saved = JSON.parse(readFileSync(statePath, 'utf8'))
+    lastSeq = saved.source === (codex?.path ?? 'opencode') ? (saved.lastSeq ?? 0) : 0
+    if (codex && lastSeq) priorTreeState = saved.treeState
   } catch {
     lastSeq = 0
   }
@@ -90,6 +120,10 @@ try {
   }
 }
 if (!audited.length && !all) {
+  if (expectedSerial && !myLocks.some((lock) => lock.serial === expectedSerial)) {
+    console.error(`argent-guard: ${expectedSerial} no tiene device-lock de esta sesión.`)
+    process.exit(1)
+  }
   console.log(
     'argent-guard: sin actividad nueva desde el último chequeo. Nada que revisar.' +
       (myLocks.length
@@ -101,8 +135,9 @@ if (!audited.length && !all) {
 
 const CALL_RE =
   /tools\s*(?:\.\s*argent\s*\.\s*|\.\s*argent\s*\[\s*["']|\[\s*["']argent["']\s*\]\s*\[\s*["'])([A-Za-z0-9_-]+)/g
+const CLI_CALL_RE = /\bargent\s+run\s+([a-z][a-z0-9-]*)(?![\w-])/g
 const SLEEP_RE = /\bsleep\s+([\d.]+)/g
-const RAW_TAP_RE = /\badb\s+shell\s+input\s+(tap|swipe)\b/g
+const RAW_TAP_RE = /\badb\s+(?:-s\s+\S+\s+)?shell\s+input\s+(tap|swipe)\b/g
 
 const SCREEN_ACTIONS = new Set([
   'gesture-tap',
@@ -145,9 +180,9 @@ const errors = []
 const warnings = []
 const sleepSamples = []
 const rawSamples = []
-let consecutiveDescribes = 0
-let lastReturnedTree = false
-let lastAction = 'inicio'
+let consecutiveDescribes = priorTreeState?.consecutiveDescribes ?? 0
+let lastReturnedTree = priorTreeState?.lastReturnedTree ?? false
+let lastAction = priorTreeState?.lastAction ?? 'inicio'
 
 function describeContext(seq) {
   return `mensaje ${seq}`
@@ -162,18 +197,32 @@ for (const row of audited) {
   }
   const name = data?.name
   const input = data?.state?.input ?? {}
-  const code =
+  const rawCode =
     name === 'execute'
       ? String(input.code ?? '')
       : name === 'shell'
         ? String(input.command ?? '')
         : ''
+  if (!rawCode) continue
+  const commands = codex ? codexShellCommands(rawCode) : [rawCode]
+  const code = commands.join('\n')
   if (!code) continue
-  auditedCodes.push(code)
+  auditedCodes.push(...commands)
 
   const events = []
   for (const m of code.matchAll(CALL_RE))
     events.push({ idx: m.index ?? 0, kind: 'call', name: m[1] })
+  if (codex) {
+    for (const command of commands) {
+      if (/\s--help\b/.test(command)) continue
+      for (const m of command.matchAll(CLI_CALL_RE))
+        events.push({
+          idx: (code.indexOf(command) || 0) + (m.index ?? 0),
+          kind: 'call',
+          name: m[1],
+        })
+    }
+  }
   for (const m of code.matchAll(SLEEP_RE))
     events.push({ idx: m.index ?? 0, kind: 'sleep', secs: Number(m[1]) })
   for (const m of code.matchAll(RAW_TAP_RE))
@@ -256,6 +305,14 @@ function validSerialToken(t) {
 }
 const serialsUsed = new Set()
 for (const code of auditedCodes) {
+  if (
+    codex &&
+    (/\s--help\b/.test(code) ||
+      /\bargent\s+run\s+(?:list-devices|release-device|boot-device)\b/.test(code))
+  )
+    continue
+  if (codex && !/\b(?:argent\s+(?:run|e2e)|adb|bun\s+run\s+android)\b/.test(code)) continue
+  if (/\bbun\s+run\s+android\b/.test(code)) deviceCalls += 1
   if (/\bargent\s+e2e\s+run\b/.test(code)) deviceCalls += 1
   if (/\badb\s+(?:-s\s+\S+\s+)?(?:shell|push|pull|install|logcat|exec-out)\b/.test(code))
     deviceCalls += 1
@@ -272,6 +329,9 @@ for (const code of auditedCodes) {
   }
 }
 const mySerials = new Set(myLocks.map((l) => l.serial))
+if (expectedSerial && !mySerials.has(expectedSerial)) {
+  errors.push(`Dispositivo ${expectedSerial} sin device-lock de esta sesión.`)
+}
 if (deviceCalls > 0 || serialsUsed.size > 0) {
   if (!myLocks.length) {
     errors.push(
@@ -318,7 +378,16 @@ if (watermarkAdvanced) {
   mkdirSync(dirname(statePath), { recursive: true })
   writeFileSync(
     statePath,
-    JSON.stringify({ lastSeq: maxSeq, updatedAt: new Date().toISOString() }, null, 2),
+    JSON.stringify(
+      {
+        lastSeq: maxSeq,
+        source: codex?.path ?? 'opencode',
+        updatedAt: new Date().toISOString(),
+        ...(codex ? { treeState: { consecutiveDescribes, lastReturnedTree, lastAction } } : {}),
+      },
+      null,
+      2,
+    ),
   )
 }
 
