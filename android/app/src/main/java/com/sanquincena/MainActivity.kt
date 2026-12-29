@@ -4,6 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.os.Build
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import com.margelo.nitro.app.messageinbox.InboxPromptBridge
 import com.margelo.nitro.app.messageinbox.MessageInboxResumeBridge
 import com.margelo.nitro.app.messageinbox.TextShareBridge
@@ -22,6 +25,31 @@ class MainActivity : NitroActivity() {
     private const val DEV_SERVER_URL_EXTRA = "NitroUIDevServerURL"
     /** Set by an inbox prompt body so JS opens the inbox instead of the home screen. */
     private const val INBOX_OPEN_EXTRA = "com.sanquincena.inbox.OPEN"
+    private const val EXIT_BACK_WINDOW_MS = 2_000L
+  }
+
+  private var lastExitBackAt: Long? = null
+  private var exitToast: Toast? = null
+  private val exitBackCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val now = SystemClock.elapsedRealtime()
+      val previous = lastExitBackAt
+      if (previous != null && now - previous <= EXIT_BACK_WINDOW_MS) {
+        clearExitBackPrompt()
+        // Let Android perform its normal task/back behavior on the second press.
+        isEnabled = false
+        try {
+          onBackPressedDispatcher.onBackPressed()
+        } finally {
+          isEnabled = true
+        }
+      } else {
+        lastExitBackAt = now
+        exitToast?.cancel()
+        exitToast = Toast.makeText(this@MainActivity, "Pulsa Atrás otra vez para salir", Toast.LENGTH_SHORT)
+        exitToast?.show()
+      }
+    }
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,6 +59,9 @@ class MainActivity : NitroActivity() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
       SanQuincenaApplication.applyStoredNightMode(this)
     }
+    // Keep this fallback at the bottom of the Activity's dispatcher for its entire lifetime.
+    // A lifecycle-bound callback is re-added on START after NitroUI's fragment callbacks.
+    onBackPressedDispatcher.addCallback(exitBackCallback)
     super.onCreate(savedInstanceState)
     // The share sheet opens SanQuincena here; the bridge imports the images off
     // the main thread and queues them for JS. Text/shortcut bridges run first:
@@ -91,9 +122,16 @@ class MainActivity : NitroActivity() {
   }
 
   override fun onStop() {
+    clearExitBackPrompt()
     InboxPromptBridge.setAppForeground(this, false)
     QuickAddOverlayService.broadcastAppForeground(this, false)
     super.onStop()
+  }
+
+  private fun clearExitBackPrompt() {
+    lastExitBackAt = null
+    exitToast?.cancel()
+    exitToast = null
   }
 
   /**
