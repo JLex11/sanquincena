@@ -595,7 +595,9 @@ function MovimientosYBolsillosScreenContent({
     if (suggestions.length > 0) {
       items.push({ type: 'section', key: 'suggestions', data: { key: 'suggestions' } })
     }
-    items.push({ type: 'section', key: 'control', data: { key: 'control' } })
+    if (state.rules.some((rule) => rule.kind === 'expense')) {
+      items.push({ type: 'section', key: 'control', data: { key: 'control' } })
+    }
     if (!needsReview) items.push({ type: 'section', key: 'capture', data: { key: 'capture' } })
     return items
   }, [filteredRules, state, suggestions, split, needsReview])
@@ -836,6 +838,40 @@ function MovimientosYBolsillosScreenContent({
                     pocketNameFor={pocketNameFor}
                   />
                 ) : null}
+                <ControlRow
+                  icon="chart"
+                  title={
+                    spendingLimitSummary(budgetOverview)
+                      ? 'Límites de gasto'
+                      : 'Definir límites de gasto'
+                  }
+                  summary={spendingLimitSummary(budgetOverview)}
+                  over={budgetOverview?.overCount ?? 0}
+                  onPress={openControl}
+                />
+                <ControlRow
+                  icon="calendar"
+                  title="Suscripciones"
+                  summary={
+                    annualSubscriptions
+                      ? subscriptionsStacked
+                        ? undefined
+                        : `${formatCOP(annualSubscriptions / 12)}/mes · ${formatCOP(annualSubscriptions)}/año estimados`
+                      : subscriptions.length
+                        ? 'Revisar posibles suscripciones'
+                        : 'Ver calendario y añadir cobros'
+                  }
+                  summaryLines={
+                    annualSubscriptions && subscriptionsStacked
+                      ? [
+                          `${formatCOP(annualSubscriptions / 12)}/mes`,
+                          `${formatCOP(annualSubscriptions)}/año estimados`,
+                        ]
+                      : undefined
+                  }
+                  tabular={annualSubscriptions > 0}
+                  onPress={() => navigation.navigate('ControlSheet', { section: 'subscriptions' })}
+                />
                 <Text
                   {...typography.headlineMd}
                   color={colors.onSurface}
@@ -951,40 +987,8 @@ function MovimientosYBolsillosScreenContent({
           )
 
         case 'control': {
-          const over = budgetOverview?.overCount ?? 0
-          const summary = spendingLimitSummary(budgetOverview)
           return (
             <View layout={{ gap: spacing.sm, paddingTop: spacing.xl, paddingHorizontal: inset }}>
-              <ControlRow
-                icon="chart"
-                title={summary ? 'Límites de gasto' : 'Definir límites de gasto'}
-                summary={summary}
-                over={over}
-                onPress={openControl}
-              />
-              <ControlRow
-                icon="calendar"
-                title="Suscripciones"
-                summary={
-                  annualSubscriptions
-                    ? subscriptionsStacked
-                      ? undefined
-                      : `${formatCOP(annualSubscriptions / 12)}/mes · ${formatCOP(annualSubscriptions)}/año estimados`
-                    : subscriptions.length
-                      ? 'Revisar posibles suscripciones'
-                      : 'Ver calendario y añadir cobros'
-                }
-                summaryLines={
-                  annualSubscriptions && subscriptionsStacked
-                    ? [
-                        `${formatCOP(annualSubscriptions / 12)}/mes`,
-                        `${formatCOP(annualSubscriptions)}/año estimados`,
-                      ]
-                    : undefined
-                }
-                tabular={annualSubscriptions > 0}
-                onPress={() => navigation.navigate('ControlSheet', { section: 'subscriptions' })}
-              />
               {state.rules.some((rule) => rule.kind === 'expense') ? (
                 <AssistantLink query="expenses" />
               ) : null}

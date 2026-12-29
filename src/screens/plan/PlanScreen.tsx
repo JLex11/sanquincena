@@ -340,6 +340,7 @@ function ForecastDetail({
 }
 
 function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
+  const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const projection = useProjection()
   const simulated = useSimulatedProjection()
   const simulation = useFinancialSimulation()
@@ -571,6 +572,17 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
           }
         />
       ) : null}
+      <Button
+        title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
+        accessibilityLabel={
+          simulation.enabled
+            ? 'Editar escenario de la proyección'
+            : 'Simular un cambio en la proyección'
+        }
+        variant="ghost"
+        layout={{ minHeight: 44 }}
+        onPress={() => navigation.navigate('WhatIfSheet')}
+      />
     </View>
   )
 }
@@ -701,7 +713,6 @@ function PlanScreenContent() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
-  const simulation = useFinancialSimulation()
   const [moreTools, setMoreTools] = useState(false)
   const projection = useProjection()
   const todayISO = useTodayISO()
@@ -774,6 +785,14 @@ function PlanScreenContent() {
   const showCreditSimulatorAction = !advanced || !count
   const extraToolsCount =
     (showPlanPaymentAction ? 1 : 0) + (showCreditSimulatorAction ? 1 : 0) + inactiveTools.length
+  const hiddenToolNames = [
+    ...inactiveTools.map((tool) => tool.title),
+    ...(showPlanPaymentAction ? ['Plan de pago'] : []),
+    ...(showCreditSimulatorAction ? ['Simular crédito'] : []),
+  ]
+  const hiddenToolPreview = `${hiddenToolNames.slice(0, 3).join(' · ')}${
+    hiddenToolNames.length > 3 ? ` · y ${hiddenToolNames.length - 3} más` : ''
+  }`
   const extraTools = (
     <>
       {showPlanPaymentAction ? (
@@ -886,38 +905,29 @@ function PlanScreenContent() {
                   accessibilityLabel={
                     moreTools
                       ? 'Ocultar herramientas adicionales'
-                      : 'Mostrar herramientas adicionales'
+                      : `Mostrar herramientas adicionales: ${hiddenToolPreview}`
                   }
                   variant="ghost"
                   layout={{ minHeight: 44 }}
                   onPress={() => setMoreTools((value) => !value)}
                 />
+                {!moreTools ? (
+                  <Text
+                    {...typography.bodySm}
+                    color={colors.onSurfaceVariant}
+                    textAlign="center"
+                    layout={{ paddingBottom: spacing.sm }}
+                  >
+                    {hiddenToolPreview}
+                  </Text>
+                ) : null}
                 {moreTools ? extraTools : null}
               </>
             ) : null}
           </ConnectedSurface>
         }
       />
-      <FloatingHeader
-        title="Plan"
-        scroll={header}
-        blurSourceRef={contentRef}
-        actions={
-          advanced || simulation.enabled
-            ? {
-                items: [
-                  {
-                    id: 'simulate',
-                    label: simulation.enabled ? 'Editar escenario' : 'Simular un cambio',
-                    icon: 'sliders',
-                    selected: simulation.enabled,
-                    onPress: () => navigation.navigate('WhatIfSheet'),
-                  },
-                ],
-              }
-            : undefined
-        }
-      />
+      <FloatingHeader title="Plan" scroll={header} blurSourceRef={contentRef} />
     </View>
   )
 }

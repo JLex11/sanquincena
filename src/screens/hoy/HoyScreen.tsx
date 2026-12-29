@@ -86,6 +86,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { PaymentWarning } from './PaymentHistogram'
 import { firstUnfundedPayments, paymentHistogram } from './paymentHistogramModel'
@@ -641,18 +642,35 @@ function ActionRow({
   )
 }
 
-function InboxRow({ onOpen }: { onOpen: () => void }) {
+function PendingReviewRows({
+  onOpenInbox,
+  onOpenReceipts,
+}: {
+  onOpenInbox: () => void
+  onOpenReceipts: () => void
+}) {
   const { pendingCount } = useInbox()
+  const { openCount } = useReceipts()
   const { colors, spacing } = useTheme()
-  if (pendingCount <= 0) return null
+  if (pendingCount <= 0 && openCount <= 0) return null
   return (
     <View layout={{ gap: spacing.md, marginBottom: spacing.md }}>
-      <ActionRow
-        title="Bandeja"
-        icon="mail"
-        detail={pendingCount === 1 ? '1 mensaje bancario' : `${pendingCount} mensajes bancarios`}
-        onPress={onOpen}
-      />
+      {pendingCount > 0 ? (
+        <ActionRow
+          title="Bandeja"
+          icon="mail"
+          detail={pendingCount === 1 ? '1 mensaje bancario' : `${pendingCount} mensajes bancarios`}
+          onPress={onOpenInbox}
+        />
+      ) : null}
+      {openCount > 0 ? (
+        <ActionRow
+          title="Comprobantes"
+          icon="receipt"
+          detail={`${openCount} ${openCount === 1 ? 'pendiente' : 'pendientes'}`}
+          onPress={onOpenReceipts}
+        />
+      ) : null}
       <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
     </View>
   )
@@ -1125,7 +1143,10 @@ function HoyScreenContent() {
                 onOpenCommitment={openCommitment}
                 onOpenTimeline={openTimeline}
               />
-              <InboxRow onOpen={() => rootNavigation.navigate('BandejaSheet')} />
+              <PendingReviewRows
+                onOpenInbox={() => rootNavigation.navigate('BandejaSheet')}
+                onOpenReceipts={() => rootNavigation.navigate('Comprobantes')}
+              />
               <Agenda
                 payments={payments}
                 onOpenHistory={() => navigation.navigate('Historial')}
