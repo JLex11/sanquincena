@@ -17,6 +17,7 @@ import com.margelo.nitro.app.reminders.ReminderResumeBridge
 import com.margelo.nitro.app.sidebarback.SidebarBackBridge
 import com.margelo.nitro.app.receiptscanner.ReceiptShareBridge
 import com.margelo.nitro.app.systemassistant.SystemAssistantResumeBridge
+import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitroui.runtime.NitroActivity
 
 class MainActivity : NitroActivity() {
@@ -29,6 +30,7 @@ class MainActivity : NitroActivity() {
   }
 
   private var lastExitBackAt: Long? = null
+  private var replaced = false
   private var exitToast: Toast? = null
   private val exitBackCallback = object : OnBackPressedCallback(true) {
     override fun handleOnBackPressed() {
@@ -53,6 +55,7 @@ class MainActivity : NitroActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    releaseFinishingHost()
     // SanQuincenaApplication.onCreate() already sets the night mode before
     // attachBaseContext() runs; re-sync here in case preferences changed while
     // the process stayed alive without an Activity.
@@ -123,9 +126,28 @@ class MainActivity : NitroActivity() {
 
   override fun onStop() {
     clearExitBackPrompt()
-    InboxPromptBridge.setAppForeground(this, false)
-    QuickAddOverlayService.broadcastAppForeground(this, false)
+    if (!replaced) {
+      InboxPromptBridge.setAppForeground(this, false)
+      QuickAddOverlayService.broadcastAppForeground(this, false)
+    }
     super.onStop()
+  }
+
+  private fun releaseFinishingHost() {
+    // A launcher CLEAR_TASK can create the replacement before Android destroys
+    // the outgoing singleTask instance. Configuration changes retain their session.
+    val previous = try {
+      AndroidHost.activity as? MainActivity ?: return
+    } catch (_: IllegalStateException) {
+      // AndroidHost has no attached Activity on a cold start.
+      return
+    }
+    if (!previous.isFinishing || previous.isChangingConfigurations) return
+    previous.replaced = true
+    AndroidHost.detach(previous, preserve = false)
+    // NitroSession.onCleared clears the process-wide JS root. Run it now so
+    // the outgoing Activity's delayed destruction cannot clear the new root.
+    previous.viewModelStore.clear()
   }
 
   private fun clearExitBackPrompt() {
