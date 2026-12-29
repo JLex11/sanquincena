@@ -5,6 +5,7 @@ import type { InboxItem } from '../inbox/inboxItem'
 import { draftFor } from '../inbox/interpret'
 import type { TransactionObservation } from '../inbox/types'
 import { setOccurrencePaid } from '../occurrencePayment'
+import { analyzeReceipt } from '../receipt/pipeline'
 import { reconcileRealBalanceToday } from '../reconciliation'
 import { removeRecording } from '../recordedEdit'
 import { ruleOccurrenceEventFor } from '../ruleOccurrence'
@@ -70,6 +71,100 @@ function message(overrides: Partial<TransactionObservation> = {}, id = 'message'
     },
   }
 }
+function receipt() {
+  const analysis = analyzeReceipt({
+    text: 'ALMACENES EXITO S.A.\nNIT 890.900.608-9\nFecha 16/12/2026\nTOTAL $55.000\nEFECTIVO',
+    todayISO: today,
+    receivedAtISO: `${today}T14:00:00Z`,
+  })
+  if (analysis.status !== 'accepted') throw new Error('Expected a complete receipt')
+  return { id: 'scan', contentHash: 'scan-hash', status: 'review', analysis }
+}
+
+test('a pending receipt opens as a possible explanation only for its exact signed cash impact', () => {
+  const item = receipt()
+  const state = empty()
+  state.pockets[1]!.accountRef = '3001234567'
+  item.analysis.observation.accountLast4 = '4567'
+  const before = JSON.stringify(state)
+  expect(balanceReview(state, [], 'remunerated', -55000, today, [item])).toEqual([
+    {
+      kind: 'receipt',
+      title: item.analysis.draft.title,
+      dateISO: today,
+      amount: 55000,
+      itemId: 'scan',
+    },
+  ])
+  expect(balanceReview(state, [], 'operating', -55000, today, [item])).toEqual([])
+  expect(balanceReview(state, [], 'remunerated', -54999, today, [item])).toEqual([])
+  expect(balanceReview(state, [], 'remunerated', 55000, today, [item])).toEqual([])
+  expect(JSON.stringify(state)).toBe(before)
+  state.pockets[0]!.accountRef = '999994567'
+  expect(balanceReview(state, [], 'operating', -55000, today, [item])).toEqual([])
+  expect(balanceReview(state, [], 'remunerated', -55000, today, [item])).toEqual([])
+})
+
+test('receipt suggestions follow the review defaults for expense history and income', () => {
+  const item = receipt()
+  const title = item.analysis.draft.title
+  const first = buy(empty(), 'a', title, '2026-12-10', 'remunerated')
+  const state = buy(first, 'b', title, '2026-12-12', 'remunerated')
+  expect(balanceReview(state, [], 'remunerated', -55000, today, [item])[0]?.kind).toBe('receipt')
+  expect(balanceReview(state, [], 'operating', -55000, today, [item])).toEqual([])
+  item.analysis.observation.kind = 'income'
+  item.analysis.observation.direction = 'income'
+  item.analysis.draft.kind = 'income'
+  expect(balanceReview(state, [], 'operating', 55000, today, [item])[0]?.kind).toBe('receipt')
+})
+
+test('exclude resolved, ambiguous, noncash, duplicate and already reconciled receipts', () => {
+  const item = receipt()
+  const card = receipt()
+  card.analysis.observation.paymentMethod = 'Tarjeta crédito'
+  const uncertain = receipt()
+  uncertain.analysis.observation.dateSource = 'received'
+  const foreign = receipt()
+  foreign.analysis.observation.currency = 'USD'
+  const unresolved = receipt()
+  unresolved.analysis.observation.accountLast4 = '1111'
+  const ambiguous = receipt()
+  ambiguous.analysis.observation.warnings = ['date_ambiguous']
+  const damaged = JSON.parse('{"id":"broken","status":"review","analysis":{"status":"accepted"}}')
+  expect(
+    balanceReview(empty(), [], 'operating', -55000, today, [
+      damaged,
+      card,
+      uncertain,
+      foreign,
+      unresolved,
+      ambiguous,
+      { ...item, status: 'ignored' },
+      { ...item, status: 'registered' },
+      { ...item, duplicateOf: { kind: 'inbox', id: 'm' } },
+      { ...item, analysis: { ...item.analysis, status: 'review', reason: 'total_ambiguous' } },
+    ]),
+  ).toEqual([])
+  const adjusted = reconcileRealBalanceToday(
+    empty(),
+    { pocketBalances: { operating: -55000 } },
+    today,
+  )
+  for (const state of [adjusted, buy(empty(), 'a'), createEmptyFinancialState('2026-12-17')]) {
+    expect(balanceReview(state, [], 'operating', -55000, '2026-12-17', [item])).toEqual([])
+  }
+  expect(balanceReview(empty(), [], 'operating', -55000, '2027-01-15', [item])).toEqual([])
+  expect(balanceReview(empty(), [], 'operating', -55000, '2026-12-15', [item])).toEqual([])
+})
+
+test('a matching bank message is not also listed as an independent pending receipt', () => {
+  const item = receipt()
+  const inbox = message({ merchant: item.analysis.observation.merchant })
+  expect(
+    balanceReview(empty(), [inbox], 'operating', -55000, today, [item]).map((x) => x.kind),
+  ).toEqual(['inbox'])
+})
+
 test('only a matching editable second charge can explain a higher actual balance', () => {
   const first = buy(empty(), 'a')
   for (const state of [

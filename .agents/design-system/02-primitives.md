@@ -207,6 +207,7 @@
 | `options` | `ReadonlyArray<{ value: T; label: string; detail?: string }>` |
 | `value` | `T` |
 | `onChange` | `(value: T) => void` |
+| `onOpen` | `() => void` opcional. Permite quitar el foco del campo activo antes de desplegar el menú. |
 | `accessibilityLabel` | `string` (fallback: `label`) |
 | `hint` | `string` |
 | `layout` | paso directo |

@@ -98,7 +98,7 @@ describe('chat settlements', () => {
         upsertRule: unexpected,
         deleteRule: unexpected,
         toggleOccurrencePaid: unexpected,
-        payRuleOccurrence: unexpected,
+        registerPaidRule: unexpected,
         removeRecording: unexpected,
         reverseLastOccurrencePartialPayment: unexpected,
         markReceivableCollected: unexpected,

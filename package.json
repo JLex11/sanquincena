@@ -22,7 +22,8 @@
     "app-backdropblur": "workspace:*",
     "app-textinputkeyboard": "workspace:*",
     "app-sidebarback": "workspace:*",
-    "app-localassistantmodel": "workspace:*"
+    "app-localassistantmodel": "workspace:*",
+    "app-financialwritelock": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

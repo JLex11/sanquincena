@@ -1,4 +1,5 @@
 import { daysBetweenISO } from '../format'
+import { isEconomicMovement } from '../ledger'
 import type { LedgerEntry } from '../types'
 import { merchantKey } from './text'
 import type { ReceiptIdentity, ReceiptObservation } from './types'
@@ -37,11 +38,29 @@ export function findLedgerDuplicate(
   }
 
   return entries.find((entry) => {
-    if (entry.reversesId !== undefined) return false
+    if (!isEconomicMovement(entry) || entry.reversesId !== undefined) return false
     // A reversal leaves the original append-only entry in the ledger; it must
     // not keep flagging the movement after the undo.
     if (reversed.has(entry.id)) return false
     if (entry.amount !== signed) return false
     return Math.abs(daysBetweenISO(entry.effectiveDateISO, observation.occurredAtISO)) <= 1
   })
+}
+
+/** A matching adjustment is a reason to check cash impact, never proof of a purchase. */
+export function findReceiptAdjustment(
+  entries: readonly LedgerEntry[],
+  observation: Pick<ReceiptObservation, 'amount' | 'direction' | 'occurredAtISO'>,
+  pocketId: string,
+): LedgerEntry | undefined {
+  if (!observation.amount || observation.amount <= 0) return undefined
+  const signed = observation.direction === 'income' ? observation.amount : -observation.amount
+  return entries.find(
+    (entry) =>
+      entry.kind === 'balance_adjustment' &&
+      entry.cashAffected &&
+      entry.effectiveDateISO === observation.occurredAtISO &&
+      entry.pocketDeltas[pocketId] === signed &&
+      !entries.some((other) => other.reversesId === entry.id),
+  )
 }

@@ -36,6 +36,7 @@ import {
 import { findInboxLedgerDuplicate } from '../domain/inbox/ledgerDuplicate'
 import { analyzeMessage, reviewedBankResult } from '../domain/inbox/pipeline'
 import type { EngineResult, MessageEnvelope } from '../domain/inbox/types'
+import { financialWriteResult } from '../storage/financialSession'
 import { INBOX_KEY, loadInboxDocument, saveInboxDocument } from '../storage/inboxRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import { availableCollectionLinks, collectionIdsForReceipt } from './availableCollectionLinks'
@@ -95,6 +96,7 @@ export interface InboxConfirmOptions {
 export interface InboxContextValue {
   resetInbox: () => void
   items: InboxItem[]
+  currentInboxItems: () => readonly InboxItem[]
   settings: InboxSettings
   loaded: boolean
   pendingCount: number
@@ -344,7 +346,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     [persist, reloadFromStorage, todayISO],
   )
 
-  const confirm = useCallback(
+  const confirmItem = useCallback(
     (itemId: string, options?: InboxConfirmOptions): InboxConfirmResult => {
       reloadFromStorage()
       reloadFinancialState()
@@ -636,6 +638,12 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     ],
   )
 
+  const confirm = useCallback(
+    (id: string, options?: InboxConfirmOptions) =>
+      financialWriteResult(() => confirmItem(id, options)),
+    [confirmItem],
+  )
+
   const ignore = useCallback(
     (itemId: string) => {
       reloadFromStorage()
@@ -876,6 +884,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     persist(itemsRef.current, settingsRef.current, newestOpenAtISO)
   }, [persist])
 
+  const currentInboxItems = useCallback(() => itemsRef.current, [])
   const visibleItems = useMemo(
     () => items.map((item) => hideReversedLedgerMarker(item, displayedState)),
     [items, displayedState],
@@ -883,6 +892,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
   const value = useMemo<InboxContextValue>(
     () => ({
       items: visibleItems,
+      currentInboxItems,
       settings,
       loaded,
       pendingCount,
@@ -902,6 +912,7 @@ export function InboxProvider({ children, store: propStore }: InboxProviderProps
     }),
     [
       visibleItems,
+      currentInboxItems,
       settings,
       loaded,
       pendingCount,

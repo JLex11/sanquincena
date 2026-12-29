@@ -1,3 +1,4 @@
+import { FinancialWriteLock } from 'app-financialwritelock'
 import {
   createContext,
   type ReactNode,
@@ -96,7 +97,7 @@ import {
   restorePayment,
 } from '../domain/recordedEdit'
 import { deleteRuleFromState } from '../domain/ruleLifecycle'
-import { buildRuleOccurrenceEvent, ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
+import { ruleOccurrenceEventFor } from '../domain/ruleOccurrence'
 import type {
   AppPreferences,
   Budget,
@@ -136,14 +137,12 @@ import {
   type VehiclePaymentChoice,
 } from '../domain/vehicleGoalActions'
 import { activeVehicle, archiveVehicleFromState, normalizePlate } from '../domain/vehicles'
+import { createFinancialSession, FinancialWriteConflict } from '../storage/financialSession'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   DEFAULT_PREFERENCES,
-  FINANCIAL_STATE_KEY,
-  loadFinancialState,
   loadPreferences,
   loadProfileName,
-  normalizeLoadedFinancialState,
   PREFERENCES_KEY,
   PROFILE_NAME_KEY,
   RECOVERY_STATE_KEY,
@@ -198,6 +197,7 @@ import {
   YearProjectionContext,
 } from './financialSelectors'
 import { registeredCollectionIds, removeRegisteredCollection } from './movementRegistry'
+import { createRegisterPaidRule } from './registerPaidRule'
 import { clearSheetDrafts } from './sheetDrafts'
 import { forTransferMatching } from './transferAssociations'
 
@@ -205,7 +205,6 @@ const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
 
 /** Keys whose last raw string is remembered so reloadFromStorage can skip no-op reloads. */
 const RELOAD_TRACKED_KEYS = [
-  FINANCIAL_STATE_KEY,
   PREFERENCES_KEY,
   PROFILE_NAME_KEY,
   RECOVERY_STATE_KEY,
@@ -275,7 +274,7 @@ export function FinancialStoreProvider({
   computeProjections = true,
 }: FinancialStoreProviderProps) {
   const lastRawRef = useRef<Map<string, string | undefined>>(new Map())
-  const storeRef = useRef<SyncKeyValueStore | null>(null)
+  const storeRef = useRef<ReturnType<typeof createFinancialSession> | null>(null)
   if (storeRef.current === null) {
     const baseStore = propStore ?? createMMKVStore(DEFAULT_MMKV_STORE_ID)
     const knownRaw = lastRawRef.current
@@ -286,11 +285,11 @@ export function FinancialStoreProvider({
       getString: (key) => baseStore.getString(key),
       set: (key, value) => {
         baseStore.set(key, value)
-        knownRaw.set(key, value)
+        if (knownRaw.has(key)) knownRaw.set(key, value)
       },
       remove: (key) => {
         baseStore.remove(key)
-        knownRaw.set(key, undefined)
+        if (knownRaw.has(key)) knownRaw.set(key, undefined)
       },
       clearAll: () => {
         baseStore.clearAll()
@@ -299,9 +298,9 @@ export function FinancialStoreProvider({
       },
     }
     for (const key of RELOAD_TRACKED_KEYS) knownRaw.set(key, baseStore.getString(key))
-    storeRef.current = trackedStore
+    storeRef.current = createFinancialSession(trackedStore, new FinancialWriteLock())
   }
-  const getStore = useCallback((): SyncKeyValueStore => storeRef.current!, [])
+  const getStore = useCallback((): SyncKeyValueStore => storeRef.current!.store, [])
   const readRecoveryRawJson = useCallback(
     (): string | undefined => getStore().getString(RECOVERY_STATE_KEY),
     [getStore],
@@ -319,13 +318,7 @@ export function FinancialStoreProvider({
     return () => clearInterval(timer)
   }, [propTodayISO])
 
-  const [state, setState] = useState<FinancialState>(() => {
-    const loaded = loadFinancialState(getStore(), todayISO)
-    const normalized = normalizeLoadedFinancialState(loaded, todayISO)
-    const synced = syncVehicleGoals(normalized.state, todayISO)
-    if (normalized.changed || synced !== normalized.state) saveFinancialState(getStore(), synced)
-    return synced
-  })
+  const [state, setState] = useState<FinancialState>(() => storeRef.current!.load(todayISO))
   const [preferences, setPreferences] = useState<AppPreferences>(() => loadPreferences(getStore()))
   const [profileName, setProfileNameState] = useState<string>(() => loadProfileName(getStore()))
   const [hasRecoveryDocument, setHasRecoveryDocument] = useState<boolean>(
@@ -354,6 +347,19 @@ export function FinancialStoreProvider({
   activeScenarioNameRef.current = activeScenarioName
   const stateRef = useRef<FinancialState>(state)
   const prefsRef = useRef<AppPreferences>(preferences)
+  const [notice, setNotice] = useState<{
+    base: FinancialState
+    message: string
+    undo?: () => void
+  }>()
+  const refreshFinancialState = useCallback(() => {
+    const synced = storeRef.current!.load(todayISO)
+    stateRef.current = synced
+    setState(synced)
+    setStateRevision((value) => value + 1)
+    setNumericError(undefined)
+    return synced
+  }, [todayISO])
 
   const commitState = useCallback(
     (
@@ -386,11 +392,14 @@ export function FinancialStoreProvider({
         setStateRevision((value) => value + 1)
         return next
       } catch (error) {
+        if (error instanceof FinancialWriteConflict) {
+          setNotice({ base: refreshFinancialState(), message: error.message })
+        }
         if (error instanceof RangeError) setNumericError(error.message)
         throw error
       }
     },
-    [getStore, todayISO],
+    [getStore, refreshFinancialState, todayISO],
   )
 
   /**
@@ -419,7 +428,7 @@ export function FinancialStoreProvider({
       const knownRaw = lastRawRef.current
       const rawChanged = (key: string, raw: string | undefined): boolean =>
         !knownRaw.has(key) || knownRaw.get(key) !== raw
-      const financialChanged = rawChanged(FINANCIAL_STATE_KEY, store.getString(FINANCIAL_STATE_KEY))
+      const financialChanged = storeRef.current!.changed()
       const preferencesChanged = rawChanged(PREFERENCES_KEY, store.getString(PREFERENCES_KEY))
       const profileNameChanged = rawChanged(PROFILE_NAME_KEY, store.getString(PROFILE_NAME_KEY))
       const scenariosChanged = rawChanged(
@@ -437,17 +446,7 @@ export function FinancialStoreProvider({
         // saving): skip JSON.parse, setState and the revision bump entirely.
         return
       }
-      if (financialChanged) {
-        const loaded = loadFinancialState(store, todayISO)
-        const normalized = normalizeLoadedFinancialState(loaded, todayISO)
-        // Resume must not rewrite a document that loaded without normalization.
-        const synced = syncVehicleGoals(normalized.state, todayISO)
-        if (normalized.changed || synced !== normalized.state) saveFinancialState(store, synced)
-        stateRef.current = synced
-        setState(synced)
-        setStateRevision((value) => value + 1)
-        setNumericError(undefined)
-      }
+      if (financialChanged) refreshFinancialState()
       if (preferencesChanged) {
         const nextPreferences = loadPreferences(store)
         prefsRef.current = nextPreferences
@@ -477,7 +476,7 @@ export function FinancialStoreProvider({
       if (error instanceof RangeError) setNumericError(error.message)
       else throw error
     }
-  }, [getStore, todayISO])
+  }, [getStore, refreshFinancialState])
 
   useEffect(() => {
     try {
@@ -495,10 +494,14 @@ export function FinancialStoreProvider({
       }
       setNumericError(undefined)
     } catch (error) {
+      if (error instanceof FinancialWriteConflict) {
+        refreshFinancialState()
+        return
+      }
       if (!(error instanceof RangeError)) throw error
       setNumericError(error.message)
     }
-  }, [getStore, todayISO])
+  }, [getStore, refreshFinancialState, todayISO])
 
   const commitPreferences = useCallback(
     (updater: (prev: AppPreferences) => AppPreferences): AppPreferences => {
@@ -764,7 +767,12 @@ export function FinancialStoreProvider({
         return { ok: false, error: 'El rendimiento del respaldo supera el límite numérico seguro.' }
       }
       const included = includeAllInProjection(accrued)
-      commitState(() => included, true)
+      try {
+        commitState(() => included, true)
+      } catch (error) {
+        if (error instanceof FinancialWriteConflict) return { ok: false, error: error.message }
+        throw error
+      }
       clearSheetDrafts()
       setNumericError(undefined)
       if (parsed.preferences) {
@@ -787,7 +795,13 @@ export function FinancialStoreProvider({
   )
 
   const resetFinancialData = useCallback(() => {
-    const empty = resetRepository(getStore(), todayISO)
+    let empty: FinancialState
+    try {
+      empty = resetRepository(getStore(), todayISO)
+    } catch (error) {
+      if (error instanceof FinancialWriteConflict) refreshFinancialState()
+      throw error
+    }
     clearSheetDrafts()
     stateRef.current = empty
     setNumericError(undefined)
@@ -801,7 +815,7 @@ export function FinancialStoreProvider({
     setHasRecoveryDocument(false)
 
     resetScenarios()
-  }, [getStore, resetScenarios, todayISO])
+  }, [getStore, refreshFinancialState, resetScenarios, todayISO])
 
   const reconcileBalanceToday = useCallback(
     (input: ReconcileBalanceInput) => {
@@ -823,11 +837,6 @@ export function FinancialStoreProvider({
     [commitState],
   )
 
-  const [notice, setNotice] = useState<{
-    base: FinancialState
-    message: string
-    undo?: () => void
-  }>()
   useEffect(() => {
     if (!notice) return
     if (notice.base !== state) {
@@ -1015,41 +1024,15 @@ export function FinancialStoreProvider({
     [commitState, offerUndo, todayISO],
   )
 
-  const payRuleOccurrence = useCallback(
-    (
-      ruleId: string,
-      dateISO: string,
-      effectiveDateISO?: string,
-    ): { ok: boolean; error?: string } => {
-      if (
-        stateRef.current.goals?.some((g) => g.status === 'active' && g.vehicleRuleId === ruleId)
-      ) {
-        return toggleOccurrencePaid(`${ruleId}:${dateISO}`, true, true, effectiveDateISO)
-      }
-      let failure: string | undefined
-      commitState((prev) => {
-        const rule = prev.rules.find((item) => item.id === ruleId)
-        if (!rule) {
-          failure = 'No se encontró el movimiento que se quería pagar.'
-          return prev
-        }
-        const event = buildRuleOccurrenceEvent(rule, dateISO)
-        if (!event) {
-          failure = 'La fecha no corresponde a una ocurrencia del movimiento.'
-          return prev
-        }
-        return setOccurrencePaid(
-          prev,
-          `${ruleId}:${dateISO}`,
-          true,
-          event,
-          true,
-          effectiveDateISO ?? todayISO,
-        )
-      })
-      return failure ? { ok: false, error: failure } : { ok: true }
-    },
-    [commitState, todayISO, toggleOccurrencePaid],
+  const registerPaidRule = useMemo(
+    () =>
+      createRegisterPaidRule(
+        () => stateRef.current,
+        commitAccruedAction,
+        todayISO,
+        () => generateEntityId('rule'),
+      ),
+    [commitAccruedAction, todayISO],
   )
 
   const registerOccurrencePartialPayment = useCallback(
@@ -2839,7 +2822,7 @@ export function FinancialStoreProvider({
       offerRecordingUndo,
       setPaidExpenseCategory,
       toggleOccurrencePaid,
-      payRuleOccurrence,
+      registerPaidRule,
       registerOccurrencePartialPayment,
       reverseLastOccurrencePartialPayment,
       setOccurrenceException,
@@ -2922,7 +2905,7 @@ export function FinancialStoreProvider({
       offerRecordingUndo,
       setPaidExpenseCategory,
       toggleOccurrencePaid,
-      payRuleOccurrence,
+      registerPaidRule,
       registerOccurrencePartialPayment,
       reverseLastOccurrencePartialPayment,
       setOccurrenceException,

@@ -28,7 +28,7 @@ export function SystemAssistantSync() {
   const projection = useProjection()
   const todayISO = useTodayISO()
   const stateRevision = useStateRevision()
-  const { upsertRule, payRuleOccurrence, payDebtInstallment, recordExtraDebtPayment } =
+  const { upsertRule, registerPaidRule, payDebtInstallment, recordExtraDebtPayment } =
     useFinancialActions()
 
   const assistant = useMemo(() => new SystemAssistant(), [])
@@ -40,13 +40,13 @@ export function SystemAssistantSync() {
   todayRef.current = todayISO
   const actionsRef = useRef({
     upsertRule,
-    payRuleOccurrence,
+    registerPaidRule,
     payDebtInstallment,
     recordExtraDebtPayment,
   })
   actionsRef.current = {
     upsertRule,
-    payRuleOccurrence,
+    registerPaidRule,
     payDebtInstallment,
     recordExtraDebtPayment,
   }
@@ -61,10 +61,10 @@ export function SystemAssistantSync() {
       for (const command of commands) {
         if (command.type === 'register_movement') {
           const draft = commandToRuleDraft(command)
-          const rule = actionsRef.current.upsertRule(toRuleInput(draft, todayRef.current))
+          const input = toRuleInput(draft, todayRef.current)
           if (command.affectBalance) {
-            actionsRef.current.payRuleOccurrence(rule.id, command.dateISO, command.dateISO)
-          }
+            if (!actionsRef.current.registerPaidRule(input, true).ok) continue
+          } else actionsRef.current.upsertRule(input)
           recordRegisteredMovement({
             amount: command.kind === 'income' ? command.amount : -command.amount,
             occurredAtISO: command.dateISO,

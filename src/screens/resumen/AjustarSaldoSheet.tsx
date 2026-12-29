@@ -1,7 +1,7 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
-import { MoneyInput } from '../../components/MoneyInput'
+import { useMemo, useRef, useState } from 'react'
+import { MoneyInput, type MoneyInputHandle } from '../../components/MoneyInput'
 import {
   Button,
   Card,
@@ -38,6 +38,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useInboxOptional } from '../../state/InboxStore'
+import { useReceiptsOptional } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { useSheetDraft } from '../useSheetDraft'
 import { coverTransfer, recentPocketDebits } from './pocketReview'
@@ -75,6 +76,9 @@ export function AjustarSaldoSheet() {
   const route = useRoute<ScreenRouteProp<RootStackParamList, 'AjustarSaldoSheet'>>()
   const focusId = route.params?.pocketId
   const inbox = useInboxOptional()
+  const receipts = useReceiptsOptional()
+  const totalField = useRef<MoneyInputHandle>(null)
+  const pocketFields = useRef(new Map<PocketId, MoneyInputHandle>())
 
   const pockets = useMemo(
     () => activePockets(state).filter((p) => focusId === undefined || p.id === focusId),
@@ -128,13 +132,27 @@ export function AjustarSaldoSheet() {
   const reviews = useMemo(
     () =>
       singleId && !incomplete
-        ? balanceReview(state, inbox?.items ?? [], singleId, preview.delta, todayISO)
+        ? balanceReview(
+            state,
+            inbox?.items ?? [],
+            singleId,
+            preview.delta,
+            todayISO,
+            receipts?.items,
+          )
         : [],
-    [state, inbox?.items, singleId, incomplete, preview.delta, todayISO],
+    [state, inbox?.items, receipts?.items, singleId, incomplete, preview.delta, todayISO],
   )
   const choices = reviews.map((item) => ({
     ...item,
-    key: item.kind === 'duplicate' ? `duplicate:${item.occurrenceKey}` : `inbox:${item.itemId}`,
+    key:
+      item.kind === 'duplicate' ? `duplicate:${item.occurrenceKey}` : `${item.kind}:${item.itemId}`,
+    label:
+      item.kind === 'duplicate'
+        ? 'Posible duplicado'
+        : item.kind === 'receipt'
+          ? 'Comprobante'
+          : 'Mensaje',
   }))
   const review = choices.find((item) => item.key === selection)
 
@@ -166,6 +184,11 @@ export function AjustarSaldoSheet() {
     if (review?.kind === 'inbox') {
       resetChoice()
       navigation.navigate('AnalizarMensajeSheet', { inboxItemId: review.itemId })
+      return
+    }
+    if (review?.kind === 'receipt') {
+      resetChoice()
+      navigation.navigate('ComprobanteReviewSheet', { itemId: review.itemId })
       return
     }
     try {
@@ -210,6 +233,7 @@ export function AjustarSaldoSheet() {
 
   const actionTitle = () => {
     if (review?.kind === 'inbox') return 'Revisar mensaje'
+    if (review?.kind === 'receipt') return 'Revisar comprobante'
     if (review?.kind === 'duplicate') return 'Eliminar una copia'
     if (!changed && !incomplete) return 'Listo'
     if (selected?.source === 'receivable') return 'Confirmar cobro'
@@ -276,6 +300,7 @@ export function AjustarSaldoSheet() {
       {mode === 'total' ? (
         <MoneyInput
           allowNegative
+          ref={totalField}
           onEmptyChange={setEmptyTotal}
           error={submitted && emptyTotal ? emptyError : undefined}
           label="Saldo real *"
@@ -297,6 +322,10 @@ export function AjustarSaldoSheet() {
             <MoneyInput
               key={pocket.id}
               allowNegative
+              ref={(field) => {
+                if (field) pocketFields.current.set(pocket.id, field)
+                else pocketFields.current.delete(pocket.id)
+              }}
               onEmptyChange={(empty) =>
                 setEmptyPockets((previous) => ({ ...previous, [pocket.id]: empty }))
               }
@@ -392,6 +421,10 @@ export function AjustarSaldoSheet() {
       {hasChoices ? (
         <SelectField
           label="¿Qué podría explicar la diferencia?"
+          onOpen={() => {
+            totalField.current?.blur()
+            for (const field of pocketFields.current.values()) field.blur()
+          }}
           value={selected?.key ?? review?.key ?? (adjustment ? 'adjust' : '')}
           options={[
             { value: '', label: 'Elegir' },
@@ -407,8 +440,7 @@ export function AjustarSaldoSheet() {
             }),
             ...choices.map((item) => ({
               value: item.key,
-              label:
-                (item.kind === 'duplicate' ? 'Posible duplicado · ' : 'Mensaje · ') + item.title,
+              label: `${item.label} · ${item.title}`,
               detail: `${formatSpanishDate(item.dateISO, 'short')} · ${formatCOP(item.amount)}`,
             })),
             { value: 'adjust', label: 'Solo ajustar saldo', detail: 'Conservar los movimientos' },
@@ -422,7 +454,7 @@ export function AjustarSaldoSheet() {
               ? matches.length + choices.length === 1
                 ? matches[0]
                   ? `Posible coincidencia · ${matches[0].title}`
-                  : `${choices[0]?.kind === 'duplicate' ? 'Posible duplicado' : 'Mensaje pendiente'} · ${choices[0]?.title}`
+                  : `${choices[0]?.label}${choices[0]?.kind === 'duplicate' ? '' : ' pendiente'} · ${choices[0]?.title}`
                 : `${matches.length + choices.length} posibles coincidencias`
               : undefined
           }

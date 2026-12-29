@@ -1,17 +1,30 @@
+import { captureHistory } from './captureHistory'
 import { addDaysISO } from './format'
 import { inboxPromptEligibility, resolveInboxAction } from './inbox/actionable'
 import { bankMatches } from './inbox/bankResolution'
 import { collectionLinks } from './inbox/collectionLinks'
-import type { InboxItem } from './inbox/inboxItem'
+import type { InboxItem, InboxRegistration } from './inbox/inboxItem'
+import { matchPocketForObservation } from './inbox/pocketMatch'
+import { getLedger } from './ledger'
 import { duplicatePaymentGroups } from './paymentDuplicates'
+import { OPERATING_POCKET_ID } from './pockets'
+import { type ReceiptCandidate, reviewReceipt } from './receipt/confirmationSafety'
+import type { ReceiptDuplicate } from './receipt/types'
 import { removeRecording } from './recordedEdit'
 import { isValidISODate } from './recurrence/cadence'
 import type { FinancialState } from './types'
 
 export type BalanceReview = { title: string; dateISO: string; amount: number } & (
   | { kind: 'duplicate'; occurrenceKey: string }
-  | { kind: 'inbox'; itemId: string }
+  | { kind: 'inbox' | 'receipt'; itemId: string }
 )
+
+interface ReviewReceipt extends ReceiptCandidate {
+  registration?: InboxRegistration
+  duplicateOf?: ReceiptDuplicate
+  awaitingDestination?: boolean
+}
+
 /** delta is the real balance minus the recorded one. Only suggest actions
  * whose entire cash effect would explain that difference. */
 export function balanceReview(
@@ -20,6 +33,7 @@ export function balanceReview(
   pocketId: string,
   delta: number,
   todayISO: string,
+  receipts: readonly ReviewReceipt[] = [],
 ): BalanceReview[] {
   if (
     !Number.isSafeInteger(delta) ||
@@ -82,6 +96,68 @@ export function balanceReview(
     )
       continue
     matches.push({ kind: 'inbox', title: view.draft.title, dateISO, amount, itemId: item.id })
+  }
+  const ledger = getLedger(state)
+  for (const item of receipts) {
+    if (
+      item.status !== 'review' ||
+      item.registration ||
+      item.duplicateOf ||
+      item.awaitingDestination ||
+      item.analysis?.status !== 'accepted'
+    )
+      continue
+    const { observation: obs, draft } = item.analysis
+    // Historical receipt storage validates the analysis status only.
+    if (!obs || !draft || typeof draft.title !== 'string') continue
+    const dateISO = obs.occurredAtISO
+    const title = draft.title.trim()
+    if (
+      !title ||
+      obs.currency !== 'COP' ||
+      obs.kind !== (delta > 0 ? 'income' : 'purchase') ||
+      obs.direction !== (delta > 0 ? 'income' : 'expense') ||
+      obs.paymentMethod === 'Tarjeta crédito' ||
+      obs.dateSource !== 'document' ||
+      !Array.isArray(obs.warnings) ||
+      obs.warnings.includes('date_ambiguous') ||
+      obs.warnings.includes('total_ambiguous') ||
+      obs.warnings.includes('possible_duplicate') ||
+      (obs.accountLast4 !== undefined && typeof obs.accountLast4 !== 'string') ||
+      typeof dateISO !== 'string' ||
+      !recent(dateISO) ||
+      dateISO < state.anchorDateISO ||
+      obs.amount !== amount ||
+      draft.amount !== amount ||
+      draft.kind !== obs.direction ||
+      draft.startDateISO !== dateISO
+    )
+      continue
+
+    // Mirror the pocket shown on opening the receipt. An explicit but
+    // unrecognized account must never fall back to a merchant preference.
+    const account = obs.accountLast4
+      ? matchPocketForObservation(state.pockets, {
+          accountLast4: obs.accountLast4,
+          accountLast4Provenance: 'account',
+        })
+      : undefined
+    if (obs.accountLast4 && !account) continue
+    const preferred =
+      obs.kind === 'purchase' && !account
+        ? captureHistory(state, todayISO).match(title)?.pocketId
+        : undefined
+    if ((account?.id ?? preferred ?? draft.pocketId ?? OPERATING_POCKET_ID) !== pocketId) continue
+    const { duplicate, adjustmentId } = reviewReceipt(
+      item,
+      item.analysis,
+      receipts,
+      items,
+      ledger,
+      pocketId,
+    )
+    if (duplicate || adjustmentId) continue
+    matches.push({ kind: 'receipt', title, dateISO, amount, itemId: item.id })
   }
   return matches.sort((a, b) => b.dateISO.localeCompare(a.dateISO)).slice(0, 3)
 }

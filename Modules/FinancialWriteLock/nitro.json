@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "financialwritelock"
+  ],
+  "apple": {
+    "moduleName": "FinancialWriteLock"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "financialwritelock"
+    ],
+    "cxxLibName": "FinancialWriteLock"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

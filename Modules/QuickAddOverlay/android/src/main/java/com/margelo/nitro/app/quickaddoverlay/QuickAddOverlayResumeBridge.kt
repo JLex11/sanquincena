@@ -5,8 +5,8 @@ import com.margelo.nitro.core.callOnUI
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Lets the main app tell its JS runtime that another process wrote to the store.
- * The callback lives in the main process; the overlay process only writes data.
+ * Each process signals its own JS runtime when its activity resumes.
+ * The main app and :quickadd have separate callback sets.
  */
 object QuickAddOverlayResumeBridge {
   private val callbacks = CopyOnWriteArraySet<Callback<() -> Unit>>()

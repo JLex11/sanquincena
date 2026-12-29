@@ -630,12 +630,18 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(code).toContain("{ value: 'paid', label: paidStatusLabel, icon: 'check' }")
     expect(code).toContain("'Ya recibido'")
     expect(code).toContain("'Ya pagado'")
-    // Pago al guardar con rollback inmediato si el pago no se registra.
-    const payIndex = code.indexOf('payRuleOccurrence(')
-    expect(payIndex).toBeGreaterThan(-1)
-    const rollbackIndex = code.indexOf('deleteRule(savedRule.id)', payIndex)
-    expect(rollbackIndex).toBeGreaterThan(payIndex)
-    expect(rollbackIndex - payIndex).toBeLessThan(900)
+    // El alta pagada solo puede guardar la regla y el pago juntos.
+    const paidBranch = code.slice(
+      code.indexOf('if (markAsPaid) {'),
+      code.indexOf('offerRecordingUndo(payment.occurrenceKey)'),
+    )
+    expect(paidBranch).toContain('registerPaidRule(input, true)')
+    expect(paidBranch).not.toContain('upsertRule(')
+    expect(paidBranch).not.toContain('deleteRule(')
+    expect(paidBranch).toMatch(
+      /if \(!payment.ok\)[\s\S]*savingRef.current = false[\s\S]*reportErrors[\s\S]*return/,
+    )
+    expect(code).toContain('offerRecordingUndo(payment.occurrenceKey)')
     expect(code).toContain('Quedará registrado como pagado en tu proyección.')
     expect(code).toContain('Quedará registrado como recibido en tu proyección.')
     expect(code).toContain('Quedará pendiente en tu proyección.')
@@ -1090,6 +1096,18 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
         new RegExp(`case '${action}':\\s+return navigation.navigate\\('${route}'`),
       )
     }
+  })
+
+  test('quick-add refreshes an open draft after returning from a notification action', () => {
+    const activity = readProjectFile(
+      'Modules/QuickAddOverlay/android/src/main/java/com/margelo/nitro/app/quickaddoverlay/QuickAddActivity.kt',
+    )
+    const overlay = readProjectFile('src/quickadd/QuickAddOverlayApp.tsx')
+    expect(activity).toMatch(
+      /override fun onResume\(\)\s*\{[^}]*QuickAddOverlayResumeBridge\.notifyMainAppResumed\(\)/,
+    )
+    expect(overlay).toContain('control.setOnMainAppResumed(() => reloadFromStorage())')
+    expect(overlay).toContain('return () => control.clearOnMainAppResumed()')
   })
 
   test('F17-T1-06: receipt flow uses full-screen root cards', () => {

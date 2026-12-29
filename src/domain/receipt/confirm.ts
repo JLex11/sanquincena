@@ -66,8 +66,9 @@ export function withConfirmedDraft(
   draft: MovementDraft,
   todayISO?: string,
 ): ReceiptAnalysis | undefined {
-  if (analysis === undefined) return undefined
-  if (analysis.status === 'rejected') return acceptedFromDraft(draft, todayISO) ?? analysis
+  if (!analysis || analysis.status === 'rejected' || !analysis.observation) {
+    return acceptedFromDraft(draft, todayISO) ?? analysis
+  }
 
   const amount = draft.amount ?? analysis.observation?.amount
   const kind: ReceiptKind =

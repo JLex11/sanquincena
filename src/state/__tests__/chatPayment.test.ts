@@ -6,6 +6,7 @@ import { expensePaymentEvent, setOccurrencePaid } from '../../domain/occurrenceP
 import { correctPayment, removeRecording } from '../../domain/recordedEdit'
 import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import { createChatActions } from '../chatActions'
+import { createRegisterPaidRule } from '../registerPaidRule'
 
 const todayISO = '2026-12-14'
 const key = `rent:${todayISO}`
@@ -53,16 +54,15 @@ function scenario(fail = false) {
         state = { ...state, rules: [...state.rules, rule] }
         return rule
       },
-      payRuleOccurrence: (id, day) => {
-        const occurrence = `${id}:${day}`
-        state = setOccurrencePaid(
-          state,
-          occurrence,
-          true,
-          ruleOccurrenceEventFor(state, occurrence)!,
-        )
-        return { ok: true }
-      },
+      registerPaidRule: createRegisterPaidRule(
+        () => state,
+        (next) => {
+          if (fail) throw new Error('No guardado')
+          state = next
+        },
+        todayISO,
+        () => 'lunch',
+      ),
       removeRecording: (id) => {
         const previous = state
         state = removeRecording(state, id, todayISO)
@@ -119,6 +119,17 @@ test('a failed payment creates no receipt and no change to balances', () => {
     error: 'No guardado',
   })
   expect(balances()).toEqual([-755000, 4200000])
+})
+
+test('a failed paid registration leaves no separate pending rule, balance change or receipt', () => {
+  const { actions, candidate, read } = scenario(true)
+  const before = read()
+  const result = actions.execute(candidate('gasté 18000 en almuerzo desde Reserva'))
+  expect(result.ok).toBe(false)
+  expect(result.receipt).toBeUndefined()
+  expect(read()).toBe(before)
+  expect(read().rules.map((rule) => rule.id)).toEqual(['rent'])
+  expect(read().pockets[1]!.balance).toBe(4_200_000)
 })
 
 test('negative balance requires a separate confirmation tied to the actual balance', () => {

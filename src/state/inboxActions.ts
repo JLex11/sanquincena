@@ -69,7 +69,7 @@ export interface InboxConfirmResult {
 export function useInboxActions() {
   const todayISO = useTodayISO()
   const {
-    upsertRule,
+    registerPaidRule,
     deleteRule,
     toggleOccurrencePaid,
     reverseLastOccurrencePartialPayment,
@@ -111,10 +111,10 @@ export function useInboxActions() {
         }
       }
 
-      const rule = upsertRule(toRuleInput(draft, todayISO))
-      const effectiveDateISO = draft.startDateISO ?? rule.startDateISO
-      const occurrenceKey = `${rule.id}:${effectiveDateISO}`
-      toggleOccurrencePaid(occurrenceKey, true, false, effectiveDateISO)
+      const result = registerPaidRule(toRuleInput(draft, todayISO), false)
+      if (!result.ok) return result
+      const { rule, occurrenceKey } = result
+      const effectiveDateISO = rule.startDateISO
       const dateLabel = formatSpanishDate(effectiveDateISO, 'short')
 
       return {
@@ -128,7 +128,7 @@ export function useInboxActions() {
         },
       }
     },
-    [execute, todayISO, toggleOccurrencePaid, upsertRule],
+    [execute, todayISO, registerPaidRule],
   )
 
   const confirmCardPurchase = useCallback(

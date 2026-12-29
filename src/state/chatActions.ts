@@ -9,11 +9,11 @@ import {
   EXECUTION_SCORE_THRESHOLD,
   type MovementDraft,
 } from '../domain/chat/types'
-import { addDaysISO, daysInTwelveMonthHorizon, formatSpanishDate } from '../domain/format'
+import { formatSpanishDate } from '../domain/format'
+import { firstOccurrenceKeyForRule } from '../domain/paidRule'
 import { alreadyRecorded } from '../domain/paymentDuplicates'
 import { paymentPocket, pocketDisplayLabel } from '../domain/pockets'
 import { editableRecording } from '../domain/recordedEdit'
-import { ruleOccurrenceDatesBetween } from '../domain/ruleSchedule'
 import type { FinancialState, MovementRule, PocketId } from '../domain/types'
 import { type FinancialStoreActions, useFinancialActions, useTodayISO } from './financialSelectors'
 
@@ -89,19 +89,6 @@ export function applyChatUndo(undo: ChatUndo, handlers: ChatUndoHandlers): UndoR
   return { ok: true }
 }
 
-/**
- * Key of the first occurrence the projection emits for a rule. The store's
- * `toggleOccurrencePaid` resolves the payment event from the same projection,
- * so a recurring draft must pay this key instead of assuming the start date is
- * an occurrence.
- */
-function firstOccurrenceKeyForRule(rule: MovementRule, todayISO: string): string | undefined {
-  if (!rule.active) return undefined
-  const endISO = addDaysISO(todayISO, daysInTwelveMonthHorizon(todayISO) - 1)
-  const firstDate = ruleOccurrenceDatesBetween(rule, todayISO, endISO)[0]
-  return firstDate !== undefined ? `${rule.id}:${firstDate}` : undefined
-}
-
 export function firstProjectedOccurrenceKey(
   state: FinancialState,
   ruleId: string,
@@ -143,7 +130,7 @@ export function createChatActions(
     | 'upsertRule'
     | 'deleteRule'
     | 'toggleOccurrencePaid'
-    | 'payRuleOccurrence'
+    | 'registerPaidRule'
     | 'removeRecording'
     | 'reverseLastOccurrencePartialPayment'
     | 'markReceivableCollected'
@@ -156,9 +143,8 @@ export function createChatActions(
   const {
     currentFinancialState: current,
     upsertRule,
-    deleteRule,
     toggleOccurrencePaid,
-    payRuleOccurrence,
+    registerPaidRule,
   } = actions
 
   function stamp(receipt: ChatReceipt): ChatReceipt {
@@ -258,6 +244,20 @@ export function createChatActions(
       const review = overdraftReview(payment, JSON.stringify(input), input.title)
       if (review && review.key !== confirmed) return { ok: false, review }
     }
+    if (candidate.registrationMode === 'register_and_pay') {
+      const result = registerPaidRule(input, true)
+      if (!result.ok) return result
+      const { rule, occurrenceKey } = result
+      return {
+        ok: true,
+        receipt: stamp({
+          summary: `Registrado y pagado · ${candidate.label}`,
+          undo: { kind: 'register_and_pay', ruleId: rule.id, occurrenceKey },
+          ruleId: rule.id,
+        }),
+      }
+    }
+
     let rule: MovementRule
     try {
       rule = upsertRule(input)
@@ -267,41 +267,13 @@ export function createChatActions(
     const projectedKey =
       draft.frequency === 'once' ? undefined : firstOccurrenceKeyForRule(rule, todayISO)
     const occurrenceKey = registrationOccurrenceKey(rule, draft, projectedKey)
-
-    if (candidate.registrationMode !== 'register_and_pay') {
-      return {
-        ok: true,
-        receipt: stamp({
-          summary: `Registrado · ${candidate.label}`,
-          undo: { kind: 'delete_rule', ruleId: rule.id },
-          ruleId: rule.id,
-          markPaid: { ruleId: rule.id, occurrenceKey },
-        }),
-      }
-    }
-
-    const occurrenceDateISO = occurrenceKey.slice(-10)
-    try {
-      const paid = payRuleOccurrence(rule.id, occurrenceDateISO, draft.startDateISO)
-      if (!paid.ok || !current().paidOccurrenceKeys[occurrenceKey]) {
-        deleteRule(rule.id)
-        return { ok: false, error: paid.error ?? 'No se pudo marcar el pago del movimiento.' }
-      }
-    } catch {
-      try {
-        deleteRule(rule.id)
-      } catch {
-        return { ok: false, error: 'Revisa el movimiento pendiente antes de volver a intentarlo.' }
-      }
-      return { ok: false, error: 'No se pudo registrar el pago.' }
-    }
-
     return {
       ok: true,
       receipt: stamp({
-        summary: `Registrado y pagado · ${candidate.label}`,
-        undo: { kind: 'register_and_pay', ruleId: rule.id, occurrenceKey },
+        summary: `Registrado · ${candidate.label}`,
+        undo: { kind: 'delete_rule', ruleId: rule.id },
         ruleId: rule.id,
+        markPaid: { ruleId: rule.id, occurrenceKey },
       }),
     }
   }

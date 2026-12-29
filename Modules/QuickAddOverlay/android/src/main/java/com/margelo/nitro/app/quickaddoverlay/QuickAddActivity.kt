@@ -15,6 +15,12 @@ class QuickAddActivity : NitroActivity() {
     super.onCreate(savedInstanceState)
   }
 
+  override fun onResume() {
+    super.onResume()
+    // A notification action can commit a payment while a form is still open.
+    QuickAddOverlayResumeBridge.notifyMainAppResumed()
+  }
+
   override fun onDestroy() {
     QuickAddOverlayService.onOverlayClosed()
     super.onDestroy()

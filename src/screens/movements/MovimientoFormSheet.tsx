@@ -153,7 +153,7 @@ function MovementEditor({
     upsertRule,
     deleteRule,
     recordCardPurchase,
-    payRuleOccurrence,
+    registerPaidRule,
     toggleOccurrencePaid,
     editRecording,
     offerRecordingUndo,
@@ -920,9 +920,7 @@ function MovementEditor({
             exchangeRate: parsedExchangeRate,
           }
         : {}
-    const savedRule = upsertRule({
-      ...(route.params?.subscription ? { subscription: true } : {}),
-      ...(existing ? { id: existing.id } : {}),
+    const input = {
       title: trimmedTitle,
       amount: effectiveAmount,
       ...foreignFields,
@@ -930,33 +928,25 @@ function MovementEditor({
       pocketId: effectivePocketId,
       ...schedule,
       category: savedCategory,
-    })
+    }
     if (markAsPaid) {
-      let payment: ReturnType<typeof payRuleOccurrence>
-      try {
-        payment = payRuleOccurrence(savedRule.id, savedRule.startDateISO, savedRule.startDateISO)
-      } catch {
-        try {
-          deleteRule(savedRule.id)
-        } catch {
-          // Si el rollback también falla, la regla queda sin pagar y visible.
-        }
-        hapticNotification('error')
-        savingRef.current = false
-        reportErrors({ amount: 'No se pudo registrar el pago.' })
-        return
-      }
+      const payment = registerPaidRule(input, true)
       if (!payment.ok) {
         hapticNotification('error')
-        deleteRule(savedRule.id)
         savingRef.current = false
-        reportErrors({ amount: payment.error ?? 'No se pudo registrar el pago.' })
+        reportErrors({ amount: payment.error })
         return
       }
-      offerRecordingUndo(`${savedRule.id}:${savedRule.startDateISO}`)
-    }
-    if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
-      accept(acceptedPatternKeyRef.current, savedRule.id)
+      offerRecordingUndo(payment.occurrenceKey)
+    } else {
+      const savedRule = upsertRule({
+        ...input,
+        ...(route.params?.subscription ? { subscription: true } : {}),
+        ...(existing ? { id: existing.id } : {}),
+      })
+      if (acceptedPatternKeyRef.current !== undefined && frequency !== 'once') {
+        accept(acceptedPatternKeyRef.current, savedRule.id)
+      }
     }
     hapticNotification('success')
     clearDraft()

@@ -25,6 +25,7 @@ import { PorCobrarFormSheet } from '../screens/debts/PorCobrarFormSheet'
 import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
+import { useFinancialActions } from '../state/financialSelectors'
 import { ApplyTheme } from '../theme/ApplyTheme'
 import { radii, useTheme } from '../theme/tokens'
 
@@ -271,6 +272,12 @@ function QuickAddOverlayContent({
   anchorRaw: string
 }) {
   const { motion } = useTheme()
+  const { reloadFromStorage } = useFinancialActions()
+  useEffect(() => {
+    control.setOnMainAppResumed(() => reloadFromStorage())
+    return () => control.clearOnMainAppResumed()
+  }, [control, reloadFromStorage])
+
   const openedFormRef = useRef(false)
   const finishedRef = useRef(false)
   const phaseRef = useRef<OverlayPhase>('open')

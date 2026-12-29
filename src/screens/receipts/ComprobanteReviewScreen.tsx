@@ -24,7 +24,10 @@ import { captureHistory } from '../../domain/captureHistory'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { matchCreditCardForObservation } from '../../domain/inbox/cardMatch'
 import { matchPocketForObservation } from '../../domain/inbox/pocketMatch'
+import { getLedger } from '../../domain/ledger'
 import { activePockets, OPERATING_POCKET_ID } from '../../domain/pockets'
+import { withConfirmedDraft } from '../../domain/receipt/confirm'
+import { reviewReceipt } from '../../domain/receipt/confirmationSafety'
 import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type {
   RootStackParamList,
@@ -32,6 +35,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { useInbox } from '../../state/InboxStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import type { ReceiptItem } from '../../storage/receiptRepository'
 import { useTheme } from '../../theme/tokens'
@@ -74,6 +78,7 @@ export function ComprobanteReviewScreen({ navigation, route }: ComprobanteReview
 
 function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const { items, confirm, ignore, undo, retry } = useReceipts()
+  const { items: inboxItems } = useInbox()
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const { colors, fonts, radii, spacing, typography } = useTheme()
@@ -154,7 +159,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
     review
   const { kind, title, amount, date, category, pocketId, affectsCash, useMatchedCard } = values
   const resolved =
-    (reason === 'duplicate_suspected' && item?.duplicateOf) ||
+    reason === 'duplicate_suspected' ||
     (reason === 'merchant_missing' && edits.title?.trim()) ||
     (reason === 'direction_unknown' && edits.kind) ||
     (reason === 'future_date' && edits.date && edits.date <= todayISO) ||
@@ -196,6 +201,19 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
   const effectivePocketId = pocketOptions.some((pocket) => pocket.id === pocketId)
     ? pocketId
     : OPERATING_POCKET_ID
+  const isCardFlow = (canUseCardPayment || canUseCardPurchase) && useMatchedCard
+  const nextDraft = confirmedDraft({ ...values, pocketId: effectivePocketId }, edits)
+  const safety =
+    item?.status === 'review'
+      ? reviewReceipt(
+          item,
+          withConfirmedDraft(analysis, nextDraft, todayISO),
+          items,
+          inboxItems,
+          getLedger(state),
+          isCardFlow ? undefined : effectivePocketId,
+        )
+      : undefined
 
   const keyboardOpen = measuredKeyboard > 0 || appKeyboard > 0
   // On iOS the keyboard inset is real; on Android adjustResize reports 0.
@@ -228,14 +246,12 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
     return () => clearTimeout(timer)
   }, [embedded, titleInputRef])
 
-  const save = () => {
+  const save = (confirmedDuplicateKey?: string) => {
     if (item === undefined) return
     if (!review.validate()) {
       hapticNotification('warning')
       return
     }
-    const nextDraft = confirmedDraft({ ...values, pocketId: effectivePocketId }, edits)
-
     const confirmOptions =
       canUseCardPayment && useMatchedCard && matchedCard !== undefined
         ? { affectsCash, cardPayment: { debtId: matchedCard.id } }
@@ -246,7 +262,11 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             }
           : { affectsCash }
 
-    const result = confirm(item.id, nextDraft, confirmOptions)
+    const result = confirm(item.id, nextDraft, {
+      ...confirmOptions,
+      confirmedDuplicateKey,
+      displayedAdjustmentId: safety?.adjustmentId,
+    })
     if (!result.ok) {
       hapticNotification('error')
       setErrors({ confirm: result.error ?? 'No se pudo registrar el movimiento.' })
@@ -343,7 +363,6 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
     (value) => value !== '',
   )
   const selectedPocket = pocketOptions.find((option) => option.id === effectivePocketId)
-  const isCardFlow = (canUseCardPayment || canUseCardPurchase) && useMatchedCard
   const effectCopy =
     matchedCard && useMatchedCard && canUseCardPayment
       ? cardPaymentEffectCopy(matchedCard.name, affectsCash)
@@ -484,7 +503,7 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
 
       {item.status === 'review' ? (
         <>
-          {item.duplicateOf !== undefined ? (
+          {safety?.duplicate ? (
             <View
               layout={{ padding: spacing.md }}
               style={{ background: colors.warningContainer, cornerRadius: radii.md }}
@@ -498,6 +517,16 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
                 {receiptReasonCopy('duplicate_suspected')}
               </Text>
             </View>
+          ) : null}
+
+          {safety?.adjustmentId && affectsCash ? (
+            <InlineNotice
+              message="Ese día ajustaste este bolsillo por el mismo monto. Si el saldo ya incluye este movimiento, guárdalo solo en el historial."
+              action={{
+                label: 'Elegir solo historial',
+                onPress: () => edit({ affectsCash: false }),
+              }}
+            />
           ) : null}
 
           <ReviewFields
@@ -541,23 +570,27 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             effectCopy={effectCopy}
             balanceAfter={balanceAfter}
             duplicate={
-              item.duplicateOf !== undefined
+              safety?.duplicate
                 ? {
                     resetKey: JSON.stringify([
-                      item.id,
-                      item.duplicateOf,
-                      amount,
-                      effectivePocketId,
+                      safety.duplicateKey,
+                      safety.adjustmentId,
                       affectsCash,
                       useMatchedCard,
+                      matchedCard?.id,
                       effectCopy,
                     ]),
                     amount,
                     effect: effectCopy,
-                    onConfirm: save,
+                    onConfirm: () => save(safety.duplicateKey),
                     fallback:
                       Number.isFinite(amount) && amount > 0 ? undefined : (
-                        <Button title="Revisar monto" variant="ghost" fullWidth onPress={save} />
+                        <Button
+                          title="Revisar monto"
+                          variant="ghost"
+                          fullWidth
+                          onPress={() => save()}
+                        />
                       ),
                   }
                 : undefined
@@ -725,22 +758,28 @@ function ReviewItem({ navigation, route }: ComprobanteReviewScreenProps) {
             >
               <Button
                 title="Ignorar"
-                variant={item.duplicateOf !== undefined ? 'tonal' : 'secondary'}
+                variant={safety?.duplicate ? 'tonal' : 'secondary'}
                 layout={{ flex: 1 }}
                 onPress={ignoreAndClose}
               />
-              {item.duplicateOf === undefined ? (
+              {!safety?.duplicate ? (
                 <Button
                   title={
                     canUseCardPayment && useMatchedCard
                       ? 'Registrar pago'
                       : canUseCardPurchase && useMatchedCard
                         ? 'Cargar a tarjeta'
-                        : 'Registrar'
+                        : safety?.adjustmentId
+                          ? affectsCash
+                            ? kind === 'income'
+                              ? 'Sumar al saldo'
+                              : 'Descontar del saldo'
+                            : 'Guardar en historial'
+                          : 'Registrar'
                   }
                   variant="primary"
                   layout={{ flex: 2 }}
-                  onPress={save}
+                  onPress={() => save()}
                 />
               ) : null}
             </View>

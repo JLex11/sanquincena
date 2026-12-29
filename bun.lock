@@ -9,6 +9,7 @@
         "app-backdropblur": "workspace:*",
         "app-backupfiles": "workspace:*",
         "app-contactpicker": "workspace:*",
+        "app-financialwritelock": "workspace:*",
         "app-haptics": "workspace:*",
         "app-homewidget": "workspace:*",
         "app-localassistantmodel": "workspace:*",
@@ -61,6 +62,13 @@
     },
     "Modules/ContactPicker": {
       "name": "app-contactpicker",
+      "version": "0.0.0",
+      "dependencies": {
+        "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
+      },
+    },
+    "Modules/FinancialWriteLock": {
+      "name": "app-financialwritelock",
       "version": "0.0.0",
       "dependencies": {
         "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8",
@@ -332,6 +340,8 @@
     "app-backupfiles": ["app-backupfiles@workspace:Modules/BackupFiles"],
 
     "app-contactpicker": ["app-contactpicker@workspace:Modules/ContactPicker"],
+
+    "app-financialwritelock": ["app-financialwritelock@workspace:Modules/FinancialWriteLock"],
 
     "app-haptics": ["app-haptics@workspace:Modules/Haptics"],
 

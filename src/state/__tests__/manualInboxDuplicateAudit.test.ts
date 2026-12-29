@@ -6,6 +6,7 @@ import { ruleOccurrenceEventFor } from '../../domain/ruleOccurrence'
 import { createMemoryStore } from '../../storage/kv'
 import { createChatActions } from '../chatActions'
 import { findRegisteredDuplicate } from '../movementRegistry'
+import { createRegisterPaidRule } from '../registerPaidRule'
 
 test('inbox-origin chat action can register an already paid manual movement when registry has no record', () => {
   const date = '2026-12-05'
@@ -44,16 +45,15 @@ test('inbox-origin chat action can register an already paid manual movement when
   const actions = createChatActions(
     {
       currentFinancialState: () => state,
-      upsertRule: (input) => {
-        const rule = { ...input, id: 'inbox', active: true }
-        state = { ...state, rules: [...state.rules, rule] }
-        return rule
-      },
-      payRuleOccurrence: (id, day) => {
-        const key = `${id}:${day}`
-        state = setOccurrencePaid(state, key, true, ruleOccurrenceEventFor(state, key)!, true, date)
-        return { ok: true }
-      },
+      upsertRule: unused,
+      registerPaidRule: createRegisterPaidRule(
+        () => state,
+        (next) => {
+          state = next
+        },
+        date,
+        () => 'inbox',
+      ),
       deleteRule: unused,
       toggleOccurrencePaid: unused,
       removeRecording: unused,

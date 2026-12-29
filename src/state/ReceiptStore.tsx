@@ -11,13 +11,14 @@ import {
 } from 'react'
 import { validateDraft } from '../domain/chat/draft'
 import type { MovementDraft } from '../domain/chat/types'
-import { daysBetweenISO } from '../domain/format'
-import type { InboxItem } from '../domain/inbox/inboxItem'
+import { getLedger } from '../domain/ledger'
+import { OPERATING_POCKET_ID } from '../domain/pockets'
 import { withConfirmedDraft } from '../domain/receipt/confirm'
-import { findLedgerDuplicate } from '../domain/receipt/identity'
+import { receiptReviewError, reviewReceipt } from '../domain/receipt/confirmationSafety'
 import { analyzeReceipt } from '../domain/receipt/pipeline'
 import { merchantKey } from '../domain/receipt/text'
 import type { ReceiptAnalysis, ReceiptObservation } from '../domain/receipt/types'
+import { financialWriteResult } from '../storage/financialSession'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
 import {
   createDefaultReceiptSettings,
@@ -30,7 +31,7 @@ import {
   saveReceiptDocument,
 } from '../storage/receiptRepository'
 import { afterFirstPaint } from './afterFirstPaint'
-import { useAnchorDateISO, useLedger, useTodayISO } from './financialSelectors'
+import { useFinancialActions, useTodayISO } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { type InboxConfirmResult, registrationFromReceipt, useInboxActions } from './inboxActions'
 import {
@@ -53,6 +54,14 @@ export interface ReceiptAddSummary {
 
 export interface ReceiptConfirmResult extends InboxConfirmResult {}
 
+interface ReceiptConfirmOptions {
+  affectsCash?: boolean
+  confirmedDuplicateKey?: string
+  displayedAdjustmentId?: string
+  cardPurchase?: { debtId: string; installmentsTotal: number; interestFree?: boolean }
+  cardPayment?: { debtId: string }
+}
+
 export interface ReceiptContextValue {
   items: ReceiptItem[]
   settings: ReceiptSettings
@@ -69,17 +78,7 @@ export interface ReceiptContextValue {
   confirm: (
     id: string,
     draft: MovementDraft,
-    options?: {
-      affectsCash?: boolean
-      cardPurchase?: {
-        debtId: string
-        installmentsTotal: number
-        interestFree?: boolean
-      }
-      cardPayment?: {
-        debtId: string
-      }
-    },
+    options?: ReceiptConfirmOptions,
   ) => ReceiptConfirmResult
   ignore: (id: string) => void
   undo: (id: string) => void
@@ -196,18 +195,6 @@ function recordReceiptMovement(
   }
 }
 
-function matchesInboxObservation(inboxItem: InboxItem, observation: ReceiptObservation): boolean {
-  if (inboxItem.result.status === 'rejected') return false
-  const other = inboxItem.result.observation
-  if (other === undefined) return false
-  if (observation.amount === undefined || other.amount !== observation.amount) return false
-  if (Math.abs(daysBetweenISO(other.occurredAtISO, observation.occurredAtISO)) > 1) return false
-  const otherParty = merchantKey(other.merchant ?? other.payer ?? other.location)
-  const ownParty = merchantKey(observation.merchant)
-  if (otherParty === '' || ownParty === '') return true
-  return otherParty === ownParty || otherParty.includes(ownParty) || ownParty.includes(otherParty)
-}
-
 function duplicateAnalysis(original: ReceiptAnalysis): ReceiptAnalysis {
   if (original.status === 'rejected') return original
   const observation =
@@ -241,9 +228,8 @@ export function nextQueuedReceipt(items: readonly ReceiptItem[]): ReceiptItem | 
 
 export function ReceiptProvider({ children, store: propStore }: ReceiptProviderProps) {
   const todayISO = useTodayISO()
-  const anchorDateISO = useAnchorDateISO()
-  const ledger = useLedger()
-  const { items: inboxItems } = useInbox()
+  const { currentFinancialState, reloadFromStorage: reloadFinancialState } = useFinancialActions()
+  const { currentInboxItems, reloadFromStorage: reloadInbox } = useInbox()
   const {
     confirm: confirmDraft,
     confirmCardPurchase,
@@ -265,18 +251,12 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   const mountedRef = useRef(true)
   const processingRef = useRef(false)
   const corruptedRef = useRef(false)
-  const anchorDateRef = useRef(anchorDateISO)
   const todayRef = useRef(todayISO)
-  const inboxItemsRef = useRef(inboxItems)
-  const ledgerRef = useRef(ledger)
   const confirmDraftRef = useRef(confirmDraft)
 
   itemsRef.current = items
   settingsRef.current = settings
-  anchorDateRef.current = anchorDateISO
   todayRef.current = todayISO
-  inboxItemsRef.current = inboxItems
-  ledgerRef.current = ledger
   confirmDraftRef.current = confirmDraft
 
   const persist = useCallback((nextItems: ReceiptItem[], nextSettings: ReceiptSettings) => {
@@ -378,51 +358,22 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     })
   }, [loaded, scanner, settings.imageRetentionDays])
 
-  const findDuplicate = useCallback(
-    (item: ReceiptItem, analysis: ReceiptAnalysis): ReceiptItem['duplicateOf'] => {
-      if (analysis.status === 'rejected') return undefined
-      const observation = analysis.observation
-      if (observation === undefined) return undefined
-      const identity = analysis.identity
-
-      const exact = itemsRef.current.find(
-        (other) =>
-          other.id !== item.id &&
-          other.contentHash === item.contentHash &&
-          other.status !== 'ignored',
+  const checkReceipt = useCallback(
+    (item: ReceiptItem, analysis: ReceiptAnalysis | undefined, pocketId: string | undefined) => {
+      reloadInbox()
+      reloadFinancialState()
+      const state = currentFinancialState()
+      const review = reviewReceipt(
+        item,
+        analysis,
+        itemsRef.current,
+        currentInboxItems(),
+        getLedger(state),
+        pocketId,
       )
-      if (exact !== undefined) return { kind: 'receipt', id: exact.id }
-
-      if (identity !== undefined) {
-        for (const other of itemsRef.current) {
-          if (other.id === item.id || other.status === 'ignored') continue
-          const otherIdentity = identityForAnalysis(other.analysis)
-          if (otherIdentity === undefined) continue
-          if (
-            otherIdentity.strongKey === identity.strongKey ||
-            otherIdentity.softKey === identity.softKey
-          ) {
-            return { kind: 'receipt', id: other.id }
-          }
-        }
-
-        for (const inboxItem of inboxItemsRef.current) {
-          if (inboxItem.status === 'ignored') continue
-          if (
-            (inboxItem.strongKey !== undefined && inboxItem.strongKey === identity.strongKey) ||
-            (inboxItem.softKey !== undefined && inboxItem.softKey === identity.softKey) ||
-            matchesInboxObservation(inboxItem, observation)
-          ) {
-            return { kind: 'inbox', id: inboxItem.id }
-          }
-        }
-      }
-
-      const ledgerMatch = findLedgerDuplicate(ledgerRef.current, observation)
-      if (ledgerMatch !== undefined) return { kind: 'ledger', id: ledgerMatch.id }
-      return undefined
+      return { review, anchorDateISO: state.anchorDateISO }
     },
-    [],
+    [currentFinancialState, currentInboxItems, reloadFinancialState, reloadInbox],
   )
 
   const processItem = useCallback(
@@ -452,21 +403,31 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         }
         const lexical = analyzeReceipt(input)
         let analysis = lexical
-        const duplicate = findDuplicate(item, lexical)
+        const { review, anchorDateISO } = checkReceipt(
+          item,
+          lexical,
+          lexical.status === 'accepted'
+            ? (lexical.draft.pocketId ?? OPERATING_POCKET_ID)
+            : undefined,
+        )
+        const { duplicate } = review
 
         if (duplicate !== undefined) {
           analysis = duplicateAnalysis(analysis)
         }
 
         if (
-          duplicate === undefined &&
+          receiptReviewError(review) === undefined &&
           settingsRef.current.autoRegister &&
           analysis.status === 'accepted' &&
           analysis.confidence >= AUTO_REGISTER_CONFIDENCE
         ) {
           const observation = analysis.observation
-          const affectsCash = observation.occurredAtISO >= anchorDateRef.current
-          const outcome = confirmDraftRef.current(analysis.draft, { affectsCash })
+          const affectsCash = observation.occurredAtISO >= anchorDateISO
+          const { draft } = analysis
+          const outcome = financialWriteResult(() =>
+            confirmDraftRef.current(draft, { affectsCash }),
+          )
           if (outcome.ok) {
             recordReceiptMovement(item.id, analysis)
             patchItem(item.id, {
@@ -521,7 +482,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         })
       }
     },
-    [findDuplicate, patchItem, scanner],
+    [checkReceipt, patchItem, scanner],
   )
 
   const processQueue = useCallback(async () => {
@@ -699,24 +660,10 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
     [addSession, loaded, scanner],
   )
 
-  const confirm = useCallback(
-    (
-      id: string,
-      draft: MovementDraft,
-      options?: {
-        affectsCash?: boolean
-        cardPurchase?: {
-          debtId: string
-          installmentsTotal: number
-          interestFree?: boolean
-        }
-        cardPayment?: {
-          debtId: string
-        }
-      },
-    ): ReceiptConfirmResult => {
+  const confirmItem = useCallback(
+    (id: string, draft: MovementDraft, options?: ReceiptConfirmOptions): ReceiptConfirmResult => {
       const item = itemsRef.current.find((entry) => entry.id === id)
-      if (item === undefined || !isOpenReceipt(item)) {
+      if (item?.status !== 'review') {
         return { ok: false, error: 'Este comprobante ya no está pendiente.' }
       }
       const missing = validateDraft(draft)
@@ -724,11 +671,23 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         return { ok: false, error: 'Falta completar el movimiento.' }
       }
 
-      const observation = observationForAnalysis(item.analysis)
+      const persistedAnalysis = withConfirmedDraft(item.analysis, draft, todayRef.current)
+      const { review, anchorDateISO } = checkReceipt(
+        item,
+        persistedAnalysis,
+        options?.cardPurchase || options?.cardPayment
+          ? undefined
+          : (draft.pocketId ?? OPERATING_POCKET_ID),
+      )
+      const error = receiptReviewError(review, options)
+      if (error) {
+        patchItem(id, { duplicateOf: review.duplicate, error })
+        return { ok: false, error }
+      }
+      const observation = observationForAnalysis(persistedAnalysis)
       const affectsCash =
         options?.affectsCash ??
-        (draft.startDateISO ?? observation?.occurredAtISO ?? todayRef.current) >=
-          anchorDateRef.current
+        (draft.startDateISO ?? observation?.occurredAtISO ?? todayRef.current) >= anchorDateISO
       const outcome =
         options?.cardPayment !== undefined
           ? confirmCardPayment(
@@ -749,7 +708,6 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         return outcome
       }
 
-      const persistedAnalysis = withConfirmedDraft(item.analysis, draft, todayRef.current)
       recordReceiptMovement(id, persistedAnalysis, draft)
       patchItem(id, {
         status: 'registered',
@@ -762,7 +720,12 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       })
       return outcome
     },
-    [confirmCardPayment, confirmCardPurchase, confirmDraft, patchItem],
+    [checkReceipt, confirmCardPayment, confirmCardPurchase, confirmDraft, patchItem],
+  )
+
+  const confirm = useCallback(
+    (...args: Parameters<typeof confirmItem>) => financialWriteResult(() => confirmItem(...args)),
+    [confirmItem],
   )
 
   const deleteFiles = useCallback(
@@ -982,8 +945,12 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
   return <ReceiptContext.Provider value={value}>{children}</ReceiptContext.Provider>
 }
 
+export function useReceiptsOptional(): ReceiptContextValue | null {
+  return useContext(ReceiptContext)
+}
+
 export function useReceipts(): ReceiptContextValue {
-  const context = useContext(ReceiptContext)
+  const context = useReceiptsOptional()
   if (context === null) {
     throw new Error('useReceipts debe utilizarse dentro de un ReceiptProvider.')
   }

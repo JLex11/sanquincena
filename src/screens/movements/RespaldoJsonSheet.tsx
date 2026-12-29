@@ -26,6 +26,7 @@ import {
 } from '../../state/financialSelectors'
 import { exportTransferMemory } from '../../state/transferMemory'
 import { useDataReplacement } from '../../state/useDataReplacement'
+import { FinancialWriteConflict } from '../../storage/financialSession'
 import { createMMKVStore } from '../../storage/kv'
 import { loadRecurrenceDocument } from '../../storage/recurrenceRepository'
 import { useTheme } from '../../theme/tokens'
@@ -276,7 +277,16 @@ function BackupEditor({
         return
       }
     } else {
-      resetAllData()
+      try {
+        resetAllData()
+      } catch (error) {
+        if (!(error instanceof FinancialWriteConflict)) throw error
+        hapticNotification('error')
+        setError(true)
+        setMessage(error.message)
+        setConfirmation(null)
+        return
+      }
     }
     clearDraft()
     onReplaced(importing ? 'Respaldo restaurado correctamente.' : 'Datos reiniciados.')

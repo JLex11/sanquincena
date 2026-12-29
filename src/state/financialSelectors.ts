@@ -183,12 +183,11 @@ export interface FinancialStoreActions extends ChatSettlementActions {
     paymentPocketId?: string,
     offerRestore?: boolean,
   ) => PocketActionResult
-  /** Pays a rule occurrence by id and date without relying on the forward projection. */
-  payRuleOccurrence: (
-    ruleId: string,
-    dateISO: string,
-    effectiveDateISO?: string,
-  ) => { ok: boolean; error?: string }
+  /** Creates a rule and settles its first occurrence in one financial write. */
+  registerPaidRule: (
+    input: Omit<MovementRule, 'id' | 'active'>,
+    affectBalance: boolean,
+  ) => { ok: true; rule: MovementRule; occurrenceKey: string } | { ok: false; error: string }
   /** Records one installment against an occurrence; completes it when the programmed total is reached. */
   registerOccurrencePartialPayment: (
     occurrenceKey: string,

@@ -17,6 +17,7 @@ export interface SelectFieldProps<T extends string> {
   options: ReadonlyArray<SelectOption<T>>
   value: T
   onChange: (value: T) => void
+  onOpen?: () => void
   accessibilityLabel?: string
   hint?: string
   layout?: LayoutProps
@@ -29,6 +30,7 @@ export function SelectField<T extends string>({
   options,
   value,
   onChange,
+  onOpen,
   accessibilityLabel,
   hint,
   layout,
@@ -36,6 +38,10 @@ export function SelectField<T extends string>({
   const { colors, spacing, typography } = useTheme()
   const triggerRef = useRef<ViewRef | null>(null)
   const [open, setOpen] = useState(false)
+  const toggle = () => {
+    if (!open) onOpen?.()
+    setOpen(!open)
+  }
   const selected = options.find((option) => option.value === value)
 
   const actions = useMemo<ReadonlyArray<FieldQuickAction>>(
@@ -58,7 +64,7 @@ export function SelectField<T extends string>({
             icon={icon}
             title={label}
             subtitle={selected?.label}
-            onPress={() => setOpen((prev) => !prev)}
+            onPress={toggle}
             isLast
           />
         </View>
@@ -84,7 +90,7 @@ export function SelectField<T extends string>({
           <QuickActionTrigger
             actions={actions}
             open={open}
-            onToggle={() => setOpen((prev) => !prev)}
+            onToggle={toggle}
             triggerRef={triggerRef}
             highlightActive={false}
             accessibilityLabel={`${accessibilityLabel ?? label}: ${selected?.label ?? ''}. Abrir opciones`}
