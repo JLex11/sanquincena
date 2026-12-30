@@ -1,3 +1,4 @@
+import { formatCOP, formatSpanishDate } from './format'
 import {
   economicAmount,
   ledgerEntriesOverlappingRange,
@@ -5,6 +6,12 @@ import {
   reversedLedgerIds,
 } from './ledger'
 import type { FinancialState, LedgerEntryKind } from './types'
+
+export interface BusinessCategoryTotal {
+  category: string
+  kind: 'income' | 'expense'
+  amount: number
+}
 
 export interface BusinessMonthSummary {
   monthKey: string
@@ -15,6 +22,12 @@ export interface BusinessMonthSummary {
   payrollExpense: number
   ownerDraws: number
   movementCount: number
+  byCategory: ReadonlyArray<BusinessCategoryTotal>
+}
+
+export interface BusinessSummaryExportOptions {
+  businessName?: string
+  estimatedPila?: number
 }
 
 const NON_OPERATING_KINDS: ReadonlySet<LedgerEntryKind> = new Set<LedgerEntryKind>([
@@ -65,6 +78,18 @@ export function computeBusinessMonthSummary(
   let payrollExpense = 0
   let ownerDraws = 0
   let movementCount = 0
+  const categories = new Map<string, BusinessCategoryTotal>()
+
+  const addCategoryTotal = (rawLabel: string, kind: 'income' | 'expense', delta: number) => {
+    const label = rawLabel.trim() || (kind === 'income' ? 'Otros ingresos' : 'Otros gastos')
+    const key = `${kind}:${normalizeCategory(label)}`
+    const existing = categories.get(key)
+    if (existing) {
+      existing.amount += delta
+    } else {
+      categories.set(key, { category: label, kind, amount: delta })
+    }
+  }
 
   for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
     if (reversed.has(entry.id) || entry.reversesId !== undefined) continue
@@ -74,22 +99,27 @@ export function computeBusinessMonthSummary(
     const amount = economicAmount(state, entry, refunds)
     if (!Number.isFinite(amount) || amount === 0) continue
 
+    const snapshotCategory =
+      entry.occurrenceKey !== undefined
+        ? state.paidOccurrenceSnapshots?.[entry.occurrenceKey]?.category
+        : undefined
+    const categoryLabel = snapshotCategory ?? entry.category
+
     if (entry.kind === 'expense_refund') {
       expense -= amount
+      addCategoryTotal(categoryLabel, 'expense', -amount)
       continue
     }
 
     movementCount += 1
     if (amount > 0) {
       income += amount
+      addCategoryTotal(categoryLabel, 'income', amount)
     } else {
       const absAmount = -amount
       expense += absAmount
-      const snapshotCategory =
-        entry.occurrenceKey !== undefined
-          ? state.paidOccurrenceSnapshots?.[entry.occurrenceKey]?.category
-          : undefined
-      const cat = normalizeCategory(snapshotCategory ?? entry.category)
+      addCategoryTotal(categoryLabel, 'expense', absAmount)
+      const cat = normalizeCategory(categoryLabel)
       if (cat === 'nomina') {
         payrollExpense += absAmount
       } else if (cat === 'retiro del dueno') {
@@ -101,6 +131,13 @@ export function computeBusinessMonthSummary(
   expense = Math.max(0, expense)
   const operatingMargin = income - expense
   const marginPct = income > 0 ? Math.round((operatingMargin / income) * 100) : null
+  const byCategory = Array.from(categories.values())
+    .map((item) => ({ ...item, amount: Math.max(0, item.amount) }))
+    .filter((item) => item.amount > 0)
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'income' ? -1 : 1
+      return b.amount - a.amount
+    })
 
   return {
     monthKey,
@@ -111,5 +148,88 @@ export function computeBusinessMonthSummary(
     payrollExpense,
     ownerDraws,
     movementCount,
+    byCategory,
+  }
+}
+
+function monthTitle(monthKey: string): string {
+  const sampleISO = `${monthKey}-01`
+  try {
+    return formatSpanishDate(sampleISO, 'monthYear')
+  } catch {
+    return monthKey
+  }
+}
+
+export function formatBusinessMonthText(
+  summary: BusinessMonthSummary,
+  options?: BusinessSummaryExportOptions,
+): string {
+  const businessName = options?.businessName?.trim() || 'Mi negocio'
+  const lines: string[] = [
+    `Resumen mensual — ${businessName}`,
+    `Mes: ${monthTitle(summary.monthKey)}`,
+    `Ingresos: ${formatCOP(summary.income)}`,
+    `Gastos: ${formatCOP(summary.expense)}`,
+    `Resultado operativo: ${formatCOP(summary.operatingMargin, { signed: true })}${
+      summary.marginPct !== null ? ` (${summary.marginPct}% margen)` : ''
+    }`,
+  ]
+  if (summary.payrollExpense > 0) {
+    lines.push(`Nómina pagada: ${formatCOP(summary.payrollExpense)}`)
+  }
+  if (summary.ownerDraws > 0) {
+    lines.push(`Retiros del dueño: ${formatCOP(summary.ownerDraws)}`)
+  }
+  if (options?.estimatedPila && options.estimatedPila > 0) {
+    lines.push(`PILA patronal estimada (informativa): ${formatCOP(options.estimatedPila)}`)
+  }
+  if (summary.byCategory.length > 0) {
+    lines.push('', 'Desglose por categoría:')
+    for (const row of summary.byCategory) {
+      const kindLabel = row.kind === 'income' ? 'Ingreso' : 'Gasto'
+      lines.push(`- ${row.category} (${kindLabel}): ${formatCOP(row.amount)}`)
+    }
+  }
+  return lines.join('\n')
+}
+
+function escapeCsvCell(value: string | number): string {
+  const text = String(value)
+  if (text.includes('"') || text.includes(',') || text.includes('\n') || text.includes('\r')) {
+    return `"${text.replace(/"/g, '""')}"`
+  }
+  return text
+}
+
+export function buildBusinessMonthCsv(
+  summary: BusinessMonthSummary,
+  options?: BusinessSummaryExportOptions,
+): { csv: string; suggestedFileName: string } {
+  const businessName = options?.businessName?.trim() || 'Mi negocio'
+  const rows: (string | number)[][] = [
+    ['Sección', 'Concepto', 'Tipo', 'Monto COP'],
+    ['Resumen', `Negocio: ${businessName}`, 'Meta', 0],
+    ['Resumen', `Mes: ${summary.monthKey}`, 'Meta', 0],
+    ['Resumen', 'Ingresos', 'Ingreso', summary.income],
+    ['Resumen', 'Gastos', 'Gasto', summary.expense],
+    ['Resumen', 'Resultado operativo', 'Margen', summary.operatingMargin],
+  ]
+  if (summary.payrollExpense > 0) {
+    rows.push(['Resumen', 'Nómina pagada', 'Gasto', summary.payrollExpense])
+  }
+  if (summary.ownerDraws > 0) {
+    rows.push(['Resumen', 'Retiros del dueño', 'Gasto', summary.ownerDraws])
+  }
+  if (options?.estimatedPila && options.estimatedPila > 0) {
+    rows.push(['Resumen', 'PILA patronal estimada', 'Informativo', options.estimatedPila])
+  }
+  for (const row of summary.byCategory) {
+    rows.push(['Categoría', row.category, row.kind === 'income' ? 'Ingreso' : 'Gasto', row.amount])
+  }
+  const body = rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n')
+  return {
+    csv: `\uFEFF${body}`,
+    suggestedFileName: `resumen-negocio-${summary.monthKey}.csv`,
   }
 }

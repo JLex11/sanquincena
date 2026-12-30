@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
-import { computeBusinessMonthSummary } from '../businessSummary'
+import {
+  buildBusinessMonthCsv,
+  computeBusinessMonthSummary,
+  formatBusinessMonthText,
+} from '../businessSummary'
 import { appendLedgerEntry } from '../ledger'
 
 describe('computeBusinessMonthSummary', () => {
@@ -15,6 +19,7 @@ describe('computeBusinessMonthSummary', () => {
       payrollExpense: 0,
       ownerDraws: 0,
       movementCount: 0,
+      byCategory: [],
     })
   })
 
@@ -115,7 +120,30 @@ describe('computeBusinessMonthSummary', () => {
       payrollExpense: 900_000,
       ownerDraws: 500_000,
       movementCount: 3,
+      byCategory: [
+        { category: 'Ventas', kind: 'income', amount: 3_000_000 },
+        { category: 'Nómina', kind: 'expense', amount: 900_000 },
+        { category: 'Retiro del dueño', kind: 'expense', amount: 500_000 },
+      ],
     })
+
+    const text = formatBusinessMonthText(summary, {
+      businessName: 'Panadería Sol',
+      estimatedPila: 300_000,
+    })
+    expect(text).toContain('Resumen mensual — Panadería Sol')
+    expect(text).toContain('Ingresos: $3.000.000')
+    expect(text).toContain('PILA patronal estimada (informativa): $300.000')
+    expect(text).toContain('- Ventas (Ingreso): $3.000.000')
+
+    const { csv, suggestedFileName } = buildBusinessMonthCsv(summary, {
+      businessName: 'Panadería, "Sol"',
+      estimatedPila: 300_000,
+    })
+    expect(suggestedFileName).toBe('resumen-negocio-2026-12.csv')
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    expect(csv).toContain('"Negocio: Panadería, ""Sol"""')
+    expect(csv).toContain('Categoría,Ventas,Ingreso,3000000')
   })
 
   it('excludes receivable principal, debt coveredPurchasePrincipal, reduces expense on refunds, and honors snapshot category overrides', () => {

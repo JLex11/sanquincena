@@ -329,3 +329,106 @@ export function formatPayrollReceiptText(
   parts.push(`Total neto pagado: ${formatCOP(finalAmount)}`)
   return parts.join('\n')
 }
+
+export interface PastPayrollRunPayment {
+  payment: PayrollRunPayment
+  employeeName: string
+  employeeRole?: string
+}
+
+export interface PastPayrollRunGroup {
+  periodKey: string
+  periodLabel: string
+  latestPayDateISO: string
+  totalPaidNet: number
+  payments: PastPayrollRunPayment[]
+}
+
+const SHORT_MONTHS_BY_NUM = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+] as const
+
+function formatPeriodKeyLabel(periodKey: string): string {
+  const [left, suffix] = periodKey.split(':')
+  if (!left || !suffix) return periodKey
+  if (suffix === 'BW') return `Catorcena · ${left}`
+  if (suffix === 'W') return `Semana · ${left}`
+  const [year, monthStr] = left.split('-')
+  const monthIdx = Number.parseInt(monthStr ?? '', 10) - 1
+  const monthText = SHORT_MONTHS_BY_NUM[monthIdx]
+  if (!year || !monthText) return periodKey
+  if (suffix === 'Q1') return `1.ª quincena · ${monthText} ${year}`
+  if (suffix === 'Q2') return `2.ª quincena · ${monthText} ${year}`
+  if (suffix === 'M') return `Mes · ${monthText} ${year}`
+  return periodKey
+}
+
+export function listPastPayrollRuns(state: FinancialState): PastPayrollRunGroup[] {
+  const payroll = getBusinessPayrollState(state)
+  const employeeById = new Map(payroll.employees.map((emp) => [emp.id, emp]))
+  const groups = new Map<string, PastPayrollRunGroup>()
+
+  for (const payment of payroll.payments) {
+    if (payment.reversed) continue
+    const employee = employeeById.get(payment.employeeId)
+    const entry: PastPayrollRunPayment = {
+      payment,
+      employeeName: employee?.name ?? 'Empleado',
+      ...(employee?.role ? { employeeRole: employee.role } : {}),
+    }
+    const existing = groups.get(payment.periodKey)
+    if (existing) {
+      existing.payments.push(entry)
+      existing.totalPaidNet += payment.netPaid
+      if (payment.payDateISO > existing.latestPayDateISO) {
+        existing.latestPayDateISO = payment.payDateISO
+      }
+    } else {
+      groups.set(payment.periodKey, {
+        periodKey: payment.periodKey,
+        periodLabel: formatPeriodKeyLabel(payment.periodKey),
+        latestPayDateISO: payment.payDateISO,
+        totalPaidNet: payment.netPaid,
+        payments: [entry],
+      })
+    }
+  }
+
+  return Array.from(groups.values()).sort((a, b) => {
+    if (a.latestPayDateISO !== b.latestPayDateISO) {
+      return a.latestPayDateISO < b.latestPayDateISO ? 1 : -1
+    }
+    return a.periodKey < b.periodKey ? 1 : -1
+  })
+}
+
+export function formatPaidPaymentReceiptText(
+  payment: PayrollRunPayment,
+  employeeName: string,
+  businessName?: string,
+  employeeRole?: string,
+): string {
+  const parts: string[] = [
+    `Comprobante de pago — ${businessName?.trim() || 'Mi negocio'}`,
+    `Persona: ${employeeName}${employeeRole ? ` (${employeeRole})` : ''}`,
+    `Periodo: ${formatPeriodKeyLabel(payment.periodKey)}`,
+    `Fecha de pago: ${payment.payDateISO}`,
+    `Total devengado: ${formatCOP(payment.grossAmount)}`,
+  ]
+  if (payment.deductionsAmount > 0) {
+    parts.push(`Deducciones: -${formatCOP(payment.deductionsAmount)}`)
+  }
+  parts.push(`Total neto pagado: ${formatCOP(payment.netPaid)}`)
+  return parts.join('\n')
+}

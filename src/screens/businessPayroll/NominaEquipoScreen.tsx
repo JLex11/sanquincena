@@ -1,6 +1,6 @@
 import { useNavigation } from 'nitro-ui-navigation'
 import { Text, useSafeAreaInsets, View, type ViewRef } from 'nitro-ui-renderer'
-import { useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   AdvancedOptions,
@@ -18,15 +18,22 @@ import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Ad
 import { ConnectedSurface, IconTile } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { formatPaidPaymentReceiptText, listPastPayrollRuns } from '../../domain/businessPayroll/run'
 import type { Employee } from '../../domain/businessPayroll/types'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { hapticNotification } from '../../native/haptics'
 import type {
   PlanStackParamList,
   RootStackParamList,
   StackNavigationProp,
 } from '../../navigation/types'
 import { useBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
-import { useFinancialActions, useFinancialState } from '../../state/financialSelectors'
+import {
+  useFinancialActions,
+  useFinancialState,
+  useProfileName,
+} from '../../state/financialSelectors'
+import { copyTextToClipboard } from '../../state/pocketQrFiles'
 import { useTheme } from '../../theme/tokens'
 
 function frequencyLabel(employee: Employee): string {
@@ -104,8 +111,29 @@ export function NominaEquipoScreen() {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'NominaEquipoHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
+  const businessName = useProfileName()
   const { updateBusinessPayrollSettings, restoreEmployee } = useFinancialActions()
   const { settings, activeCount, currentPeriod, run } = useBusinessPayrollSummary()
+  const pastRuns = useMemo(() => listPastPayrollRuns(state), [state])
+  const totalPastPayments = useMemo(
+    () => pastRuns.reduce((sum, group) => sum + group.payments.length, 0),
+    [pastRuns],
+  )
+  const [historyNotice, setHistoryNotice] = useState<{ message: string; isError?: boolean }>()
+  const handleCopyPastReceipt = async (payment: (typeof pastRuns)[number]['payments'][number]) => {
+    const text = formatPaidPaymentReceiptText(
+      payment.payment,
+      payment.employeeName,
+      businessName,
+      payment.employeeRole,
+    )
+    const ok = await copyTextToClipboard(text)
+    hapticNotification(ok ? 'success' : 'error')
+    setHistoryNotice({
+      message: ok ? `Colilla de ${payment.employeeName} copiada.` : 'No se pudo copiar la colilla.',
+      isError: !ok,
+    })
+  }
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const split = layout.supportsColumns
@@ -283,6 +311,77 @@ export function NominaEquipoScreen() {
                       />
                     </AdvancedOptions>
                   </View>
+                </>
+              ) : null}
+
+              {pastRuns.length > 0 ? (
+                <>
+                  <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+                  <AdvancedOptions
+                    title="Historial de pagos"
+                    summary={`${pastRuns.length} ${pastRuns.length === 1 ? 'periodo' : 'periodos'} · ${totalPastPayments} ${totalPastPayments === 1 ? 'pago' : 'pagos'}`}
+                  >
+                    {historyNotice ? (
+                      <Text
+                        {...typography.bodySm}
+                        color={historyNotice.isError ? colors.error : colors.onSurfaceVariant}
+                      >
+                        {historyNotice.message}
+                      </Text>
+                    ) : null}
+                    {pastRuns.map((group) => (
+                      <View key={group.periodKey} layout={{ gap: spacing.xs }}>
+                        <View
+                          layout={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: spacing.sm,
+                          }}
+                        >
+                          <Text {...typography.titleMd} color={colors.onSurface}>
+                            {group.periodLabel}
+                          </Text>
+                          <Text
+                            {...typography.titleMd}
+                            color={colors.onSurface}
+                            font={fonts.tabularBold}
+                          >
+                            {formatCOP(group.totalPaidNet)}
+                          </Text>
+                        </View>
+                        {group.payments.map((entry) => (
+                          <View
+                            key={entry.payment.id}
+                            layout={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: spacing.sm,
+                              minHeight: 44,
+                            }}
+                          >
+                            <View layout={{ flex: 1, gap: spacing.xxs }}>
+                              <Text {...typography.bodyMd} color={colors.onSurface}>
+                                {entry.employeeName}
+                              </Text>
+                              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                                {`${formatSpanishDate(entry.payment.payDateISO, 'short')} · ${formatCOP(entry.payment.netPaid)}`}
+                              </Text>
+                            </View>
+                            <Button
+                              title="Colilla"
+                              accessibilityLabel={`Copiar colilla histórica de ${entry.employeeName}`}
+                              variant="secondary"
+                              size="sm"
+                              layout={{ minHeight: 44 }}
+                              onPress={() => void handleCopyPastReceipt(entry)}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    ))}
+                  </AdvancedOptions>
                 </>
               ) : null}
 

@@ -1,3 +1,4 @@
+import { BackupFiles } from 'app-backupfiles'
 import { Platform } from 'nitro-ui-core'
 import { SharedElement, useNavigation } from 'nitro-ui-navigation'
 import {
@@ -12,6 +13,7 @@ import {
 } from 'nitro-ui-renderer'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
+import { describeBackupFileError } from '../../components/backupError'
 import {
   Badge,
   Button,
@@ -29,7 +31,11 @@ import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Ad
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
-import { computeBusinessMonthSummary } from '../../domain/businessSummary'
+import {
+  buildBusinessMonthCsv,
+  computeBusinessMonthSummary,
+  formatBusinessMonthText,
+} from '../../domain/businessSummary'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
@@ -37,7 +43,7 @@ import { previousCycleLabel } from '../../domain/payCycle'
 import { pocketDisplayLabelById } from '../../domain/pockets'
 import type { Reminder } from '../../domain/reminders'
 import { createHapticRamp } from '../../native/hapticRamp'
-import { hapticImpact, hapticSelection } from '../../native/haptics'
+import { hapticImpact, hapticNotification, hapticSelection } from '../../native/haptics'
 import { markExplicitSubPageNavigation } from '../../navigation/tabReset'
 import type {
   HoyStackParamList,
@@ -90,6 +96,7 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useProfileRegistry } from '../../state/ProfileStore'
+import { copyTextToClipboard } from '../../state/pocketQrFiles'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { PaymentWarning } from './PaymentHistogram'
@@ -1162,6 +1169,8 @@ function HoyScreenContent() {
                 <BusinessMonthResultSection
                   summary={businessMonth}
                   todayISO={todayISO}
+                  businessName={profileName.trim() || 'Negocio'}
+                  estimatedPila={payrollSummary.run.totalEmployerPila}
                   onOpenHistory={() => navigation.navigate('Historial')}
                 />
               ) : null}
@@ -1249,16 +1258,67 @@ export function HoyScreen() {
 function BusinessMonthResultSection({
   summary,
   todayISO,
+  businessName,
+  estimatedPila,
   onOpenHistory,
 }: {
   summary: ReturnType<typeof computeBusinessMonthSummary>
   todayISO: string
+  businessName: string
+  estimatedPila: number
   onOpenHistory: () => void
 }) {
   const { colors, spacing, typography, fonts } = useTheme()
   const marginTone = summary.operatingMargin >= 0 ? colors.primary : colors.error
   const monthName = formatSpanishDate(todayISO, 'monthYear').split(' ')[0]?.toLowerCase()
   const sectionTitle = monthName ? `Resultado de ${monthName}` : 'Resultado del mes'
+  const [exportStatus, setExportStatus] = useState<{ message: string; isError?: boolean }>()
+  const [exportBusy, setExportBusy] = useState(false)
+  const filesRef = useRef<BackupFiles | null>(null)
+
+  const handleCopySummary = async () => {
+    const text = formatBusinessMonthText(summary, { businessName, estimatedPila })
+    const ok = await copyTextToClipboard(text)
+    hapticNotification(ok ? 'success' : 'error')
+    setExportStatus({
+      message: ok ? 'Resumen copiado para compartir.' : 'No se pudo copiar el resumen.',
+      isError: !ok,
+    })
+  }
+
+  const handleExportCsv = async () => {
+    if (exportBusy) return
+    setExportBusy(true)
+    setExportStatus(undefined)
+    try {
+      if (filesRef.current === null) filesRef.current = new BackupFiles()
+      if (typeof filesRef.current.exportCsv !== 'function') {
+        hapticNotification('error')
+        setExportStatus({
+          message: 'Actualiza la app para guardar archivos CSV.',
+          isError: true,
+        })
+        return
+      }
+      const { csv, suggestedFileName } = buildBusinessMonthCsv(summary, {
+        businessName,
+        estimatedPila,
+      })
+      const saved = await filesRef.current.exportCsv(csv, suggestedFileName)
+      if (saved) hapticNotification('success')
+      setExportStatus({
+        message: saved ? 'Archivo CSV guardado.' : 'Exportación cancelada.',
+      })
+    } catch (cause) {
+      hapticNotification('error')
+      setExportStatus({
+        message: describeBackupFileError(cause, 'write'),
+        isError: true,
+      })
+    } finally {
+      setExportBusy(false)
+    }
+  }
 
   return (
     <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
@@ -1357,6 +1417,37 @@ function BusinessMonthResultSection({
                 {formatCOP(summary.ownerDraws)}
               </Text>
             </View>
+          ) : null}
+          <View
+            layout={{
+              flexDirection: 'row',
+              gap: spacing.sm,
+              paddingTop: spacing.xs,
+            }}
+          >
+            <Button
+              title="Copiar resumen"
+              variant="secondary"
+              size="sm"
+              layout={{ flex: 1, minHeight: 44 }}
+              onPress={() => void handleCopySummary()}
+            />
+            <Button
+              title="Exportar CSV"
+              variant="ghost"
+              size="sm"
+              disabled={exportBusy}
+              layout={{ flex: 1, minHeight: 44 }}
+              onPress={() => void handleExportCsv()}
+            />
+          </View>
+          {exportStatus ? (
+            <Text
+              {...typography.bodySm}
+              color={exportStatus.isError ? colors.error : colors.onSurfaceVariant}
+            >
+              {exportStatus.message}
+            </Text>
           ) : null}
         </View>
       )}

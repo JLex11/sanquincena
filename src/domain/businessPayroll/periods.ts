@@ -158,6 +158,17 @@ export function currentPayrollPeriod(
     return payrollPeriodForDate('monthly', normalized, todayISO, todayISO)
   }
   const [d1, d2] = [normalized[0]!, normalized[1]!]
+  if (day > d2) {
+    const nextYear = month === 12 ? year + 1 : year
+    const nextMonth = month === 12 ? 1 : month + 1
+    const nextYm = `${nextYear}-${pad2(nextMonth)}`
+    return {
+      periodKey: `${nextYm}:Q1`,
+      label: `1.ª quincena · ${monthLabel(nextYear, nextMonth)}`,
+      payDateISO: formatDateISO(nextYear, nextMonth, d1),
+      periodFraction: 0.5,
+    }
+  }
   const isFirstHalf = day <= d1
   const ym = `${year}-${pad2(month)}`
   return {

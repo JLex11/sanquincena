@@ -15,7 +15,9 @@ import { calculateEmployerPila, calculateMonthlyProvisions } from '../pila'
 import {
   buildPayrollRun,
   canMutatePeriodNovelties,
+  formatPaidPaymentReceiptText,
   formatPayrollReceiptText,
+  listPastPayrollRuns,
   payEmployeePayrollInState,
   payPendingPayrollBatchInState,
   reverseEmployeePayrollInState,
@@ -399,5 +401,86 @@ describe('businessPayroll domain', () => {
     const pilaWithoutOt = projWithoutOt.timelineEvents.find((e) => e.key === 'bpila:2026-12')
     expect(pilaWithoutOt).toBeDefined()
     expect(Math.abs(pilaWithOt!.amount)).toBeGreaterThan(Math.abs(pilaWithoutOt!.amount))
+  })
+
+  it('advances currentPayrollPeriod to next month Q1 when [1, 15] is past day 15', () => {
+    const next = currentPayrollPeriod([1, 15], '2026-12-20')
+    expect(next.periodKey).toBe('2027-01:Q1')
+    expect(next.payDateISO).toBe('2027-01-01')
+    expect(next.label).toBe('1.ª quincena · ene 2027')
+  })
+
+  it('lists past non-reversed payroll runs descending including archived employees and formats historical receipts', () => {
+    const emp1 = makeEmployee({ id: 'emp-1', name: 'Carlos Pérez', active: true })
+    const emp2 = makeEmployee({ id: 'emp-2', name: 'Ana Ruiz', active: true })
+    let state = makeState([emp1, emp2], 10_000_000)
+
+    const p1 = {
+      periodKey: '2026-11:Q2',
+      label: '2.ª quincena · nov 2026',
+      payDateISO: '2026-11-30',
+      periodFraction: 0.5,
+    }
+    const p2 = {
+      periodKey: '2026-12:Q1',
+      label: '1.ª quincena · dic 2026',
+      payDateISO: '2026-12-15',
+      periodFraction: 0.5,
+    }
+
+    const r1 = payEmployeePayrollInState(state, {
+      employeeId: emp1.id,
+      period: p1,
+      actualDateISO: '2026-11-30',
+      idGenerator: idGen,
+    })
+    if (!r1.ok || !r1.payment) throw new Error('Expected r1 payment')
+    state = r1.state
+
+    const r2 = payEmployeePayrollInState(state, {
+      employeeId: emp2.id,
+      period: p2,
+      actualDateISO: '2026-12-15',
+      idGenerator: idGen,
+    })
+    if (!r2.ok || !r2.payment) throw new Error('Expected r2 payment')
+    state = r2.state
+
+    // Reversed payment should not appear in history
+    const r3 = payEmployeePayrollInState(state, {
+      employeeId: emp1.id,
+      period: p2,
+      actualDateISO: '2026-12-15',
+      idGenerator: idGen,
+    })
+    if (!r3.ok || !r3.payment) throw new Error('Expected r3 payment')
+    const rev = reverseEmployeePayrollInState(r3.state, r3.payment.id, '2026-12-16', idGen)
+    if (!rev.ok) throw new Error('Expected reversal')
+    state = {
+      ...rev.state,
+      businessPayroll: {
+        ...rev.state.businessPayroll!,
+        employees: rev.state.businessPayroll!.employees.map((e) =>
+          e.id === emp1.id ? { ...e, active: false } : e,
+        ),
+      },
+    }
+
+    const runs = listPastPayrollRuns(state)
+    expect(runs.map((g) => g.periodKey)).toEqual(['2026-12:Q1', '2026-11:Q2'])
+    expect(runs[0]!.payments).toHaveLength(1)
+    expect(runs[0]!.payments[0]!.employeeName).toBe('Ana Ruiz')
+    expect(runs[1]!.payments[0]!.employeeName).toBe('Carlos Pérez')
+
+    const receipt = formatPaidPaymentReceiptText(
+      runs[1]!.payments[0]!.payment,
+      'Carlos Pérez',
+      'Panadería Sol',
+      'Panadero',
+    )
+    expect(receipt).toContain('Comprobante de pago — Panadería Sol')
+    expect(receipt).toContain('Persona: Carlos Pérez (Panadero)')
+    expect(receipt).toContain('Periodo: 2.ª quincena · nov 2026')
+    expect(receipt).toContain('Total neto pagado:')
   })
 })
