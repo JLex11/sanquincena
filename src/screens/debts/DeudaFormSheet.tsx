@@ -305,8 +305,11 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
     requestAnimationFrame(() => refs[first].current?.focus())
     return false
   }
+  const submittingRef = useRef(false)
   const handleSave = () => {
+    if (submittingRef.current) return
     if (!validate() || parsedRateValue === null || paymentDay === null || cutoffDay === null) return
+    submittingRef.current = true
     const trimmedName = name.trim()
     const trimmedLast4 = cardLast4Text.trim()
     try {
@@ -329,6 +332,7 @@ export function DeudaFormSheet({ navigation, route }: DeudaFormSheetProps) {
           : {}),
       })
     } catch {
+      submittingRef.current = false
       hapticNotification('error')
       return
     }

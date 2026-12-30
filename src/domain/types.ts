@@ -209,6 +209,8 @@ export interface AppliedPlanInstallment {
   installmentNumber: number
   /** Extra principal applied above the scheduled installment (e.g. full payoff). */
   extraPrincipal?: number
+  /** Plan installmentsPaid before this payment ran, used for exact reversal. */
+  previousInstallmentsPaid?: number
 }
 
 /** Visual preset of the wallet-style debt card. Purely cosmetic: never affects projection. */
@@ -262,7 +264,7 @@ export interface DebtPaymentRecord {
   endingBalance: number
   cashDebited: boolean
   /** A partial payment leaves this much of the same installment outstanding. */
-  remainingInstallment?: { payment: number; interest: number }
+  remainingInstallment?: { payment: number; interest: number; fees?: number }
   /** An inbox split must be reversed as one transaction. */
   bankGroupId?: string
   bankRevision?: number

@@ -147,6 +147,7 @@ export function generateDebtSchedule(
   for (let monthIndex = 1; monthIndex <= maxMonths && balance > 0; monthIndex++) {
     const dateISO = clampDayOfMonth(curYear, curMonth, safeDay)
     const pending = open?.dueDateISO === dateISO ? open : undefined
+    const rowFees = pending ? (pending.fees ?? 0) : monthlyFees
     const interest = pending?.interest ?? Math.round(balance * monthlyRate)
     const debtPayment = Math.min(pending?.payment ?? rawPayment, balance + interest)
     const principal = debtPayment - interest
@@ -160,7 +161,7 @@ export function generateDebtSchedule(
       monthIndex,
       dateISO,
       startingBalance: balance,
-      payment: debtPayment + monthlyFees,
+      payment: debtPayment + rowFees,
       interest,
       principal,
       endingBalance,
@@ -344,12 +345,13 @@ function generateVariableCardSchedule(
       baseBalance = Math.max(0, baseBalance - basePrincipal)
     }
 
+    const rowFees = pending ? (pending.fees ?? 0) : monthlyFees
     const endingBalance = totalRemaining()
     rows.push({
       monthIndex: rows.length + 1,
       dateISO,
       startingBalance,
-      payment: payment + monthlyFees,
+      payment: payment + rowFees,
       interest,
       principal,
       endingBalance,

@@ -438,4 +438,14 @@ describe('buildTimelineItems · fast COP formatting parity', () => {
       }
     }
   })
+
+  test('disables inline toggle for business payroll and PILA events', () => {
+    const items = build([
+      makeEvent({ key: 'bpayroll:emp-1:2026-12:Q2', source: 'rule', paid: false }),
+      makeEvent({ key: 'bpila:2026-11', source: 'rule', paid: false }),
+    ])
+    const byKey = new Map(rows(items).map((row) => [row.eventKey, row]))
+    expect(byKey.get('bpayroll:emp-1:2026-12:Q2')?.canTogglePaid).toBe(false)
+    expect(byKey.get('bpila:2026-11')?.canTogglePaid).toBe(false)
+  })
 })

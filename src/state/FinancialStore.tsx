@@ -975,6 +975,10 @@ export function FinancialStoreProvider({
       let failure: string | undefined
       const before = stateRef.current
       commitState((prev) => {
+        if (occurrenceKey.startsWith('bpayroll:') || occurrenceKey.startsWith('bpila:')) {
+          failure = 'Paga la nómina desde Plan → Nómina y equipo.'
+          return prev
+        }
         const current = prev.paidOccurrenceKeys[occurrenceKey] === true
         const nextPaid = paid !== undefined ? paid : !current
         if (current === nextPaid) return prev

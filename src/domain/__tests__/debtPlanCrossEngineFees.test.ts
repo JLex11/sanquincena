@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { generateDebtSchedule } from '../amortization'
 import { createEmptyFinancialState } from '../backup'
+import { recordDebtInstallment, reverseDebtInstallment } from '../debtPayment'
 import { buildDebtPlan } from '../debtPlan'
 import { projectCashFlow } from '../projection'
 import type { Debt } from '../types'
@@ -158,5 +159,115 @@ describe('debt plan cross-engine: cash, principal and recurring fees', () => {
     expect(plan.months).toBe(2)
     expect(plan.debtFreeDateISO).toBe('2026-02-15')
     expect(plan.totalInterest).toBe(0)
+  })
+
+  test('recordDebtInstallment separates monthly fees on full, partial and final payments', () => {
+    const withFees = loan({
+      monthlyPayment: 200_000,
+      annualRateEA: 0.24,
+      monthlyManagementFee: 30_000,
+      monthlyInsuranceFee: 10_000,
+    })
+    const state = { ...createEmptyFinancialState(TODAY), debts: [withFees] }
+    const row = generateDebtSchedule(withFees, TODAY, 1).rows[0]!
+    expect(row.payment).toBe(240_000)
+    const full = recordDebtInstallment(state, 'loan', TODAY, 'pay-full')
+    if (!full.ok) throw new Error(full.error)
+    const paidDebt = full.state.debts[0]!
+    expect(paidDebt.balance).toBe(row.endingBalance)
+    expect(paidDebt.payments?.[0]?.principal).toBe(row.principal)
+
+    // Partial payment must not double-charge monthly fees on the remaining installment.
+    const zeroRate = loan({
+      monthlyPayment: 200_000,
+      annualRateEA: 0,
+      monthlyManagementFee: 30_000,
+      monthlyInsuranceFee: 10_000,
+    })
+    const partialState = { ...createEmptyFinancialState(TODAY), debts: [zeroRate] }
+    const partial = recordDebtInstallment(
+      partialState,
+      'loan',
+      TODAY,
+      'pay-part',
+      undefined,
+      true,
+      100_000,
+    )
+    if (!partial.ok) throw new Error(partial.error)
+    const nextRow = generateDebtSchedule(
+      partial.state.debts[0]!,
+      partial.state.debts[0]!.scheduleStartDateISO!,
+      1,
+    ).rows[0]!
+    expect(nextRow.payment).toBe(140_000)
+
+    // Final installment with customAmount including fees must settle cleanly without remaining partial.
+    const last = loan({
+      balance: 100_000,
+      monthlyPayment: 200_000,
+      annualRateEA: 0,
+      monthlyManagementFee: 30_000,
+    })
+    const lastState = { ...createEmptyFinancialState(TODAY), debts: [last] }
+    const finalRes = recordDebtInstallment(
+      lastState,
+      'loan',
+      TODAY,
+      'pay-last',
+      undefined,
+      true,
+      130_000,
+    )
+    if (!finalRes.ok) throw new Error(finalRes.error)
+    expect(finalRes.state.debts[0]!.balance).toBe(0)
+    expect(finalRes.state.debts[0]!.payments?.[0]?.remainingInstallment).toBeUndefined()
+  })
+
+  test('reverseDebtInstallment restores installmentsPaid after surplus pays off a future plan', () => {
+    const card: Debt = {
+      id: 'card-future',
+      name: 'Tarjeta',
+      kind: 'credit_card',
+      balance: 700_000,
+      monthlyPayment: 100_000,
+      annualRateEA: 0,
+      cutoffDay: 1,
+      paymentDay: 15,
+      scheduleStartDateISO: '2026-03-01',
+      extraPayments: [],
+      active: true,
+      installmentPlans: [
+        {
+          id: 'plan-1',
+          title: 'Portátil',
+          category: 'Tecnología',
+          purchaseDateISO: '2026-03-01',
+          firstDueDateISO: '2026-04-15',
+          principalAmount: 600_000,
+          remainingPrincipal: 600_000,
+          installmentsTotal: 6,
+          installmentsPaid: 0,
+          interestFree: true,
+        },
+      ],
+    }
+    const state = { ...createEmptyFinancialState('2026-03-15'), debts: [card] }
+    const paid = recordDebtInstallment(
+      state,
+      'card-future',
+      '2026-03-15',
+      'pay-surplus',
+      undefined,
+      true,
+      700_000,
+    )
+    if (!paid.ok) throw new Error(paid.error)
+    expect(paid.state.debts[0]!.installmentPlans?.[0]?.installmentsPaid).toBe(6)
+
+    const undone = reverseDebtInstallment(paid.state, 'card-future', '2026-03-16', 'pay-surplus')
+    if (!undone.ok) throw new Error(undone.error)
+    expect(undone.state.debts[0]!.installmentPlans?.[0]?.installmentsPaid).toBe(0)
+    expect(undone.state.debts[0]!.installmentPlans?.[0]?.remainingPrincipal).toBe(600_000)
   })
 })

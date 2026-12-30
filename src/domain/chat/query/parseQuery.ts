@@ -1,5 +1,6 @@
 import { expenseCategory, UNCATEGORIZED } from '../../expenseCategory'
 import { addDaysISO, daysInMonth } from '../../format'
+import type { ProfileId } from '../../profiles'
 import { parseAmounts } from '../amounts'
 import { findCategories, hasAnyPhrase, MERCHANT_CATEGORY_ALIASES } from '../lexicon'
 import {
@@ -578,6 +579,7 @@ export interface ParseQuerySpecOptions {
    * lane needs (the accent/comma of an affirmative "sí gasté…").
    */
   rawText?: string
+  activeProfile?: ProfileId
 }
 
 function isBarePaymentCommitment(text: string): boolean {
@@ -947,7 +949,9 @@ export function parseQuerySpec(
 ): QuerySpec | null {
   const baseNormalized = options?.alreadyNormalized ? text : normalizeQueryText(text)
   const normalized = fixQueryTypos(baseNormalized)
-  const tool = parseToolQuery(normalized, options?.rawText ?? text)
+  const tool = parseToolQuery(normalized, options?.rawText ?? text, {
+    activeProfile: options?.activeProfile,
+  })
   if (tool) return tool
   const tokenTexts =
     options?.tokens !== undefined && normalized === baseNormalized

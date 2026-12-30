@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
@@ -75,6 +75,7 @@ export function SimularAbonoSheet({
     )
   }, [debt, cappedExtra, overdueDate, state.anchorDateISO])
 
+  const submittingRef = useRef(false)
   if (!debt || overdueDate || !simulation) {
     return (
       <View layout={{ flex: 1 }} style={{ background: colors.surfaceContainerLowest }}>
@@ -123,16 +124,19 @@ export function SimularAbonoSheet({
   }
 
   const handleRegister = () => {
+    if (submittingRef.current) return
     if (isSettled || cappedExtra <= 0) {
       hapticNotification('warning')
       setErrorMessage('Ingresa un monto mayor a $0 para registrar el abono.')
       return
     }
+    submittingRef.current = true
     const record = recordExtraDebtPayment(debt.id, cappedExtra, {
       dateISO: todayISO,
       deductFromOperating,
     })
     if (!record) {
+      submittingRef.current = false
       hapticNotification('error')
       setErrorMessage('No se pudo registrar el abono en esta deuda.')
       return

@@ -7,6 +7,7 @@ import {
   SIDEBAR_TAB_DESTINATIONS,
   tabForRoute,
 } from '../../navigation/sidebarDestinations'
+import { isPeerPageRoute } from '../../navigation/tabReset'
 
 describe('sidebar destinations', () => {
   test('ids are unique across tabs and pages', () => {
@@ -22,7 +23,13 @@ describe('sidebar destinations', () => {
   })
 
   test('page destinations point at real screens', () => {
-    const planScreens = ['LineaTemporalHome', 'DeudasHome', 'MetasHome', 'MiMotoHome']
+    const planScreens = [
+      'LineaTemporalHome',
+      'DeudasHome',
+      'MetasHome',
+      'MiMotoHome',
+      'NominaEquipoHome',
+    ]
     const rootRoutes = ['Prestaciones', 'Comprobantes', 'BandejaSheet']
     for (const destination of SIDEBAR_PAGE_DESTINATIONS) {
       if (destination.target.kind === 'nested') {
@@ -60,6 +67,8 @@ describe('tabForRoute', () => {
     expect(tabForRoute('DeudasHome')).toBe('PlanTab')
     expect(tabForRoute('MetasHome')).toBe('PlanTab')
     expect(tabForRoute('MiMotoHome')).toBe('PlanTab')
+    expect(tabForRoute('NominaEquipoHome')).toBe('PlanTab')
+    expect(isPeerPageRoute('NominaEquipoHome')).toBe(true)
     expect(tabForRoute('MovimientosHome')).toBe('PlataTab')
     expect(tabForRoute('Asistente')).toBe('AsistenteTab')
     expect(tabForRoute('Comprobantes')).toBe('PlataTab')

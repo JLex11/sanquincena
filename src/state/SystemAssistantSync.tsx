@@ -16,6 +16,7 @@ import {
   useTodayISO,
 } from './financialSelectors'
 import { recordRegisteredMovement } from './movementRegistry'
+import { useActiveProfileId } from './ProfileStore'
 
 /**
  * Bridges the FinancialStore with the native SystemAssistant module:
@@ -24,6 +25,7 @@ import { recordRegisteredMovement } from './movementRegistry'
  *   on mount, on live enqueue callbacks, and on app resume.
  */
 export function SystemAssistantSync() {
+  const activeProfile = useActiveProfileId()
   const state = useFinancialState()
   const projection = useProjection()
   const todayISO = useTodayISO()
@@ -52,6 +54,7 @@ export function SystemAssistantSync() {
   }
 
   const drain = useCallback(() => {
+    if (activeProfile !== 'personal') return
     if (!supported || !stateRef.current.initialized) return
     try {
       const raw = assistant.takePendingCommandsJson()
@@ -114,9 +117,10 @@ export function SystemAssistantSync() {
     } catch {
       // Keep the app alive; valid commands remain unaffected.
     }
-  }, [assistant, supported])
+  }, [activeProfile, assistant, supported])
 
   useEffect(() => {
+    if (activeProfile !== 'personal') return
     if (!supported) return
     assistant.setOnCommandsEnqueued(drain)
     assistant.setOnAppResumed(drain)
@@ -124,11 +128,12 @@ export function SystemAssistantSync() {
       assistant.clearOnCommandsEnqueued()
       assistant.clearOnAppResumed()
     }
-  }, [assistant, drain, supported])
+  }, [activeProfile, assistant, drain, supported])
 
   const initialized = state.initialized
   const drainedOnce = useRef(false)
   useEffect(() => {
+    if (activeProfile !== 'personal') return
     if (!supported || !initialized) return
     if (drainedOnce.current) {
       drain()
@@ -138,11 +143,12 @@ export function SystemAssistantSync() {
       drainedOnce.current = true
       drain()
     })
-  }, [drain, initialized, supported])
+  }, [activeProfile, drain, initialized, supported])
 
   const publishedOnce = useRef(false)
   const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
+    if (activeProfile !== 'personal') return
     if (!supported || !initialized) return
     // Touch stateRevision so Biome/React keep it as the explicit change signal.
     if (stateRevision < 0) return
@@ -168,7 +174,7 @@ export function SystemAssistantSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [assistant, initialized, projection, state, stateRevision, supported, todayISO])
+  }, [activeProfile, assistant, initialized, projection, state, stateRevision, supported, todayISO])
 
   return null
 }

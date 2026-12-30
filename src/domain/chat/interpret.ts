@@ -319,6 +319,7 @@ function interpretSingleMessage(
       todayISO: options.todayISO,
       pockets: options.state.pockets,
       personalAliases: options.personalAliases,
+      activeProfile: options.activeProfile,
     })
   // The 12-month projection is computed at most once per interpret call,
   // even when a chained input is interpreted step by step.
@@ -442,7 +443,8 @@ function interpretSingleMessage(
 export function interpretChatMessage(input: string, options: InterpretOptions): Interpretation {
   // Parts of a comparison or distribution may look like independent transactions.
   const normalized = normalizeText(input).text
-  if (parseToolQuery(normalized, input)) return interpretSingleMessage(input, options)
+  if (parseToolQuery(normalized, input, { activeProfile: options.activeProfile }))
+    return interpretSingleMessage(input, options)
   const split = splitChainedClausesDetailed(input, options.todayISO, options.state.pockets)
   const settlement = parseSettlement(
     input,

@@ -1,4 +1,5 @@
-import { generateDebtSchedule } from './amortization'
+import { generateDebtSchedule, openInstallment } from './amortization'
+import { debtMonthlyFees } from './cardBilling'
 import { allDebtGroupPayments, debtGroupPayments, undoDebtPayment } from './debtGroup'
 import { recordDebtInstallment } from './debtPayment'
 import { ledgerPrimaryPocketId, reversedLedgerIds } from './ledger'
@@ -148,13 +149,18 @@ function prepare(state: FinancialState, groupId: string, today?: string) {
           : undefined
       const part = parts.find((p) => p.debtId === debt.id)
       const original = active.find((p) => p.debtId === debt.id)?.payment
+      const open = openInstallment(debt)
+      const rowFees = open?.dueDateISO === row?.dateISO ? (open?.fees ?? 0) : debtMonthlyFees(debt)
       if (
         original &&
         (!row ||
           row.dateISO !== original.dueDateISO ||
           row.startingBalance !== original.startingBalance ||
           (original.remainingInstallment
-            ? row.payment !== original.payment + original.remainingInstallment.payment
+            ? row.payment !==
+              original.payment +
+                original.remainingInstallment.payment +
+                (original.remainingInstallment.fees ?? 0)
             : row.payment > original.payment) ||
           row.interest !== original.interest + (original.remainingInstallment?.interest ?? 0))
       )
@@ -163,7 +169,7 @@ function prepare(state: FinancialState, groupId: string, today?: string) {
       const target = {
         debtId: debt.id,
         name: label(debt),
-        maximum: row.startingBalance + row.interest,
+        maximum: row.startingBalance + row.interest + rowFees,
         dueDateISO: row.dateISO,
         dueAmount: row.payment,
       }

@@ -59,8 +59,7 @@ export function buildAnnualSummary(state: FinancialState, year: number): AnnualS
     const amount = Number.isFinite(entry.amount) ? entry.amount : 0
 
     switch (entry.kind) {
-      case 'rule_payment':
-      case 'expense_refund': {
+      case 'rule_payment': {
         if (amount > 0) {
           totalIncomeCop += amount
         } else if (amount < 0) {
@@ -71,6 +70,17 @@ export function buildAnnualSummary(state: FinancialState, year: number): AnnualS
           current.totalCop += abs
           current.count += 1
           expenseByCategory.set(category, current)
+        }
+        break
+      }
+      case 'expense_refund': {
+        if (amount > 0) {
+          totalExpenseCop -= amount
+          const category = entry.category.trim() || 'Sin categoría'
+          const current = expenseByCategory.get(category)
+          if (current) {
+            current.totalCop -= amount
+          }
         }
         break
       }
@@ -118,9 +128,10 @@ export function buildAnnualSummary(state: FinancialState, year: number): AnnualS
   const topExpenseCategories: AnnualCategoryTotal[] = [...expenseByCategory.entries()]
     .map(([categoryId, data]) => ({
       categoryId,
-      totalCop: Math.round(data.totalCop),
+      totalCop: Math.max(0, Math.round(data.totalCop)),
       count: data.count,
     }))
+    .filter((item) => item.totalCop > 0)
     .sort((a, b) => b.totalCop - a.totalCop || a.categoryId.localeCompare(b.categoryId))
     .slice(0, 8)
 
@@ -128,7 +139,7 @@ export function buildAnnualSummary(state: FinancialState, year: number): AnnualS
     year,
     availableYears,
     totalIncomeCop: Math.round(totalIncomeCop),
-    totalExpenseCop: Math.round(totalExpenseCop),
+    totalExpenseCop: Math.max(0, Math.round(totalExpenseCop)),
     netFlowCop: Math.round(totalIncomeCop - totalExpenseCop),
     yieldEarnedCop: Math.round(yieldEarnedCop),
     debtPaymentsCop: Math.round(debtPaymentsCop),

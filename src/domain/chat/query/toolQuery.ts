@@ -1,4 +1,5 @@
 import type { ResolvedPayCycle } from '../../payCycle'
+import type { ProfileId } from '../../profiles'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { detectForeignCurrency } from '../foreignCurrency'
 import { buildBusinessAnswer, detectBusinessTopic } from './businessTool'
@@ -8,7 +9,7 @@ import { buildLaborAnswer, detectLaborTopic } from './laborTool'
 import { buildPlanningAnswer } from './planningTool'
 import type { ChatAnswer, QuerySpec, ToolTopic } from './types'
 
-function detectTopic(text: string, raw: string): ToolTopic | undefined {
+function detectTopic(text: string, raw: string, activeProfile?: ProfileId): ToolTopic | undefined {
   if (/^(?:no |nunca |cancela |olvida |ignora )/.test(text)) return
   if (
     /^(?:quiero|necesito|me gustaria) ahorrar .+ para /.test(text) &&
@@ -60,15 +61,19 @@ function detectTopic(text: string, raw: string): ToolTopic | undefined {
   )
     return
   return (
-    detectBusinessTopic(text) ??
+    (activeProfile === 'business' ? detectBusinessTopic(text) : undefined) ??
     detectLaborTopic(text) ??
     detectFinanceTopic(text) ??
     detectInsightsTopic(text)
   )
 }
 
-export function parseToolQuery(text: string, raw: string): QuerySpec | undefined {
-  const topic = detectTopic(text, raw)
+export function parseToolQuery(
+  text: string,
+  raw: string,
+  options?: { activeProfile?: ProfileId },
+): QuerySpec | undefined {
+  const topic = detectTopic(text, raw, options?.activeProfile)
   return topic ? { kind: 'tool', topic, toolText: raw } : undefined
 }
 

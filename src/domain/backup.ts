@@ -1197,7 +1197,9 @@ function validateDebt(
           app.interest < 0 ||
           !isIntInRange(app.installmentNumber, 1, 600) ||
           (app.extraPrincipal !== undefined &&
-            (!isFiniteNumber(app.extraPrincipal) || app.extraPrincipal < 0))
+            (!isFiniteNumber(app.extraPrincipal) || app.extraPrincipal < 0)) ||
+          (app.previousInstallmentsPaid !== undefined &&
+            !isIntInRange(app.previousInstallmentsPaid, 0, 600))
         ) {
           return { ok: false, error: `Detalle de cuota aplicada inválido en deuda "${id}".` }
         }
@@ -1207,6 +1209,9 @@ function validateDebt(
           interest: app.interest,
           installmentNumber: app.installmentNumber,
           ...(app.extraPrincipal !== undefined ? { extraPrincipal: app.extraPrincipal } : {}),
+          ...(app.previousInstallmentsPaid !== undefined
+            ? { previousInstallmentsPaid: app.previousInstallmentsPaid }
+            : {}),
         })
       }
     }
@@ -1237,10 +1242,15 @@ function validateDebt(
         pending.payment <= 0 ||
         !isFiniteNumber(pending.interest) ||
         pending.interest < 0 ||
+        (pending.fees !== undefined && (!isFiniteNumber(pending.fees) || pending.fees < 0)) ||
         pending.payment > item.endingBalance + pending.interest
       )
         return { ok: false, error: `Cuota pendiente inválida en deuda "${id}".` }
-      remainingInstallment = { payment: pending.payment, interest: pending.interest }
+      remainingInstallment = {
+        payment: pending.payment,
+        interest: pending.interest,
+        ...(pending.fees !== undefined ? { fees: pending.fees } : {}),
+      }
     }
     if (
       item.bankGroupId != null &&

@@ -91,7 +91,18 @@ export function computeBusinessMonthSummary(
     }
   }
 
-  for (const entry of ledgerEntriesOverlappingRange(state, startISO, endISO)) {
+  const entries = ledgerEntriesOverlappingRange(state, startISO, endISO)
+  const monthExpenseIds = new Set<string>()
+  for (const entry of entries) {
+    if (reversed.has(entry.id) || entry.reversesId !== undefined) continue
+    if (NON_OPERATING_KINDS.has(entry.kind)) continue
+    if (entry.effectiveDateISO.slice(0, 7) !== monthKey) continue
+    if (entry.kind === 'rule_payment' && entry.amount < 0) {
+      monthExpenseIds.add(entry.id)
+    }
+  }
+
+  for (const entry of entries) {
     if (reversed.has(entry.id) || entry.reversesId !== undefined) continue
     if (NON_OPERATING_KINDS.has(entry.kind)) continue
     if (entry.effectiveDateISO.slice(0, 7) !== monthKey) continue
@@ -106,6 +117,9 @@ export function computeBusinessMonthSummary(
     const categoryLabel = snapshotCategory ?? entry.category
 
     if (entry.kind === 'expense_refund') {
+      // Skip refunds whose original expense is in this same month: economicAmount
+      // already netted it off the original rule_payment entry.
+      if (entry.sourceRecordId && monthExpenseIds.has(entry.sourceRecordId)) continue
       expense -= amount
       addCategoryTotal(categoryLabel, 'expense', -amount)
       continue

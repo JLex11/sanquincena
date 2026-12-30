@@ -282,7 +282,7 @@ describe('businessPayroll domain', () => {
       contractKind: 'contractor',
       monthlySalary: 3_000_000,
       payFrequency: 'weekly',
-      startDateISO: '2026-12-01',
+      startDateISO: '2026-12-15',
     })
     const monthly = makeEmployee({
       id: 'emp-m',
@@ -482,5 +482,92 @@ describe('businessPayroll domain', () => {
     expect(receipt).toContain('Persona: Carlos Pérez (Panadero)')
     expect(receipt).toContain('Periodo: 2.ª quincena · nov 2026')
     expect(receipt).toContain('Total neto pagado:')
+  })
+
+  it('keeps weekly and semimonthly employees reachable when frequencies differ from business cycle', () => {
+    const weeklyEmp = makeEmployee({
+      id: 'emp-w',
+      name: 'Luis',
+      payFrequency: 'weekly',
+      payDays: undefined,
+      startDateISO: '2026-05-01',
+    })
+    const state = makeState([weeklyEmp], 10_000_000)
+    const businessSemimonthly = currentPayrollPeriod([15, 30], '2026-05-12')
+    const firstRun = buildPayrollRun(state, businessSemimonthly, '2026-05-12')
+    expect(firstRun.lines[0]?.period.periodKey).toBe('2026-05-01:W')
+
+    const paidFirst = payEmployeePayrollInState(state, {
+      employeeId: weeklyEmp.id,
+      period: firstRun.lines[0]!.period,
+      actualDateISO: '2026-05-01',
+      idGenerator: idGen,
+    })
+    if (!paidFirst.ok) throw new Error(paidFirst.error)
+    const secondRun = buildPayrollRun(paidFirst.state, businessSemimonthly, '2026-05-12')
+    expect(secondRun.lines[0]?.period.periodKey).toBe('2026-05-08:W')
+
+    const semiEmp = makeEmployee({
+      id: 'emp-q',
+      name: 'Sofía',
+      payFrequency: 'semimonthly',
+      payDays: [15, 30],
+      startDateISO: '2026-05-01',
+    })
+    const monthlyState = makeState([semiEmp], 10_000_000)
+    const businessMonthly = currentPayrollPeriod([30], '2026-05-20')
+    const monthlyRun = buildPayrollRun(monthlyState, businessMonthly, '2026-05-20')
+    expect(monthlyRun.lines[0]?.period.periodKey).toBe('2026-05:Q1')
+  })
+
+  it('does not extrapolate weekly overtime into FSP and checks Art. 114-1 against cappedIbc', () => {
+    const weeklyHigh = makeEmployee({
+      id: 'emp-hi',
+      monthlySalary: 5_000_000,
+      payFrequency: 'weekly',
+      payDays: undefined,
+      startDateISO: '2026-12-01',
+    })
+    const state = makeState([weeklyHigh], 10_000_000)
+    state.businessPayroll!.novelties = [
+      {
+        id: 'nov-ot',
+        employeeId: weeklyHigh.id,
+        periodKey: '2026-12-01:W',
+        kind: 'overtime',
+        amount: 600_000,
+        createdAtISO: '2026-12-01',
+      },
+    ]
+    const period = {
+      periodKey: '2026-12-01:W',
+      label: 'Semana · 2026-12-01',
+      payDateISO: '2026-12-01',
+      periodFraction: 7 / 30,
+    }
+    const run = buildPayrollRun(state, period, '2026-12-01')
+    expect(run.lines[0]?.fspEmployee).toBe(0)
+
+    const nearThreshold = makeEmployee({
+      id: 'emp-10',
+      monthlySalary: 17_000_000,
+      payFrequency: 'monthly',
+      payDays: [30],
+      startDateISO: '2026-12-01',
+    })
+    const thresholdState = makeState([nearThreshold], 30_000_000)
+    thresholdState.businessPayroll!.novelties = [
+      {
+        id: 'nov-com',
+        employeeId: nearThreshold.id,
+        periodKey: '2026-12:M',
+        kind: 'commission',
+        amount: 1_000_000,
+        createdAtISO: '2026-12-01',
+      },
+    ]
+    const thresholdPeriod = currentPayrollPeriod([30], '2026-12-10')
+    const thresholdRun = buildPayrollRun(thresholdState, thresholdPeriod, '2026-12-10')
+    expect(thresholdRun.lines[0]?.employerPila.exonerated).toBe(false)
   })
 })

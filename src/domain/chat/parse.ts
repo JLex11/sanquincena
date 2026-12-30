@@ -4,6 +4,7 @@ import {
   type PersonalAlias,
 } from '../cloudAssistant/personalAliases'
 import { SEMIMONTHLY_DEFAULT_DAYS } from '../frequency'
+import type { ProfileId } from '../profiles'
 import type { MovementFrequency, MovementKind, Pocket } from '../types'
 import { parseAmounts } from './amounts'
 import { parseDates } from './dates'
@@ -39,6 +40,8 @@ export interface ParseOptions {
   pockets?: readonly Pocket[]
   /** Learned personal category and pocket aliases injected after built-in lexicon passes. */
   personalAliases?: readonly PersonalAlias[]
+  /** Active profile so business-only tool queries don't hijack personal prompts. */
+  activeProfile?: ProfileId
 }
 
 /** Words that describe the act of recording, never part of the title. */
@@ -445,7 +448,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
   }
 
   const rawQuestion = input.trim().endsWith('?') || input.includes('¿') || text.trim().endsWith('?')
-  const tool = parseToolQuery(text, input)
+  const tool = parseToolQuery(text, input, { activeProfile: options.activeProfile })
   if (tool)
     return {
       normalized: text,
@@ -466,6 +469,7 @@ export function parseChatMessage(input: string, options: ParseOptions): ParseRes
           alreadyNormalized: true,
           tokens,
           rawText: input,
+          activeProfile: options.activeProfile,
         }) ?? undefined)
       : undefined
     // "cuánto moví este mes" explicitly asks for the net flow, unlike a bare

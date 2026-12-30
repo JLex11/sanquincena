@@ -64,8 +64,7 @@ export function calculateEmployerPila(
   }
   const cappedIbc = Math.min(monthlyIbc, params.smmlv * params.maxIbcSmmlv)
   const exonerated =
-    settings.exoneratedHealthParafiscales &&
-    employee.monthlySalary < params.smmlv * EXONERATION_MAX_SMMLV
+    settings.exoneratedHealthParafiscales && cappedIbc < params.smmlv * EXONERATION_MAX_SMMLV
   const pension = Math.round(cappedIbc * EMPLOYER_PENSION_RATE)
   const arl = Math.round(cappedIbc * (ARL_RATES[employee.arlRiskClass] ?? ARL_RATES[1]))
   const caja = Math.round(cappedIbc * EMPLOYER_CAJA_RATE)

@@ -4,7 +4,11 @@ import { resolvePayrollParameters } from '../payroll/parameters'
 import { applyPocketDeltas, getPocket, OPERATING_POCKET_ID } from '../pockets'
 import type { FinancialState, PocketId } from '../types'
 import { calculateEmployeePeriodPay, type EmployeePeriodPayBreakdown } from './calculate'
-import { employeePeriodForDate, type PayrollPeriodDescriptor } from './periods'
+import {
+  employeePeriodForDate,
+  type PayrollPeriodDescriptor,
+  payrollPayDatesBetween,
+} from './periods'
 import {
   type BusinessPayrollState,
   EMPTY_BUSINESS_PAYROLL_STATE,
@@ -63,7 +67,27 @@ export function buildPayrollRun(
 
   const lines: PayrollRunLine[] = []
   for (const employee of payroll.employees) {
-    const employeePeriod = employeePeriodForDate(employee, period.payDateISO)
+    const businessIsMonthly = period.periodKey.endsWith(':M')
+    const businessIsSemimonthly =
+      period.periodKey.endsWith(':Q1') || period.periodKey.endsWith(':Q2')
+    const matchesBusinessCycle =
+      (employee.payFrequency === 'monthly' && businessIsMonthly) ||
+      (employee.payFrequency === 'semimonthly' && businessIsSemimonthly)
+
+    let employeePeriod = employeePeriodForDate(employee, period.payDateISO)
+    if (!matchesBusinessCycle) {
+      const monthStartISO = `${period.payDateISO.slice(0, 7)}-01`
+      const candidates = payrollPayDatesBetween(employee, monthStartISO, period.payDateISO)
+      const oldestUnpaid = candidates.find(
+        (candidate) => activePaymentFor(payroll, employee.id, candidate.periodKey) === undefined,
+      )
+      if (oldestUnpaid) {
+        employeePeriod = oldestUnpaid
+      } else if (candidates.length > 0) {
+        employeePeriod = candidates[candidates.length - 1]!
+      }
+    }
+
     const paidPayment = activePaymentFor(payroll, employee.id, employeePeriod.periodKey)
     if (!employee.active && paidPayment === undefined) continue
     const breakdown = calculateEmployeePeriodPay(

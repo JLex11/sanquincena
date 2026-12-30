@@ -508,4 +508,32 @@ describe('chatHistoryRepository', () => {
 
     expect(loadChatHistoryDocument(store).active?.title).toBe('Gasté 45.000 en almuerzo')
   })
+
+  test('preserves reverse_transfer receipts with custom pockets', () => {
+    const store = createMemoryStore()
+    const turn: ChatStoredTurn = {
+      id: 't-tr',
+      kind: 'receipt',
+      label: 'Transferencia',
+      undone: false,
+      receipt: {
+        summary: 'Transferidos $50.000',
+        undo: {
+          kind: 'reverse_transfer',
+          from: 'operating',
+          to: 'pocket-1',
+          amount: 50_000,
+        },
+      },
+    }
+    const active = conversation('custom-pocket', STARTED, [turn])
+    saveChatHistoryDocument(store, { ...emptyChatHistoryDocument(), active })
+    const loaded = loadChatHistoryDocument(store).active?.turns[0]
+    expect(loaded?.kind === 'receipt' ? loaded.receipt.undo : undefined).toEqual({
+      kind: 'reverse_transfer',
+      from: 'operating',
+      to: 'pocket-1',
+      amount: 50_000,
+    })
+  })
 })

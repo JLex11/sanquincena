@@ -175,6 +175,50 @@ describe('annualSummary.buildAnnualSummary', () => {
     ])
   })
 
+  test('nets expense_refund against expenses instead of inflating income', () => {
+    const state = createEmptyFinancialState(TODAY)
+    state.ledger = [
+      {
+        id: 'le-sale',
+        kind: 'rule_payment',
+        effectiveDateISO: '2026-02-01',
+        recordedDateISO: '2026-02-01',
+        amount: 1_000_000,
+        pocketDeltas: { operating: 1_000_000 },
+        cashAffected: true,
+        title: 'Salario',
+        category: 'Ingresos',
+      },
+      {
+        id: 'le-buy',
+        kind: 'rule_payment',
+        effectiveDateISO: '2026-03-01',
+        recordedDateISO: '2026-03-01',
+        amount: -300_000,
+        pocketDeltas: { operating: -300_000 },
+        cashAffected: true,
+        title: 'Compra',
+        category: 'Compras',
+      },
+      {
+        id: 'le-refund',
+        kind: 'expense_refund',
+        effectiveDateISO: '2026-03-05',
+        recordedDateISO: '2026-03-05',
+        amount: 300_000,
+        pocketDeltas: { operating: 300_000 },
+        cashAffected: true,
+        title: 'Devolución compra',
+        category: 'Compras',
+        sourceRecordId: 'le-buy',
+      },
+    ]
+    const summary = buildAnnualSummary(state, 2026)
+    expect(summary.totalIncomeCop).toBe(1_000_000)
+    expect(summary.totalExpenseCop).toBe(0)
+    expect(summary.topExpenseCategories).toEqual([])
+  })
+
   test('returns zeroes for an empty ledger', () => {
     const state = createEmptyFinancialState(TODAY)
     state.ledger = []

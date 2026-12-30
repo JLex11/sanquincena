@@ -319,9 +319,16 @@ export function useInboxActions() {
       // confirmation may have completed an occurrence with manual partials.
       const reversed = reverseLastOccurrencePartialPayment(receipt.occurrenceKey)
       if (!reversed.ok) {
-        toggleOccurrencePaid(receipt.occurrenceKey, false, false, receipt.effectiveDateISO)
+        const toggled = toggleOccurrencePaid(
+          receipt.occurrenceKey,
+          false,
+          false,
+          receipt.effectiveDateISO,
+        )
+        if (!toggled.ok) return { ok: false, error: toggled.error ?? reversed.error }
       }
       deleteRule(receipt.ruleId)
+      return { ok: true }
     },
     [
       deleteRule,

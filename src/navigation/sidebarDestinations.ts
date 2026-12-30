@@ -151,9 +151,10 @@ export const SIDEBAR_GROUPS = [
   { title: 'Gestión', destinations: management },
 ]
 
-export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = SIDEBAR_GROUPS.flatMap(
-  (group) => group.destinations,
-)
+export const SIDEBAR_PAGE_DESTINATIONS: readonly SidebarDestination[] = [
+  ...SIDEBAR_GROUPS.flatMap((group) => group.destinations),
+  SIDEBAR_BUSINESS_PAYROLL,
+]
 
 export const SIDEBAR_DESTINATIONS: readonly SidebarDestination[] = [
   ...SIDEBAR_TAB_DESTINATIONS,

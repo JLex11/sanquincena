@@ -449,8 +449,12 @@ export function buildTimelineItems(
 
     for (let i = index; i < end; i++) {
       const event = filtered[i]!
+      const isBusinessPayroll = event.key.startsWith('bpayroll:') || event.key.startsWith('bpila:')
       const canTogglePaid =
-        (event.source === 'rule' && !isLedgerRow(event.key) && (!event.skipped || event.paid)) ||
+        (event.source === 'rule' &&
+          !isLedgerRow(event.key) &&
+          !isBusinessPayroll &&
+          (!event.skipped || event.paid)) ||
         (event.source === 'debt' &&
           !!event.debtId &&
           firstDebtDates.get(event.debtId) === event.originalDateISO)

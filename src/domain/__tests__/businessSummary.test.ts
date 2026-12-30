@@ -251,4 +251,32 @@ describe('computeBusinessMonthSummary', () => {
     expect(summary.ownerDraws).toBe(300_000)
     expect(summary.operatingMargin).toBe(1_250_000)
   })
+
+  it('does not double-subtract expense_refund linked via sourceRecordId in the same month', () => {
+    let state = createEmptyFinancialState('2026-12-30')
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-12-05',
+      recordedDateISO: '2026-12-05',
+      amount: -500_000,
+      pocketDeltas: { operating: -500_000 },
+      title: 'Compra insumos',
+      category: 'Insumos',
+    })
+    const insumosId = state.ledger![state.ledger!.length - 1]!.id
+    state = appendLedgerEntry(state, {
+      kind: 'expense_refund',
+      effectiveDateISO: '2026-12-07',
+      recordedDateISO: '2026-12-07',
+      amount: 100_000,
+      pocketDeltas: { operating: 100_000 },
+      title: 'Devolución insumos',
+      category: 'Insumos',
+      sourceRecordId: insumosId,
+    })
+
+    const summary = computeBusinessMonthSummary(state, '2026-12-30')
+    expect(summary.expense).toBe(400_000)
+    expect(summary.byCategory).toEqual([{ category: 'Insumos', kind: 'expense', amount: 400_000 }])
+  })
 })

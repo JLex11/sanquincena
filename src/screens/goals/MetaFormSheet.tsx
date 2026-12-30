@@ -94,7 +94,10 @@ export function MetaFormSheet() {
     },
   )
 
+  const submittingRef = useRef(false)
+  const contributingRef = useRef(false)
   const handleSave = () => {
+    if (submittingRef.current) return
     if (goalId && !existing) {
       hapticNotification('warning')
       setErrors({ title: 'Esta meta ya no está activa. Vuelve a Metas para revisarla.' })
@@ -114,6 +117,7 @@ export function MetaFormSheet() {
       return
     }
 
+    submittingRef.current = true
     if (existing !== undefined) {
       const result = updateGoal(existing.goal.id, {
         title,
@@ -121,6 +125,7 @@ export function MetaFormSheet() {
         targetDateISO: trimmedDate || undefined,
       })
       if (!result.ok) {
+        submittingRef.current = false
         hapticNotification('error')
         setErrors({ title: result.error })
         return
@@ -137,6 +142,7 @@ export function MetaFormSheet() {
       ...(trimmedDate.length > 0 ? { targetDateISO: trimmedDate } : {}),
     })
     if (!result.ok) {
+      submittingRef.current = false
       hapticNotification('error')
       setErrors({ title: result.error })
       return
@@ -147,7 +153,7 @@ export function MetaFormSheet() {
   }
 
   const handleContribute = () => {
-    if (existing === undefined) return
+    if (existing === undefined || contributingRef.current) return
     setLastContribution(0)
     if (!Number.isFinite(contribution) || contribution <= 0) {
       hapticNotification('warning')
@@ -155,8 +161,10 @@ export function MetaFormSheet() {
       contributionRef.current?.focus()
       return
     }
+    contributingRef.current = true
     const result = contributeToGoal(existing.goal.id, contribution)
     if (!result.ok) {
+      contributingRef.current = false
       hapticNotification('error')
       setContributionError(result.error ?? 'No se pudo apartar el dinero.')
       return
@@ -167,6 +175,7 @@ export function MetaFormSheet() {
       close()
       return
     }
+    contributingRef.current = false
     setContributionError(undefined)
     setLastContribution(contribution)
     setContribution(0)

@@ -62,6 +62,9 @@ for (const [topic, text] of Object.entries(cases))
     const result = interpretChatMessage(text, {
       todayISO,
       state,
+      ...(topic === 'business_summary' || topic === 'business_payroll'
+        ? { activeProfile: 'business' as const }
+        : {}),
       lastQuery: { kind: 'movements', movementKind: 'income' },
     })
     expect(result.query).toMatchObject({ kind: 'tool', topic })

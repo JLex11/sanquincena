@@ -66,6 +66,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useLocalModel } from '../../state/LocalModelStore'
+import { useActiveProfileId } from '../../state/ProfileStore'
 import { isAnswerFilter, replaceAnswer } from './answerFilters'
 import { queryDependsOnTriage } from './catalog/sessionPolicy'
 import {
@@ -617,6 +618,9 @@ export function useChatSession(options?: {
     chatHistory.saveActive(toStoredTurns(turns))
   }, [chatHistory.saveActive, turns])
 
+  const activeProfile = useActiveProfileId()
+  const activeProfileRef = useRef(activeProfile)
+  activeProfileRef.current = activeProfile
   const interpretNow = useCallback(
     (text: string) => {
       const lexical = interpretChatMessage(text, {
@@ -630,6 +634,7 @@ export function useChatSession(options?: {
         lastQuery: lastQueryRef.current ?? undefined,
         queryHistory: queryHistoryRef.current.length > 0 ? queryHistoryRef.current : undefined,
         personalAliases: cloudAssistantRef.current.personalAliases,
+        activeProfile: activeProfileRef.current,
       })
       const patterns = cloudAssistantRef.current.learnedPatterns
       if (patterns.length > 0 && shouldCloudFallback(lexical) && !detectForeignCurrency(text)) {

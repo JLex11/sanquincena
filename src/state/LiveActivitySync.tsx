@@ -13,6 +13,7 @@ import {
 } from './financialSelectors'
 import { useInbox } from './InboxStore'
 import { useClosingLiveSession } from './liveSession'
+import { useActiveProfileId } from './ProfileStore'
 import { useReceipts } from './ReceiptStore'
 
 /**
@@ -22,6 +23,7 @@ import { useReceipts } from './ReceiptStore'
  * is off or the state empties; the regular 9:00 reminder is untouched.
  */
 export function LiveActivitySync() {
+  const activeProfile = useActiveProfileId()
   const [reminders] = useState(() => new Reminders())
   const supported = useMemo(() => {
     try {
@@ -81,6 +83,7 @@ export function LiveActivitySync() {
   const lastPublishedKeyRef = useRef('')
   const initialized = state.initialized
   useEffect(() => {
+    if (activeProfile !== 'personal') return
     if (!supported) return
     if (stateRevision < 0) return
     const publish = () => {
@@ -105,7 +108,7 @@ export function LiveActivitySync() {
       publishedOnce.current = true
       publish()
     })
-  }, [initialized, payload, reminders, stateRevision, supported])
+  }, [activeProfile, initialized, payload, reminders, stateRevision, supported])
 
   return null
 }

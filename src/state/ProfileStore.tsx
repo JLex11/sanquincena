@@ -26,6 +26,7 @@ import {
 } from '../storage/profileRepository'
 import { loadProfileName } from '../storage/repository'
 import { setActiveChatProfile } from './chatHistory'
+import { clearSheetDrafts } from './sheetDrafts'
 
 const DEFAULT_MMKV_STORE_ID = 'sanquincena.main'
 
@@ -79,6 +80,9 @@ export function ProfileStoreProvider({ children, store: propStore }: ProfileStor
     (next: ProfileRegistry, copyThemeFrom?: ProfileId) => {
       if (copyThemeFrom && copyThemeFrom !== next.activeProfile) {
         copyThemePreferenceIfMissing(baseStore, copyThemeFrom, next.activeProfile)
+      }
+      if (registryRef.current.activeProfile !== next.activeProfile) {
+        clearSheetDrafts()
       }
       saveProfileRegistry(baseStore, next)
       setActiveChatProfile(next.activeProfile)
@@ -224,5 +228,21 @@ export function setPendingPostSwitchRoute(route: 'BandejaSheet'): void {
 export function consumePendingPostSwitchRoute(): 'BandejaSheet' | undefined {
   const next = pendingPostSwitchRoute
   pendingPostSwitchRoute = undefined
+  return next
+}
+
+export type PendingPersonalReminder =
+  | { kind: 'link'; link: string }
+  | { kind: 'action'; raw: string }
+
+let pendingPersonalReminder: PendingPersonalReminder | undefined
+
+export function setPendingPersonalReminder(item: PendingPersonalReminder): void {
+  pendingPersonalReminder = item
+}
+
+export function consumePendingPersonalReminder(): PendingPersonalReminder | undefined {
+  const next = pendingPersonalReminder
+  pendingPersonalReminder = undefined
   return next
 }

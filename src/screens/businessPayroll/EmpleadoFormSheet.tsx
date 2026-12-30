@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   AdvancedOptions,
@@ -8,6 +8,7 @@ import {
   DangerAction,
   SegmentedControl,
   type SegmentedOption,
+  SelectField,
   SheetFormLayout,
   TextField,
 } from '../../components/ui'
@@ -183,7 +184,10 @@ export function EmpleadoFormSheet({ navigation, route }: EmpleadoFormSheetProps)
     pocketId,
   ])
 
+  const submittingRef = useRef(false)
   const save = () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
     const result = upsertEmployee({
       id: existing?.id,
       name,
@@ -198,6 +202,7 @@ export function EmpleadoFormSheet({ navigation, route }: EmpleadoFormSheetProps)
       pocketId,
     })
     if (!result.ok) {
+      submittingRef.current = false
       setError(result.error)
       return
     }
@@ -272,21 +277,16 @@ export function EmpleadoFormSheet({ navigation, route }: EmpleadoFormSheetProps)
           />
         </View>
         {pockets.length > 1 ? (
-          <View layout={{ gap: spacing.xs }}>
-            <Text {...typography.labelMd} color={colors.onSurfaceVariant}>
-              Cuenta de pago
-            </Text>
-            <SegmentedControl<string>
-              variant="tonal"
-              options={pockets.slice(0, 3).map((pocket) => ({
-                value: pocket.id,
-                label: pocket.name,
-              }))}
-              value={pocketId}
-              onChange={setPocketId}
-              fullWidth
-            />
-          </View>
+          <SelectField<string>
+            label="Cuenta de pago"
+            value={pocketId}
+            options={pockets.map((pocket) => ({
+              value: pocket.id,
+              label: pocket.name,
+              detail: formatCOP(pocket.balance),
+            }))}
+            onChange={setPocketId}
+          />
         ) : null}
         {livePreview ? (
           <Card variant="container" padding={spacing.md}>

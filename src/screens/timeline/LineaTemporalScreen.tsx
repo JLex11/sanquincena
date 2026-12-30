@@ -38,6 +38,7 @@ import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { addDaysISO, formatSpanishDate } from '../../domain/format'
 import { recordedBalances } from '../../domain/movementBalance'
 import { pocketDisplayLabelById } from '../../domain/pockets'
+import type { ProfileId } from '../../domain/profiles'
 import type { PocketId } from '../../domain/types'
 import { hapticImpact, hapticNotification } from '../../native/haptics'
 import type {
@@ -53,6 +54,7 @@ import {
   useProjection,
   useTodayISO,
 } from '../../state/financialSelectors'
+import { useActiveProfileId } from '../../state/ProfileStore'
 import { getDeviceFontScale } from '../../theme/fontScale'
 import {
   getScaledThemeTokens,
@@ -233,8 +235,8 @@ interface TimelineRowStyleSet {
   iconPrimary: { tintColor: string; opacity: number }
 }
 
-function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
-  const { colors } = getThemeTokens(scheme)
+function buildRowStyleSet(scheme: ResolvedColorScheme, profile: ProfileId): TimelineRowStyleSet {
+  const { colors } = getThemeTokens(scheme, profile)
   return {
     cardActive: { background: colors.canvas, opacity: 1 },
     cardDimmed: { background: colors.canvas, opacity: 0.62 },
@@ -266,14 +268,17 @@ function buildRowStyleSet(scheme: ResolvedColorScheme): TimelineRowStyleSet {
   }
 }
 
-const ROW_THEME_STYLES: Record<ResolvedColorScheme, TimelineRowStyleSet> = {
-  light: buildRowStyleSet('light'),
-  dark: buildRowStyleSet('dark'),
+const ROW_THEME_STYLES: Record<`${ResolvedColorScheme}:${ProfileId}`, TimelineRowStyleSet> = {
+  'light:personal': buildRowStyleSet('light', 'personal'),
+  'dark:personal': buildRowStyleSet('dark', 'personal'),
+  'light:business': buildRowStyleSet('light', 'business'),
+  'dark:business': buildRowStyleSet('dark', 'business'),
 }
 
 interface MonthHeaderRowProps {
   data: Pick<MonthHeaderItemData, 'monthLabel' | 'scheme'> &
     Partial<Pick<MonthHeaderItemData, 'formattedNet' | 'netTone' | 'eventCountLabel'>>
+  profile: ProfileId
   onCurrentMonth?: () => void
   showCount?: boolean
   belowCalendar?: boolean
@@ -281,11 +286,12 @@ interface MonthHeaderRowProps {
 
 const MonthHeaderRow = memo(function MonthHeaderRow({
   data,
+  profile,
   onCurrentMonth,
   showCount,
   belowCalendar,
 }: MonthHeaderRowProps) {
-  const { colors, typography, fonts } = getThemeTokens(data.scheme)
+  const { colors, typography, fonts } = getThemeTokens(data.scheme, profile)
 
   const netColor =
     data.netTone === 'positive'
@@ -351,6 +357,7 @@ interface TimelineEventRowProps {
   embedded?: boolean
   selected?: boolean
   data: EventRowItemData
+  profile: ProfileId
   onTogglePaid: (item: EventRowItemData) => void
   onOpenDetail: (occurrenceKey: string) => void
 }
@@ -360,11 +367,12 @@ const TimelineEventRow = memo(function TimelineEventRow({
   embedded,
   selected,
   data,
+  profile,
   onTogglePaid,
   onOpenDetail,
 }: TimelineEventRowProps) {
-  const { colors, typography, fonts, motion } = getThemeTokens(data.scheme)
-  const rowStyles = ROW_THEME_STYLES[data.scheme]
+  const { colors, typography, fonts, motion } = getThemeTokens(data.scheme, profile)
+  const rowStyles = ROW_THEME_STYLES[`${data.scheme}:${profile}`]
   const text = timelineRowText(data)
   const cardRef = useRef<ViewRef | null>(null)
   const checkCircleRef = useRef<ViewRef | null>(null)
@@ -623,7 +631,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
                 tone={text.badgeTone ?? 'neutral'}
                 size="sm"
                 layout={ROW_BADGE_LAYOUT}
-                tokens={getScaledThemeTokens(data.scheme, getDeviceFontScale())}
+                tokens={getScaledThemeTokens(data.scheme, getDeviceFontScale(), false, profile)}
               />
             ) : null}
           </View>
@@ -679,6 +687,7 @@ export function LineaTemporalScreen({
 
   const insets = useSafeAreaInsets()
   const { scheme, colors, spacing, typography } = useTheme()
+  const activeProfile = useActiveProfileId()
   const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
   const layout = useAdaptiveLayout()
@@ -872,6 +881,10 @@ export function LineaTemporalScreen({
   const handleOpenDetail = useCallback(
     (occurrenceKey: string) => {
       hapticImpact('light')
+      if (occurrenceKey.startsWith('bpayroll:') || occurrenceKey.startsWith('bpila:')) {
+        rootNavigation.navigate('CorridaNominaSheet')
+        return
+      }
       if (onSelectEvent) {
         onSelectEvent(occurrenceKey)
         return
@@ -879,7 +892,7 @@ export function LineaTemporalScreen({
       navigation.setParams(timelineRouteParams(latestCriteriaRef.current))
       navigation.navigate('MovimientoDetalle', { occurrenceKey })
     },
-    [navigation, onSelectEvent],
+    [navigation, onSelectEvent, rootNavigation],
   )
   const handleTogglePaid = useCallback(
     (item: EventRowItemData) => {
@@ -1273,6 +1286,7 @@ export function LineaTemporalScreen({
                       scheme: data.scheme,
                     }
                   }
+                  profile={activeProfile}
                   onCurrentMonth={
                     selected !== currentMonth ? () => onSelect(currentMonth) : undefined
                   }
@@ -1312,7 +1326,7 @@ export function LineaTemporalScreen({
           </View>
         )
       },
-      monthHeader: ({ item }) => <MonthHeaderRow data={item.data} />,
+      monthHeader: ({ item }) => <MonthHeaderRow data={item.data} profile={activeProfile} />,
       dayHeader: ({ item }) => (
         <View
           layout={{
@@ -1336,6 +1350,7 @@ export function LineaTemporalScreen({
           embedded={Boolean(onSelectEvent)}
           selected={selectedKey === item.data.eventKey}
           data={item.data}
+          profile={activeProfile}
           onTogglePaid={handleTogglePaid}
           onOpenDetail={handleOpenDetail}
         />
@@ -1345,6 +1360,7 @@ export function LineaTemporalScreen({
           embedded={Boolean(onSelectEvent)}
           selected={selectedKey === item.data.eventKey}
           data={item.data}
+          profile={activeProfile}
           onTogglePaid={handleTogglePaid}
           onOpenDetail={handleOpenDetail}
         />
@@ -1352,6 +1368,7 @@ export function LineaTemporalScreen({
       emptyFilter: ({ item }) => emptyFilterNode(item.data.filterLabel),
     }),
     [
+      activeProfile,
       emptyFilterNode,
       layout.adaptive,
       selectedKey,
@@ -1399,7 +1416,7 @@ export function LineaTemporalScreen({
               </Text>
             </View>
             {months.map((month) => (
-              <MonthHeaderRow key={month.key} data={month.data} showCount />
+              <MonthHeaderRow key={month.key} data={month.data} profile={activeProfile} showCount />
             ))}
           </ScrollViewContent>
         </ScrollView>

@@ -8,6 +8,7 @@ import {
   activeCardPlans,
   applyPrincipalToDebt,
   computeLegacyBaseBalance,
+  debtMonthlyFees,
   debtScheduleTotal,
   planMonthlyRate,
   sumActivePlanPrincipal,
@@ -188,18 +189,35 @@ export function recordDebtInstallment(
   if (expectedDueDateISO && row.dateISO !== expectedDueDateISO)
     return { ok: false, error: 'Primero debes registrar la cuota anterior pendiente.' }
 
+  const open = openInstallment(debt)
+  const pending = open?.dueDateISO === row.dateISO ? open : undefined
+  const rowFees = pending ? (pending.fees ?? 0) : debtMonthlyFees(debt)
   const effectivePayment =
     customAmount !== undefined && Number.isFinite(customAmount)
-      ? Math.min(Math.max(0, Math.round(customAmount)), row.startingBalance + row.interest)
+      ? Math.min(
+          Math.max(0, Math.round(customAmount)),
+          row.startingBalance + row.interest + rowFees,
+        )
       : row.payment
   if (effectivePayment <= 0) return { ok: false, error: 'La cuota debe ser mayor a cero.' }
 
   const partial = effectivePayment < row.payment
-  const effectiveInterest = partial ? Math.min(row.interest, effectivePayment) : row.interest
+  const effectiveFees = Math.min(rowFees, effectivePayment)
+  const afterFees = effectivePayment - effectiveFees
+  const effectiveInterest = partial ? Math.min(row.interest, afterFees) : row.interest
+  const effectivePrincipal = afterFees - effectiveInterest
+  const remainingDebtPayment = Math.max(
+    0,
+    row.payment - rowFees - (effectiveInterest + effectivePrincipal),
+  )
+  const remainingFees = Math.max(0, rowFees - effectiveFees)
   const remainingInstallment = partial
-    ? { payment: row.payment - effectivePayment, interest: row.interest - effectiveInterest }
+    ? {
+        payment: remainingDebtPayment,
+        interest: Math.max(0, row.interest - effectiveInterest),
+        ...(remainingFees > 0 ? { fees: remainingFees } : {}),
+      }
     : undefined
-  const effectivePrincipal = effectivePayment - effectiveInterest
   const effectiveEndingBalance = Math.max(0, row.startingBalance - effectivePrincipal)
 
   let nextPlans: CardInstallmentPlan[] | undefined = debt.installmentPlans
@@ -213,7 +231,6 @@ export function recordDebtInstallment(
     const appliedMap = new Map<string, AppliedPlanInstallment>()
     let remainingToApply = effectivePrincipal
 
-    const open = openInstallment(debt)
     const duePlans = activeCardPlans(debt).filter((p) => p.firstDueDateISO <= row.dateISO)
     for (const plan of duePlans) {
       if (remainingToApply <= 0) break
@@ -237,6 +254,7 @@ export function recordDebtInstallment(
       )
       mutable.remainingPrincipal = Math.max(0, mutable.remainingPrincipal - appliedPrincipal)
       if (appliedPrincipal > 0) {
+        const previousInstallmentsPaid = mutable.installmentsPaid
         const installmentNumber = Math.min(mutable.installmentsTotal, mutable.installmentsPaid + 1)
         if (!partial || appliedPrincipal === step.principal)
           mutable.installmentsPaid = installmentNumber
@@ -246,6 +264,7 @@ export function recordDebtInstallment(
           principal: appliedPrincipal,
           interest: step.interest,
           installmentNumber,
+          previousInstallmentsPaid,
         })
       }
       remainingToApply -= appliedPrincipal
@@ -262,6 +281,7 @@ export function recordDebtInstallment(
         if (remainingToApply <= 0) break
         const mutable = planMap.get(plan.id)!
         if (mutable.remainingPrincipal <= 0) continue
+        const previousInstallmentsPaid = mutable.installmentsPaid
         const extra = Math.min(remainingToApply, mutable.remainingPrincipal)
         mutable.remainingPrincipal = Math.max(0, mutable.remainingPrincipal - extra)
         if (mutable.remainingPrincipal === 0) {
@@ -271,6 +291,9 @@ export function recordDebtInstallment(
         const existingApp = appliedMap.get(plan.id)
         if (existingApp) {
           existingApp.extraPrincipal = (existingApp.extraPrincipal ?? 0) + extra
+          if (existingApp.previousInstallmentsPaid === undefined) {
+            existingApp.previousInstallmentsPaid = previousInstallmentsPaid
+          }
         } else {
           appliedMap.set(plan.id, {
             planId: plan.id,
@@ -278,6 +301,7 @@ export function recordDebtInstallment(
             interest: 0,
             installmentNumber: Math.max(1, mutable.installmentsPaid),
             extraPrincipal: extra,
+            previousInstallmentsPaid,
           })
         }
         remainingToApply -= extra
@@ -384,9 +408,11 @@ export function reverseDebtInstallment(
           const restoredPrincipal =
             plan.remainingPrincipal + applied.principal + (applied.extraPrincipal ?? 0)
           const restoredPaid =
-            applied.principal > 0
-              ? Math.max(0, applied.installmentNumber - 1)
-              : Math.min(plan.installmentsPaid, Math.max(0, plan.installmentsTotal - 1))
+            applied.previousInstallmentsPaid !== undefined
+              ? applied.previousInstallmentsPaid
+              : applied.principal > 0
+                ? Math.max(0, applied.installmentNumber - 1)
+                : Math.min(plan.installmentsPaid, Math.max(0, plan.installmentsTotal - 1))
           return {
             ...plan,
             remainingPrincipal: Math.min(plan.principalAmount, restoredPrincipal),

@@ -111,7 +111,7 @@ export function calculateEmployeePeriodPay(
     healthEmployee = Math.round(periodIbc * params.healthRate)
     pensionEmployee = Math.round(periodIbc * params.pensionRate)
     monthlyIbc = Math.min(
-      employee.monthlySalary + Math.round(periodVariableIbc / fraction),
+      employee.monthlySalary + periodVariableIbc,
       params.smmlv * params.maxIbcSmmlv,
     )
     const fspRate = fspRateForIbc(monthlyIbc, params.smmlv)

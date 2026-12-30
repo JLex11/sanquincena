@@ -2,8 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const TOKENS_SOURCE = readFileSync(resolve(import.meta.dir, '../tokens.ts'), 'utf8')
-const BADGE_SOURCE = readFileSync(resolve(import.meta.dir, '../../components/ui/Badge.tsx'), 'utf8')
+const TOKENS_SOURCE = readFileSync(resolve(import.meta.dir, '../src/theme/tokens.ts'), 'utf8')
+const BADGE_SOURCE = readFileSync(
+  resolve(import.meta.dir, '../src/components/ui/Badge.tsx'),
+  'utf8',
+)
 
 describe('profile-aware theme palettes', () => {
   test('personal keeps emerald primary and matching positive tokens', () => {

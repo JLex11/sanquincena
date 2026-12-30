@@ -24,7 +24,6 @@ export const CHAT_HISTORY_KEY = 'sanquincena:chat_history'
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T/
 const MAX_ITEM_IDS = 20
-const POCKET_IDS: ReadonlySet<string> = new Set(['operating', 'remunerated'])
 
 const SINGLE_QUERY_KINDS: Record<Exclude<QuerySpec['kind'], 'compound'>, true> = {
   tool: true,
@@ -256,10 +255,9 @@ function normalizeUndo(value: unknown): ChatUndo | undefined {
         : undefined
     case 'reverse_transfer':
       if (
-        typeof value.from !== 'string' ||
-        !POCKET_IDS.has(value.from) ||
-        typeof value.to !== 'string' ||
-        !POCKET_IDS.has(value.to) ||
+        !isNonEmptyString(value.from) ||
+        !isNonEmptyString(value.to) ||
+        value.from === value.to ||
         typeof value.amount !== 'number' ||
         !Number.isFinite(value.amount)
       ) {
@@ -267,8 +265,8 @@ function normalizeUndo(value: unknown): ChatUndo | undefined {
       }
       return {
         kind: 'reverse_transfer',
-        from: value.from as 'operating' | 'remunerated',
-        to: value.to as 'operating' | 'remunerated',
+        from: value.from,
+        to: value.to,
         amount: value.amount,
       }
     default:

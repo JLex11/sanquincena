@@ -7,7 +7,12 @@ import { markExplicitSubPageNavigation, tabHomeTarget } from '../navigation/tabR
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { afterFirstPaint } from './afterFirstPaint'
 import { useReminderPlan, useTodayISO } from './financialSelectors'
-import { useActiveProfileId } from './ProfileStore'
+import {
+  consumePendingPersonalReminder,
+  setPendingPersonalReminder,
+  useActiveProfileId,
+  useProfileActions,
+} from './ProfileStore'
 
 const LINK_DELAY_MS = 180
 
@@ -16,12 +21,18 @@ export function ReminderSync() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const plan = useReminderPlan()
   const activeProfile = useActiveProfileId()
+  const { switchProfile } = useProfileActions()
   const todayISO = useTodayISO()
   const [reminders] = useState(() => new Reminders())
 
   const openLink = useCallback(
     (link: string) => {
       if (link.length === 0) return
+      if (activeProfile !== 'personal') {
+        setPendingPersonalReminder({ kind: 'link', link })
+        switchProfile('personal')
+        return
+      }
       const navigateNested = navigation.navigate as unknown as (
         name: string,
         params: unknown,
@@ -74,7 +85,7 @@ export function ReminderSync() {
         navigateNested('MainTabs', tabHomeTarget('HoyTab'))
       }, LINK_DELAY_MS)
     },
-    [navigation],
+    [activeProfile, navigation, switchProfile],
   )
 
   const openAction = useCallback(
@@ -87,6 +98,11 @@ export function ReminderSync() {
       }
       if (action.type !== 'mark_paid' || typeof action.occurrenceKey !== 'string') return false
       if (action.occurrenceKey.length === 0) return false
+      if (activeProfile !== 'personal') {
+        setPendingPersonalReminder({ kind: 'action', raw })
+        switchProfile('personal')
+        return true
+      }
       setTimeout(() => {
         navigation.navigate('MarcarPagoSheet', {
           occurrenceKey: action.occurrenceKey,
@@ -100,10 +116,18 @@ export function ReminderSync() {
       }, LINK_DELAY_MS)
       return true
     },
-    [navigation, todayISO],
+    [activeProfile, navigation, switchProfile, todayISO],
   )
 
   const handleOpened = useCallback(() => {
+    if (activeProfile === 'personal') {
+      const pending = consumePendingPersonalReminder()
+      if (pending) {
+        if (pending.kind === 'action') openAction(pending.raw)
+        else openLink(pending.link)
+        return
+      }
+    }
     try {
       const rawAction = reminders.takeOpenedAction()
       if (rawAction.length > 0 && openAction(rawAction)) return
@@ -115,7 +139,7 @@ export function ReminderSync() {
     } catch {
       // Ignore a notification opened while the native module is unavailable.
     }
-  }, [openAction, openLink, reminders])
+  }, [activeProfile, openAction, openLink, reminders])
 
   useEffect(() => {
     try {

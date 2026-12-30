@@ -135,6 +135,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       setErrors({})
     },
   )
+  const submittingRef = useRef(false)
   if (existing && hasSplitCollection(existing)) {
     return (
       <SheetFormLayout title="Me deben" onClose={close}>
@@ -147,6 +148,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
   }
 
   const save = () => {
+    if (submittingRef.current) return
     const nextErrors: FormErrors = {}
     const name = debtor.trim()
     if (!name) nextErrors.debtor = 'Ingresa el nombre de quien te debe.'
@@ -161,6 +163,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       else if (nextErrors.amount) amountRef.current?.focus()
       return
     }
+    submittingRef.current = true
     try {
       upsertReceivable({
         ...(existing ? { id: existing.id } : {}),
@@ -173,6 +176,7 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
         ...(!existing ? { affectBalance: deductFromBalance } : {}),
       })
     } catch {
+      submittingRef.current = false
       hapticNotification('error')
       return
     }

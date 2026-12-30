@@ -762,22 +762,24 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
       const registration = item.registration
       if (registration === undefined) return
 
+      let reversed: { ok: boolean; error?: string } | undefined
       if (
         registration.kind === 'card_purchase' &&
         registration.debtId !== undefined &&
         registration.planId !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'card_purchase',
           summary: '',
           debtId: registration.debtId,
           planId: registration.planId,
         })
       } else if (registration.kind === 'card_payment' && registration.debtId !== undefined) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'card_payment',
           summary: '',
           debtId: registration.debtId,
+          paymentId: registration.paymentId,
           affectsCash: registration.affectsCash,
         })
       } else if (
@@ -785,7 +787,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         registration.ruleId !== undefined &&
         registration.occurrenceKey !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'chat',
           summary: '',
           chat: {
@@ -803,7 +805,7 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
         registration.occurrenceKey !== undefined &&
         registration.effectiveDateISO !== undefined
       ) {
-        undoReceipt({
+        reversed = undoReceipt({
           kind: 'history',
           summary: '',
           ruleId: registration.ruleId,
@@ -811,6 +813,11 @@ export function ReceiptProvider({ children, store: propStore }: ReceiptProviderP
           effectiveDateISO: registration.effectiveDateISO,
         })
       } else {
+        return
+      }
+
+      if (reversed && !reversed.ok) {
+        patchItem(id, { error: reversed.error ?? 'No se pudo deshacer.' })
         return
       }
 

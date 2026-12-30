@@ -44,35 +44,67 @@ function makeBusinessState() {
 }
 
 describe('business assistant queries', () => {
-  test('classifies business summary and payroll questions without stealing personal topics', () => {
+  test('classifies business summary and payroll questions only in business profile', () => {
     expect(
-      parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?')?.topic,
+      parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?', {
+        activeProfile: 'business',
+      })?.topic,
     ).toBe('business_summary')
+    expect(
+      parseToolQuery('cual es el resultado del mes', '¿Cuál es el resultado del mes?', {
+        activeProfile: 'business',
+      })?.topic,
+    ).toBe('business_summary')
+    expect(
+      parseToolQuery('cuanto cuesta mi nomina', '¿Cuánto cuesta mi nómina?', {
+        activeProfile: 'business',
+      })?.topic,
+    ).toBe('business_payroll')
+    expect(
+      parseToolQuery('cuanto pago de pila', '¿Cuánto pago de PILA?', {
+        activeProfile: 'business',
+      })?.topic,
+    ).toBe('business_payroll')
+    // Personal profile (and default) must NOT be hijacked by business topics.
     expect(
       parseToolQuery('cual es el resultado del mes', '¿Cuál es el resultado del mes?')?.topic,
-    ).toBe('business_summary')
-    expect(parseToolQuery('cuanto cuesta mi nomina', '¿Cuánto cuesta mi nómina?')?.topic).toBe(
-      'business_payroll',
-    )
-    expect(parseToolQuery('cuanto pago de pila', '¿Cuánto pago de PILA?')?.topic).toBe(
-      'business_payroll',
-    )
+    ).toBeUndefined()
+    expect(
+      parseToolQuery('cual es el resultado del mes', '¿Cuál es el resultado del mes?', {
+        activeProfile: 'personal',
+      })?.topic,
+    ).toBeUndefined()
+    expect(
+      parseToolQuery('cuanto pago de pila', '¿Cuánto pago de PILA?', {
+        activeProfile: 'personal',
+      })?.topic,
+    ).toBeUndefined()
+    expect(
+      parseToolQuery('cuanto cuesta mi nomina', '¿Cuánto cuesta mi nómina?', {
+        activeProfile: 'personal',
+      })?.topic,
+    ).toBeUndefined()
     expect(
       parseToolQuery(
         'cuanto valen 3 horas extra nocturnas',
         '¿Cuánto valen 3 horas extra nocturnas?',
+        { activeProfile: 'business' },
       )?.topic,
     ).toBe('overtime')
-    expect(parseToolQuery('como cerre la quincena', '¿Cómo cerré la quincena?')?.topic).toBe(
-      'closing',
-    )
+    expect(
+      parseToolQuery('como cerre la quincena', '¿Cómo cerré la quincena?', {
+        activeProfile: 'business',
+      })?.topic,
+    ).toBe('closing')
   })
 
   test('returns empty clarify for business_summary without movements', () => {
     const state = makeBusinessState()
     const cycle = resolvePayCycle(state, undefined, TODAY)
     const projection = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 30 })
-    const spec = parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?')!
+    const spec = parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?', {
+      activeProfile: 'business',
+    })!
     const answer = buildToolAnswer(spec, state, TODAY, projection, cycle)
     expect(answer.kind).toBe('clarify')
     if (answer.kind === 'clarify') {
@@ -115,7 +147,9 @@ describe('business assistant queries', () => {
 
     const cycle = resolvePayCycle(state, undefined, TODAY)
     const projection = projectCashFlow(state, { startDateISO: TODAY, horizonDays: 30 })
-    const spec = parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?')!
+    const spec = parseToolQuery('como va el mes del negocio', '¿Cómo va el mes del negocio?', {
+      activeProfile: 'business',
+    })!
     const answer = buildToolAnswer(spec, state, TODAY, projection, cycle)
     expect(answer.kind).toBe('metric')
     if (answer.kind === 'metric' && answer.detail?.kind === 'tool') {
@@ -134,7 +168,9 @@ describe('business assistant queries', () => {
     const emptyState = createEmptyFinancialState(TODAY)
     const emptyCycle = resolvePayCycle(emptyState, undefined, TODAY)
     const emptyProjection = projectCashFlow(emptyState, { startDateISO: TODAY, horizonDays: 30 })
-    const spec = parseToolQuery('cuanto cuesta mi nomina', '¿Cuánto cuesta mi nómina?')!
+    const spec = parseToolQuery('cuanto cuesta mi nomina', '¿Cuánto cuesta mi nómina?', {
+      activeProfile: 'business',
+    })!
     const emptyAnswer = buildToolAnswer(spec, emptyState, TODAY, emptyProjection, emptyCycle)
     expect(emptyAnswer.kind).toBe('clarify')
     if (emptyAnswer.kind === 'clarify') {

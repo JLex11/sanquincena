@@ -1,5 +1,5 @@
 import { Text, View } from 'nitro-ui-renderer'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
   Button,
@@ -99,7 +99,10 @@ export function NovedadNominaSheet({ navigation, route }: NovedadNominaSheetProp
     setError(undefined)
   }
 
+  const submittingRef = useRef(false)
   const save = () => {
+    if (submittingRef.current) return
+    submittingRef.current = true
     const { hours, total } = computeOvertimeTotal(extraHoursInput, overtimeKind)
     const result = addPayrollNovelty({
       employeeId,
@@ -110,6 +113,7 @@ export function NovedadNominaSheet({ navigation, route }: NovedadNominaSheetProp
       ...(kind === 'overtime' && total > 0 ? { overtimeHours: { [overtimeKind]: hours } } : {}),
     })
     if (!result.ok) {
+      submittingRef.current = false
       setError(result.error)
       return
     }

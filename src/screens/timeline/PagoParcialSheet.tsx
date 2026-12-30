@@ -1,6 +1,6 @@
 import { useNavigation, useRoute } from 'nitro-ui-navigation'
 import { Text, View } from 'nitro-ui-renderer'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { MoneyInput } from '../../components/MoneyInput'
 import {
@@ -158,8 +158,9 @@ export function PagoParcialSheet({
     setContext('calendar')
   }, [])
 
+  const submittingRef = useRef(false)
   const handleSave = useCallback(() => {
-    if (isComplete) return
+    if (submittingRef.current || isComplete) return
 
     const trimmedDate = dateText.trim()
     const trimmedRemaining = remainingDateText.trim()
@@ -180,6 +181,7 @@ export function PagoParcialSheet({
       return
     }
 
+    submittingRef.current = true
     const result = registerOccurrencePartialPayment(
       occurrenceKey,
       {
@@ -197,6 +199,7 @@ export function PagoParcialSheet({
       source,
     )
     if (!result.ok) {
+      submittingRef.current = false
       hapticNotification('error')
       setOperationError(result.error ?? 'No se pudo registrar el pago parcial.')
       return

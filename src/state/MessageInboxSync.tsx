@@ -66,7 +66,8 @@ export function MessageInboxSync() {
   const { settings, loaded, items, ingestEnvelopes, reloadFromStorage, confirm, ignore } =
     useInbox()
   const financialState = useFinancialState()
-  const { currentFinancialState } = useFinancialActions()
+  const { currentFinancialState, reloadFromStorage: reloadFinancialFromStorage } =
+    useFinancialActions()
   const todayISO = useTodayISO()
   const inbox = useMemo(() => new MessageInbox(), [])
   const supported = useMemo(() => inbox.isSupported(), [inbox])
@@ -75,6 +76,8 @@ export function MessageInboxSync() {
   ingestRef.current = ingestEnvelopes
   const reloadRef = useRef(reloadFromStorage)
   reloadRef.current = reloadFromStorage
+  const reloadFinancialRef = useRef(reloadFinancialFromStorage)
+  reloadFinancialRef.current = reloadFinancialFromStorage
   const confirmRef = useRef(confirm)
   confirmRef.current = confirm
   const ignoreRef = useRef(ignore)
@@ -211,8 +214,9 @@ export function MessageInboxSync() {
     // queue intact and let the loaded effect drain it once.
     if (!supported || !loadedRef.current) return
     try {
-      // The confirmation sheet writes the same document from :inboxaction;
-      // read its changes before merging anything on top of them.
+      // The confirmation sheet and quick-add write the shared documents from
+      // separate processes; read their changes before merging or checking dupes.
+      reloadFinancialRef.current()
       reloadRef.current()
       drainPromptActions()
       if (!inbox.hasNotificationAccess() && !inbox.hasSmsPermission()) return
