@@ -70,4 +70,8 @@
 | Plata | `MovimientoDetalle` | `screens/timeline/MovimientoDetalleScreen.tsx` | `{ occurrenceKey: string }` | Registro único ya pagado, con las mismas hojas de excepción y pago parcial de Hoy. |
 | Plata | `ConfigurarBolsilloSheet`  | `screens/movements/ConfigurarBolsilloSheet.tsx` | `{ pocketId?: PocketId }` (opcional)                                                                             | `MovimientosYBolsillosScreen`.                                                                                                                 |
 | Plata | `ControlSheet` | `screens/movements/ControlSheet.tsx` | `{ section: 'subscriptions' } \| undefined` | Sin parámetros abre Límites de gasto. La sección de Suscripciones abre el calendario de cobros. |
+| Plan | `NominaEquipoHome` | `screens/businessPayroll/NominaEquipoScreen.tsx` | — | Solo en perfil `business`. Sidebar, Plan y Asistente (`business_payroll`). Incluye corrida actual, equipo, `AdvancedOptions` de PILA e historial de pagos pagados. |
+| Raíz | `EmpleadoFormSheet` | `screens/businessPayroll/EmpleadoFormSheet.tsx` | `{ employeeId?: string }` | `NominaEquipoScreen` y estado vacío de `CorridaNominaSheet`. Vista previa salarial en vivo y `Opciones laborales`. |
+| Raíz | `CorridaNominaSheet` | `screens/businessPayroll/CorridaNominaSheet.tsx` | `{ periodKey: string }` | `NominaEquipoScreen` y fila `Nómina pendiente` en `HoyScreen`. Pago individual/en lote, colilla y deshacer con confirmación de 2 toques. |
+| Raíz | `NovedadNominaSheet` | `screens/businessPayroll/NovedadNominaSheet.tsx` | `{ employeeId: string; periodKey: string }` | `CorridaNominaSheet` (solo periodos pendientes). Incluye horas extra automáticas (`Diurna` / `Nocturna` / `Dominical`). |
 

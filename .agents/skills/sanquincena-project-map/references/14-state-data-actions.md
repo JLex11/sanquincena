@@ -41,6 +41,7 @@ Acción de pantalla
 | Piso de liquidez         | `setLiquidityFloor`                                                                                                                                                                      | `types.ts` (`liquidityFloor`)                                                    |
 | Metas                    | `createGoal`, `updateGoal`, `archiveGoal`, `contributeToGoal`, `configureVehicleGoals`, `contributeToVehicleGoals`                                                                      | `goals.ts`, `vehicleGoalActions.ts`, `pocketTransfer.ts`, `pockets.ts` |
 | Vehículos | `upsertVehicle`, `archiveVehicle`, `setVehicleDocument` | `vehicles.ts`, `vehiclePresets.ts`, `vehicleDocuments.ts` |
+| Perfiles y negocio | `ProfileStore` (`switchProfile`, `enableAndSwitchProfile`, `activateOnlyProfile`, `reloadProfileRegistry`, `useProfileLabel`, `setPendingPostSwitchRoute`/`consumePendingPostSwitchRoute`); en `FinancialStore`: `upsertEmployee`, `archiveEmployee`, `restoreEmployee`, `addPayrollNovelty`, `removePayrollNovelty`, `payEmployeePayroll`, `payPendingPayrollBatch`, `reverseEmployeePayroll`, `updateBusinessPayrollSettings` | `domain/profiles.ts`, `storage/profileRepository.ts`, `domain/businessPayroll/`, `domain/businessSummary.ts`, `state/businessPayrollSelectors.ts` (`useBusinessPayrollSummary`) |
 | Reparto | `applyIncomeAllocation` suma un ingreso nuevo por defecto. Con `source: 'operating'` reparte el saldo de la cuenta operativa sin crear un ingreso. | `incomeAllocation.ts`, `debtPayment.ts`, `ledger.ts` |
 | Sobres                   | `setBudgets`                                                                                                                                                                         | `budgets.ts`, `repository.ts`                                      |
 | Recordatorios            | `setReminderSettings`                                                                                                                                                                | `reminders.ts`, `repository.ts`                                    |
@@ -51,7 +52,7 @@ Acción de pantalla
 **Nombres canónicos:** los alias duplicados se eliminaron. Usa `upsertDebt`, `upsertReceivable`,
 `upsertRule`, `exportBackup`, `importBackup`, `reconcileBalanceToday`, `setHorizonDays`. La tasa remunerada se edita vía bolsillo: `updatePocket` acepta `rateEA` (y `createPocket`); no existe `updateRemuneratedRateEA`. No reintroduzcas alias.
 
-**Claves de almacenamiento:** `sanquincena:financial_state`, `sanquincena:preferences`,
-`sanquincena:profile_name`, `sanquincena:financial_state_recovery`. El documento principal guarda
+**Claves de almacenamiento:** `sanquincena:profiles` (registro global), `sanquincena:financial_state`, `sanquincena:preferences`,
+`sanquincena:profile_name`, `sanquincena:financial_state_recovery`. El perfil `personal` conserva las claves históricas sin prefijo y el perfil `business` prefija sus claves con `sanquincena:business:` vía `scopeProfileKey`. El documento principal guarda
 `FinancialState` completo; el respaldo puede venir envuelto en `{ schemaVersion, state, preferences }`.
 

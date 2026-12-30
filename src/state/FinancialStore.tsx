@@ -2737,6 +2737,10 @@ export function FinancialStoreProvider({
       if (!Number.isFinite(input.monthlySalary) || input.monthlySalary <= 0) {
         return { ok: false, error: 'Ingresa un salario u honorario mayor a $0.' }
       }
+      const pocket = getPocket(stateRef.current, input.pocketId)
+      if (!pocket || pocket.archived === true) {
+        return { ok: false, error: 'La cuenta de pago seleccionada no está disponible.' }
+      }
       let savedEmployee: Employee | undefined
       commitState((prev) => {
         const payroll = prev.businessPayroll ?? {
@@ -2815,6 +2819,15 @@ export function FinancialStoreProvider({
     (input: AddPayrollNoveltyInput): BusinessPayrollActionResult => {
       if (!Number.isFinite(input.amount) || input.amount <= 0) {
         return { ok: false, error: 'Ingresa un monto mayor a $0.' }
+      }
+      if (!input.periodKey.trim()) {
+        return { ok: false, error: 'Falta el periodo de nómina.' }
+      }
+      const employee = stateRef.current.businessPayroll?.employees.find(
+        (item) => item.id === input.employeeId && item.active,
+      )
+      if (!employee) {
+        return { ok: false, error: 'No se encontró una persona activa para esta novedad.' }
       }
       if (!canMutatePeriodNovelties(stateRef.current, input.employeeId, input.periodKey)) {
         return {
