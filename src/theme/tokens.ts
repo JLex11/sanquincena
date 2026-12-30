@@ -7,9 +7,11 @@ import {
   useColorScheme,
   type ViewProps,
 } from 'nitro-ui-renderer'
+import { createContext, createElement, type ReactNode, useContext } from 'react'
 import tabularBoldFont from '../assets/fonts/NotoSansMono-Bold.ttf'
 import tabularRegularFont from '../assets/fonts/NotoSansMono-Regular.ttf'
 import textTabularFont from '../assets/fonts/OpenSans-Regular.ttf'
+import type { ProfileId } from '../domain/profiles'
 import { getDeviceFontScale, scaleTypography } from './fontScale'
 import { getDeviceReducedMotion, resolveMotion } from './reducedMotion'
 
@@ -51,6 +53,9 @@ export interface ThemePalette {
   readonly outline: string
   readonly outlineVariant: string
   readonly accent: string
+  readonly positive: string
+  readonly positiveContainer: string
+  readonly onPositiveContainer: string
   readonly warning: string
   readonly warningContainer: string
   readonly onWarningContainer: string
@@ -89,6 +94,9 @@ export const lightPalette: ThemePalette = {
   outline: '#8E8E8E',
   outlineVariant: '#E5E5E5',
   accent: '#10A37F',
+  positive: '#006950',
+  positiveContainer: '#E6F4EE',
+  onPositiveContainer: '#00382A',
   warning: '#F59E0B',
   warningContainer: '#FEF3C7',
   onWarningContainer: '#92400E',
@@ -127,10 +135,41 @@ export const darkPalette: ThemePalette = {
   outline: '#8E8E8E',
   outlineVariant: '#363636',
   accent: '#10A37F',
+  positive: '#19C37D',
+  positiveContainer: '#1E3A2F',
+  onPositiveContainer: '#A7F3D0',
   warning: '#F59E0B',
   warningContainer: '#3B2E14',
   onWarningContainer: '#FDE68A',
   scrim: '#00000066',
+}
+
+export const businessLightPalette: ThemePalette = {
+  ...lightPalette,
+  primary: '#B84A14',
+  onPrimary: '#FFFFFF',
+  primaryContainer: '#FDEEE6',
+  onPrimaryContainer: '#4A1904',
+  secondary: '#7C4A33',
+  onSecondary: '#FFFFFF',
+  secondaryContainer: '#F5D5C4',
+  onSecondaryContainer: '#331507',
+  accent: '#D96226',
+  warning: '#CA8A04',
+  warningContainer: '#FEF9C3',
+  onWarningContainer: '#713F12',
+}
+
+export const businessDarkPalette: ThemePalette = {
+  ...darkPalette,
+  primary: '#F5945C',
+  onPrimary: '#2C1204',
+  primaryContainer: '#3A2216',
+  onPrimaryContainer: '#FFD8C2',
+  accent: '#E87A3E',
+  warning: '#EAB308',
+  warningContainer: '#36300E',
+  onWarningContainer: '#FEF08A',
 }
 
 export const spacing = {
@@ -250,9 +289,37 @@ const DARK_THEME: ThemeTokens = {
   fonts,
 }
 
+const BUSINESS_LIGHT_THEME: ThemeTokens = {
+  ...LIGHT_THEME,
+  colors: businessLightPalette,
+}
+
+const BUSINESS_DARK_THEME: ThemeTokens = {
+  ...DARK_THEME,
+  colors: businessDarkPalette,
+}
+
+const ThemeProfileContext = createContext<ProfileId>('personal')
+
+export function ThemeProfileProvider({
+  profile,
+  children,
+}: {
+  profile: ProfileId
+  children: ReactNode
+}) {
+  return createElement(ThemeProfileContext.Provider, { value: profile }, children)
+}
+
 const scaledThemeCache = new Map<string, ThemeTokens>()
 
-export function getThemeTokens(scheme: ResolvedColorScheme): ThemeTokens {
+export function getThemeTokens(
+  scheme: ResolvedColorScheme,
+  profile: ProfileId = 'personal',
+): ThemeTokens {
+  if (profile === 'business') {
+    return scheme === 'dark' ? BUSINESS_DARK_THEME : BUSINESS_LIGHT_THEME
+  }
   return scheme === 'dark' ? DARK_THEME : LIGHT_THEME
 }
 
@@ -260,12 +327,13 @@ export function getScaledThemeTokens(
   scheme: ResolvedColorScheme,
   fontScale: number,
   reducedMotion = false,
+  profile: ProfileId = 'personal',
 ): ThemeTokens {
-  if (fontScale === 1 && !reducedMotion) return getThemeTokens(scheme)
-  const key = `${scheme}:${fontScale}:${reducedMotion ? '1' : '0'}`
+  if (fontScale === 1 && !reducedMotion) return getThemeTokens(scheme, profile)
+  const key = `${profile}:${scheme}:${fontScale}:${reducedMotion ? '1' : '0'}`
   const cached = scaledThemeCache.get(key)
   if (cached) return cached
-  const base = getThemeTokens(scheme)
+  const base = getThemeTokens(scheme, profile)
   const tokens: ThemeTokens = {
     ...base,
     fontScale,
@@ -279,9 +347,10 @@ export function getScaledThemeTokens(
 
 export function useTheme(): ThemeTokens {
   const scheme = useColorScheme()
+  const profile = useContext(ThemeProfileContext)
   const fontScale = getDeviceFontScale()
   const reducedMotion = getDeviceReducedMotion()
-  return getScaledThemeTokens(scheme, fontScale, reducedMotion)
+  return getScaledThemeTokens(scheme, fontScale, reducedMotion, profile)
 }
 
 // Shadow presets are built from literals at each call site (the color encodes

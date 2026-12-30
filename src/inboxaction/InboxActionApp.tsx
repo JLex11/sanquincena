@@ -8,6 +8,7 @@ import { ProfileStoreProvider, useActiveProfileId } from '../state/ProfileStore'
 import { createMMKVStore } from '../storage/kv'
 import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from '../storage/profileRepository'
 import { ApplyTheme } from '../theme/ApplyTheme'
+import { ThemeProfileProvider } from '../theme/tokens'
 
 function parseRequest(control: MessageInbox): InboxActionRequest {
   try {
@@ -42,14 +43,16 @@ function InboxActionScoped({
     [mainStore, activeProfile],
   )
   return (
-    <FinancialStoreProvider key={activeProfile} store={financialStore} computeProjections={false}>
-      <InboxProvider>
-        <ApplyTheme />
-        <AdaptiveLayoutProvider>
-          <InboxActionSheet control={control} request={request} />
-        </AdaptiveLayoutProvider>
-      </InboxProvider>
-    </FinancialStoreProvider>
+    <ThemeProfileProvider profile={activeProfile}>
+      <FinancialStoreProvider key={activeProfile} store={financialStore} computeProjections={false}>
+        <InboxProvider>
+          <ApplyTheme />
+          <AdaptiveLayoutProvider>
+            <InboxActionSheet control={control} request={request} />
+          </AdaptiveLayoutProvider>
+        </InboxProvider>
+      </FinancialStoreProvider>
+    </ThemeProfileProvider>
   )
 }
 

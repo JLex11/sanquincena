@@ -231,7 +231,7 @@ function TimelinePreviewRow({
         </View>
         <Text
           {...typography.titleMd}
-          color={event.kind === 'income' ? colors.primary : colors.onSurface}
+          color={event.kind === 'income' ? colors.positive : colors.onSurface}
           font={fonts.tabularBold}
           textAlign="end"
           layout={{ maxWidth: '55%' }}
@@ -522,7 +522,7 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
                 <Text
                   {...typography.titleMd}
                   font={fonts.tabularBold}
-                  color={day.change > 0 ? colors.primary : colors.onSurface}
+                  color={day.change > 0 ? colors.positive : colors.onSurface}
                 >
                   {formatCOP(day.change, { signed: true })}
                 </Text>

@@ -177,7 +177,7 @@ export function CorridaNominaSheet({ navigation }: CorridaNominaSheetProps) {
                     </View>
                     <Badge
                       label={line.isPaid ? 'Pagado' : 'Pendiente'}
-                      tone={line.isPaid ? 'primary' : 'neutral'}
+                      tone={line.isPaid ? 'positive' : 'neutral'}
                     />
                   </View>
 

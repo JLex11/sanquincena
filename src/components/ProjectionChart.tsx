@@ -447,7 +447,9 @@ export const ProjectionChart = memo(function ProjectionChart({
   const minimum =
     !zoomFrame && minimumIndex !== undefined ? geometry.realCoords[minimumIndex] : undefined
   const minimumColor =
-    minimum && geometry.riskY !== null && minimum.y > geometry.riskY ? colors.error : colors.primary
+    minimum && geometry.riskY !== null && minimum.y > geometry.riskY
+      ? colors.error
+      : colors.positive
   const stripTargets = useMemo(
     () =>
       chartStripTargets(
@@ -900,7 +902,7 @@ export const ProjectionChart = memo(function ProjectionChart({
               <LinearGradient
                 start={{ x: 0, y: PAD_TOP }}
                 end={{ x: 0, y: PAD_TOP + plotH }}
-                colors={[`${colors.primary}29`, `${colors.primary}00`]}
+                colors={[`${colors.positive}29`, `${colors.positive}00`]}
               />
             </Path>
           ) : null}
@@ -924,7 +926,7 @@ export const ProjectionChart = memo(function ProjectionChart({
             strokeWidth={2.5}
             strokeCap="round"
             strokeJoin="round"
-            color={colors.primary}
+            color={colors.positive}
           />
           {geometry.riskY !== null ? (
             <Group
@@ -956,7 +958,7 @@ export const ProjectionChart = memo(function ProjectionChart({
                 ? colors.error
                 : base || tone === 'neutral'
                   ? colors.onSurfaceVariant
-                  : colors.primary
+                  : colors.positive
             return (
               <Group key={`${dateISO}-${base ? 'base' : 'scenario'}`}>
                 <Circle cx={x} cy={y} r={5} color={base ? color : colors.surface} />

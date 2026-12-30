@@ -216,7 +216,7 @@ function ActivityRow({
           <Text
             {...typography.titleMd}
             font={fonts.tabularRegular}
-            color={commitment.direction === 'in' ? colors.primary : colors.onSurface}
+            color={commitment.direction === 'in' ? colors.positive : colors.onSurface}
           >
             {amount}
           </Text>
@@ -1269,7 +1269,7 @@ function BusinessMonthResultSection({
   onOpenHistory: () => void
 }) {
   const { colors, spacing, typography, fonts } = useTheme()
-  const marginTone = summary.operatingMargin >= 0 ? colors.primary : colors.error
+  const marginTone = summary.operatingMargin >= 0 ? colors.positive : colors.error
   const monthName = formatSpanishDate(todayISO, 'monthYear').split(' ')[0]?.toLowerCase()
   const sectionTitle = monthName ? `Resultado de ${monthName}` : 'Resultado del mes'
   const [exportStatus, setExportStatus] = useState<{ message: string; isError?: boolean }>()
@@ -1361,7 +1361,7 @@ function BusinessMonthResultSection({
             {summary.marginPct !== null ? (
               <Badge
                 label={`${summary.marginPct}% margen`}
-                tone={summary.operatingMargin >= 0 ? 'primary' : 'error'}
+                tone={summary.operatingMargin >= 0 ? 'positive' : 'error'}
                 tabular
               />
             ) : null}

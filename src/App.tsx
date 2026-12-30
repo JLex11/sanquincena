@@ -30,7 +30,7 @@ import { createMMKVStore } from './storage/kv'
 import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from './storage/profileRepository'
 import { RECURRENCE_KEY } from './storage/recurrenceRepository'
 import { ApplyTheme } from './theme/ApplyTheme'
-import { useTheme } from './theme/tokens'
+import { ThemeProfileProvider, useTheme } from './theme/tokens'
 
 export { ApplyTheme } from './theme/ApplyTheme'
 
@@ -229,31 +229,33 @@ function ProfileScopedApp({ mainStore }: { mainStore: ReturnType<typeof createMM
   )
 
   return (
-    <FinancialStoreProvider key={activeProfile} store={financialStore}>
-      <RecurrenceProvider key={activeProfile} store={recurrenceStore}>
-        <CloudAssistantProvider>
-          <LocalModelProvider>
-            <InboxProvider>
-              <ReceiptProvider>
-                <AppKeyboardInsetProvider>
-                  <ApplyTheme />
-                  <QuickAddDataSync />
-                  <QuickAddOverlaySync />
-                  <MessageInboxSync />
-                  <SystemAssistantSync />
-                  <HomeWidgetSync />
-                  <MotoWidgetSync />
-                  <LiveActivitySync />
-                  <AdaptiveLayoutProvider>
-                    <AppContent />
-                  </AdaptiveLayoutProvider>
-                </AppKeyboardInsetProvider>
-              </ReceiptProvider>
-            </InboxProvider>
-          </LocalModelProvider>
-        </CloudAssistantProvider>
-      </RecurrenceProvider>
-    </FinancialStoreProvider>
+    <ThemeProfileProvider profile={activeProfile}>
+      <FinancialStoreProvider key={activeProfile} store={financialStore}>
+        <RecurrenceProvider key={activeProfile} store={recurrenceStore}>
+          <CloudAssistantProvider>
+            <LocalModelProvider>
+              <InboxProvider>
+                <ReceiptProvider>
+                  <AppKeyboardInsetProvider>
+                    <ApplyTheme />
+                    <QuickAddDataSync />
+                    <QuickAddOverlaySync />
+                    <MessageInboxSync />
+                    <SystemAssistantSync />
+                    <HomeWidgetSync />
+                    <MotoWidgetSync />
+                    <LiveActivitySync />
+                    <AdaptiveLayoutProvider>
+                      <AppContent />
+                    </AdaptiveLayoutProvider>
+                  </AppKeyboardInsetProvider>
+                </ReceiptProvider>
+              </InboxProvider>
+            </LocalModelProvider>
+          </CloudAssistantProvider>
+        </RecurrenceProvider>
+      </FinancialStoreProvider>
+    </ThemeProfileProvider>
   )
 }
 

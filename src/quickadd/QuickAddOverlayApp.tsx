@@ -37,7 +37,7 @@ import {
 import { createMMKVStore } from '../storage/kv'
 import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from '../storage/profileRepository'
 import { ApplyTheme } from '../theme/ApplyTheme'
-import { radii, useTheme } from '../theme/tokens'
+import { radii, ThemeProfileProvider, useTheme } from '../theme/tokens'
 
 type OverlayParamList = RootStackParamList & { QuickAddOverlayHome: undefined }
 
@@ -482,19 +482,25 @@ function QuickAddOverlayScoped({
     [mainStore, selectedProfile],
   )
   return (
-    <FinancialStoreProvider key={selectedProfile} store={financialStore} computeProjections={false}>
-      <AdaptiveLayoutProvider>
-        <AppKeyboardInsetProvider>
-          <ApplyTheme />
-          <QuickAddOverlayContent
-            control={control}
-            anchorRaw={anchorRaw}
-            selectedProfile={selectedProfile}
-            onToggleProfile={() => setSelectedProfile((prev) => otherProfile(prev))}
-          />
-        </AppKeyboardInsetProvider>
-      </AdaptiveLayoutProvider>
-    </FinancialStoreProvider>
+    <ThemeProfileProvider profile={selectedProfile}>
+      <FinancialStoreProvider
+        key={selectedProfile}
+        store={financialStore}
+        computeProjections={false}
+      >
+        <AdaptiveLayoutProvider>
+          <AppKeyboardInsetProvider>
+            <ApplyTheme />
+            <QuickAddOverlayContent
+              control={control}
+              anchorRaw={anchorRaw}
+              selectedProfile={selectedProfile}
+              onToggleProfile={() => setSelectedProfile((prev) => otherProfile(prev))}
+            />
+          </AppKeyboardInsetProvider>
+        </AdaptiveLayoutProvider>
+      </FinancialStoreProvider>
+    </ThemeProfileProvider>
   )
 }
 

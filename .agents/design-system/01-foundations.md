@@ -7,10 +7,13 @@
 
 ## 1. Color
 
-32 tokens en `ThemePalette` (`src/theme/tokens.ts:21`), con paleta paralela `lightPalette` (:56) y `darkPalette` (:91). Se consumen vía `useTheme().colors`; no se duplican hex en pantallas.
+35 tokens en `ThemePalette` (`src/theme/tokens.ts`), con paleta paralela `lightPalette` / `darkPalette` para `personal` y `businessLightPalette` / `businessDarkPalette` para `business` (acento terracota + `warning` amarillo diferenciado, heredando todos los neutros y errores). Se consumen vía `useTheme().colors` dentro de `ThemeProfileProvider`; no se duplican hex en pantallas.
 
 | Token | Uso | Claro | Oscuro | Estado |
 | --- | --- | --- | --- | --- |
+| `positive` | Ingresos positivos, margen operativo >= 0, curva positiva y estado pagado (siempre verde en ambos perfiles) | `#006950` | `#19C37D` | — |
+| `positiveContainer` | Fondo de `Badge` `tone="positive"` | `#E6F4EE` | `#1E3A2F` | — |
+| `onPositiveContainer` | Texto sobre `positiveContainer` | `#00382A` | `#A7F3D0` | — |
 | `primary` | CTA, ingresos, capital, acentos activos | `#006950` | `#19C37D` | — |
 | `onPrimary` | Texto/ícono sobre `primary` | `#FFFFFF` | `#052E1E` | — |
 | `primaryContainer` | Región protagonista, iconos y selección tonal | `#E6F4EE` | `#1E3A2F` | — |

@@ -289,7 +289,7 @@ const MonthHeaderRow = memo(function MonthHeaderRow({
 
   const netColor =
     data.netTone === 'positive'
-      ? colors.primary
+      ? colors.positive
       : data.netTone === 'negative'
         ? colors.error
         : colors.onSurfaceVariant
@@ -491,7 +491,7 @@ const TimelineEventRow = memo(function TimelineEventRow({
   const amountColor = dimmed
     ? colors.onSurfaceVariant
     : text.amountTone === 'income'
-      ? colors.primary
+      ? colors.positive
       : text.amountTone === 'expense'
         ? colors.onSurface
         : colors.onSurfaceVariant

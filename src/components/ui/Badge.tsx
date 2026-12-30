@@ -9,7 +9,7 @@ import {
   type ViewStyleProps,
 } from '../../theme/tokens'
 
-export type BadgeTone = 'neutral' | 'primary' | 'warning' | 'error'
+export type BadgeTone = 'neutral' | 'primary' | 'positive' | 'warning' | 'error'
 export type BadgeSize = 'sm' | 'md'
 
 export interface BadgeProps {
@@ -60,7 +60,7 @@ function getCachedBadgeStyle(
   tone: BadgeTone,
   background: string,
 ): ViewStyleProps {
-  const key = `${scheme}:${tone}`
+  const key = `${scheme}:${tone}:${background}`
   const cached = badgeStyleCache.get(key)
   if (cached) return cached
   const next: ViewStyleProps = {
@@ -89,6 +89,10 @@ function BadgeContent({
     case 'primary':
       background = colors.primaryContainer
       textColor = colors.onPrimaryContainer
+      break
+    case 'positive':
+      background = colors.positiveContainer
+      textColor = colors.onPositiveContainer
       break
     case 'warning':
       background = colors.warningContainer
