@@ -28,6 +28,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useExperience, useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useTheme } from '../../theme/tokens'
 import { groupUpcomingDebts } from './creditorGroups'
 import { DebtCardPager } from './DebtCardPager'
@@ -47,6 +48,7 @@ export function DeudasYPorCobrarScreen({
   const navigation = propNavigation ?? plan
   const root = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
+  const { isBusiness } = useProfileRegistry()
   const todayISO = useTodayISO()
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
@@ -122,8 +124,8 @@ export function DeudasYPorCobrarScreen({
         fullWidth
         variant="tonal"
         options={[
-          { value: 'debts', label: 'Debo' },
-          { value: 'receivables', label: 'Me deben' },
+          { value: 'debts', label: isBusiness ? 'Por pagar' : 'Debo' },
+          { value: 'receivables', label: isBusiness ? 'Clientes' : 'Me deben' },
         ]}
         value={segment}
         onChange={(value) => {
@@ -142,14 +144,32 @@ export function DeudasYPorCobrarScreen({
     <>
       {empty ? (
         <EmptyStateCard
-          title={debts ? 'Sin deudas registradas' : 'Sin cobros registrados'}
+          title={
+            debts
+              ? isBusiness
+                ? 'Sin cuentas por pagar'
+                : 'Sin deudas registradas'
+              : isBusiness
+                ? 'Sin cobros a clientes'
+                : 'Sin cobros registrados'
+          }
           description={
             debts
-              ? 'Agrega una tarjeta o préstamo para consultar tus próximas cuotas.'
-              : 'Anota quién te debe, cuánto y cuándo esperas recibirlo.'
+              ? isBusiness
+                ? 'Registra facturas de proveedores, préstamos o tarjetas del negocio.'
+                : 'Agrega una tarjeta o préstamo para consultar tus próximas cuotas.'
+              : isBusiness
+                ? 'Anota qué clientes te deben, cuánto y cuándo esperas el pago.'
+                : 'Anota quién te debe, cuánto y cuándo esperas recibirlo.'
           }
           primaryAction={{
-            label: debts ? 'Agregar deuda' : 'Anotar lo que me deben',
+            label: debts
+              ? isBusiness
+                ? 'Agregar cuenta por pagar'
+                : 'Agregar deuda'
+              : isBusiness
+                ? 'Anotar cuenta de cliente'
+                : 'Anotar lo que me deben',
             onPress: create,
           }}
         />
@@ -384,7 +404,7 @@ export function DeudasYPorCobrarScreen({
         }
       />
       <FloatingHeader
-        title="Deudas y cobros"
+        title={isBusiness ? 'Proveedores y clientes' : 'Deudas y cobros'}
         scroll={header}
         blurSourceRef={contentRef}
         showSidebarButton={false}
@@ -395,7 +415,13 @@ export function DeudasYPorCobrarScreen({
                 items: [
                   {
                     id: 'create',
-                    label: debts ? 'Nueva deuda' : 'Anotar lo que me deben',
+                    label: debts
+                      ? isBusiness
+                        ? 'Nueva cuenta por pagar'
+                        : 'Nueva deuda'
+                      : isBusiness
+                        ? 'Anotar cuenta de cliente'
+                        : 'Anotar lo que me deben',
                     icon: 'plus',
                     onPress: create,
                   },

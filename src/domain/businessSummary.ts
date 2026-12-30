@@ -30,6 +30,21 @@ export interface BusinessSummaryExportOptions {
   estimatedPila?: number
 }
 
+export interface BusinessYearSummary {
+  year: number
+  availableYears: number[]
+  income: number
+  expense: number
+  operatingMargin: number
+  marginPct: number | null
+  payrollExpense: number
+  ownerDraws: number
+  movementCount: number
+  /** Active months in the year, newest first for UI readability. */
+  months: ReadonlyArray<BusinessMonthSummary>
+  byCategory: ReadonlyArray<BusinessCategoryTotal>
+}
+
 const NON_OPERATING_KINDS: ReadonlySet<LedgerEntryKind> = new Set<LedgerEntryKind>([
   'opening_balance',
   'balance_adjustment',
@@ -245,5 +260,111 @@ export function buildBusinessMonthCsv(
   return {
     csv: `\uFEFF${body}`,
     suggestedFileName: `resumen-negocio-${summary.monthKey}.csv`,
+  }
+}
+
+export function computeBusinessYearSummary(
+  state: FinancialState,
+  year: number,
+): BusinessYearSummary {
+  const yearSet = new Set<number>([year])
+  for (const entry of state.ledger ?? []) {
+    const parsed = Number.parseInt(entry.effectiveDateISO.slice(0, 4), 10)
+    if (Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2100) {
+      yearSet.add(parsed)
+    }
+  }
+  const availableYears = [...yearSet].sort((a, b) => b - a)
+
+  let income = 0
+  let expense = 0
+  let payrollExpense = 0
+  let ownerDraws = 0
+  let movementCount = 0
+  const months: BusinessMonthSummary[] = []
+  const categoryTotals = new Map<string, BusinessCategoryTotal>()
+
+  for (let m = 12; m >= 1; m -= 1) {
+    const mm = m < 10 ? `0${m}` : String(m)
+    const monthSummary = computeBusinessMonthSummary(state, `${year}-${mm}-01`)
+    if (monthSummary.movementCount === 0) continue
+    months.push(monthSummary)
+    income += monthSummary.income
+    expense += monthSummary.expense
+    payrollExpense += monthSummary.payrollExpense
+    ownerDraws += monthSummary.ownerDraws
+    movementCount += monthSummary.movementCount
+    for (const cat of monthSummary.byCategory) {
+      const key = `${cat.kind}:${normalizeCategory(cat.category)}`
+      const existing = categoryTotals.get(key)
+      if (existing) {
+        existing.amount += cat.amount
+      } else {
+        categoryTotals.set(key, { ...cat })
+      }
+    }
+  }
+
+  const operatingMargin = income - expense
+  const marginPct = income > 0 ? Math.round((operatingMargin / income) * 100) : null
+  const byCategory = Array.from(categoryTotals.values()).sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'income' ? -1 : 1
+    return b.amount - a.amount
+  })
+
+  return {
+    year,
+    availableYears,
+    income,
+    expense,
+    operatingMargin,
+    marginPct,
+    payrollExpense,
+    ownerDraws,
+    movementCount,
+    months,
+    byCategory,
+  }
+}
+
+export function buildBusinessYearCsv(
+  summary: BusinessYearSummary,
+  options?: { businessName?: string },
+): { csv: string; suggestedFileName: string } {
+  const businessName = options?.businessName?.trim() || 'Mi negocio'
+  const rows: (string | number)[][] = [
+    ['Sección', 'Concepto', 'Tipo', 'Monto COP'],
+    ['Resumen anual', `Negocio: ${businessName}`, 'Meta', 0],
+    ['Resumen anual', `Año: ${summary.year}`, 'Meta', 0],
+    ['Resumen anual', 'Ingresos', 'Ingreso', summary.income],
+    ['Resumen anual', 'Gastos', 'Gasto', summary.expense],
+    ['Resumen anual', 'Resultado operativo', 'Margen', summary.operatingMargin],
+  ]
+  if (summary.payrollExpense > 0) {
+    rows.push(['Resumen anual', 'Nómina pagada', 'Gasto', summary.payrollExpense])
+  }
+  if (summary.ownerDraws > 0) {
+    rows.push(['Resumen anual', 'Retiros del dueño', 'Gasto', summary.ownerDraws])
+  }
+  const chronologicalMonths = [...summary.months].sort((a, b) =>
+    a.monthKey.localeCompare(b.monthKey),
+  )
+  for (const month of chronologicalMonths) {
+    rows.push([`Mes ${month.monthKey}`, 'Ingresos', 'Ingreso', month.income])
+    rows.push([`Mes ${month.monthKey}`, 'Gastos', 'Gasto', month.expense])
+    rows.push([`Mes ${month.monthKey}`, 'Resultado operativo', 'Margen', month.operatingMargin])
+  }
+  for (const row of summary.byCategory) {
+    rows.push([
+      'Categoría anual',
+      row.category,
+      row.kind === 'income' ? 'Ingreso' : 'Gasto',
+      row.amount,
+    ])
+  }
+  const body = rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n')
+  return {
+    csv: `\uFEFF${body}`,
+    suggestedFileName: `resumen-negocio-${summary.year}.csv`,
   }
 }

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test'
 import { createEmptyFinancialState } from '../backup'
 import {
   buildBusinessMonthCsv,
+  buildBusinessYearCsv,
   computeBusinessMonthSummary,
+  computeBusinessYearSummary,
   formatBusinessMonthText,
 } from '../businessSummary'
 import { appendLedgerEntry } from '../ledger'
@@ -278,5 +280,75 @@ describe('computeBusinessMonthSummary', () => {
     const summary = computeBusinessMonthSummary(state, '2026-12-30')
     expect(summary.expense).toBe(400_000)
     expect(summary.byCategory).toEqual([{ category: 'Insumos', kind: 'expense', amount: 400_000 }])
+  })
+
+  it('computes annual P&G with month-by-month breakdown and exports accountant CSV', () => {
+    let state = createEmptyFinancialState('2026-12-30')
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2025-11-10',
+      recordedDateISO: '2025-11-10',
+      amount: 900_000,
+      pocketDeltas: { operating: 900_000 },
+      title: 'Venta 2025',
+      category: 'Ventas',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-01-15',
+      recordedDateISO: '2026-01-15',
+      amount: 2_000_000,
+      pocketDeltas: { operating: 2_000_000 },
+      title: 'Ventas enero',
+      category: 'Ventas',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-01-20',
+      recordedDateISO: '2026-01-20',
+      amount: -800_000,
+      pocketDeltas: { operating: -800_000 },
+      title: 'Nómina enero',
+      category: 'Nómina',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-06-10',
+      recordedDateISO: '2026-06-10',
+      amount: 3_000_000,
+      pocketDeltas: { operating: 3_000_000 },
+      title: 'Ventas junio',
+      category: 'Ventas',
+    })
+    state = appendLedgerEntry(state, {
+      kind: 'rule_payment',
+      effectiveDateISO: '2026-06-15',
+      recordedDateISO: '2026-06-15',
+      amount: -500_000,
+      pocketDeltas: { operating: -500_000 },
+      title: 'Retiro junio',
+      category: 'Retiro del dueño',
+    })
+
+    const yearly = computeBusinessYearSummary(state, 2026)
+    expect(yearly.availableYears).toEqual([2026, 2025])
+    expect(yearly.income).toBe(5_000_000)
+    expect(yearly.expense).toBe(1_300_000)
+    expect(yearly.operatingMargin).toBe(3_700_000)
+    expect(yearly.marginPct).toBe(74)
+    expect(yearly.payrollExpense).toBe(800_000)
+    expect(yearly.ownerDraws).toBe(500_000)
+    expect(yearly.months.map((m) => m.monthKey)).toEqual(['2026-06', '2026-01'])
+
+    const { csv, suggestedFileName } = buildBusinessYearCsv(yearly, {
+      businessName: 'Panadería Sol',
+    })
+    expect(suggestedFileName).toBe('resumen-negocio-2026.csv')
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    const janIdx = csv.indexOf('Mes 2026-01')
+    const junIdx = csv.indexOf('Mes 2026-06')
+    expect(janIdx).toBeGreaterThan(-1)
+    expect(junIdx).toBeGreaterThan(janIdx)
+    expect(csv).toContain('Categoría anual,Ventas,Ingreso,5000000')
   })
 })

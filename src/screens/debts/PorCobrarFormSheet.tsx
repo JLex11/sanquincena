@@ -24,6 +24,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useFinancialActions, useFinancialState, useTodayISO } from '../../state/financialSelectors'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useTheme } from '../../theme/tokens'
 import { MovementCalendar, MovementDateField } from '../movements/MovementPickers'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
@@ -44,6 +45,7 @@ type Context = 'form' | 'calendar' | 'delete'
 
 export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProps) {
   const state = useFinancialState()
+  const { isBusiness } = useProfileRegistry()
   const account = pocketName(state, OPERATING_POCKET_ID)
   const todayISO = useTodayISO()
   const { upsertReceivable, deleteReceivable } = useFinancialActions()
@@ -191,8 +193,12 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
       : context === 'delete'
         ? 'Eliminar cobro'
         : existing
-          ? 'Editar cobro'
-          : 'Me deben'
+          ? isBusiness
+            ? 'Editar cuenta de cliente'
+            : 'Editar cobro'
+          : isBusiness
+            ? 'Cuenta de cliente'
+            : 'Me deben'
 
   return (
     <SheetFormLayout
@@ -290,11 +296,11 @@ export function PorCobrarFormSheet({ navigation, route }: PorCobrarFormSheetProp
             first={
               <>
                 <TextField
-                  label="¿Quién te debe? *"
-                  accessibilityLabel="¿Quién te debe?"
+                  label={isBusiness ? 'Cliente *' : '¿Quién te debe? *'}
+                  accessibilityLabel={isBusiness ? 'Cliente' : '¿Quién te debe?'}
                   inputRef={debtorRef}
                   value={debtor}
-                  placeholder="Ej. Carlos Pérez"
+                  placeholder={isBusiness ? 'Ej. Tienda La Esquina' : 'Ej. Carlos Pérez'}
                   onChangeText={changeDebtor}
                   quickActions={debtorActions}
                   quickActionLabel="Elegir"
