@@ -1,4 +1,5 @@
 import { sanitizeBudgets } from './budgets'
+import { normalizeBusinessPayrollState } from './businessPayroll/types'
 import { isDebtCardPreset } from './debtCardPresets'
 import { addDaysISO, daysBetweenISO, todayISODate } from './format'
 import { normalizePayrollProfile } from './payroll/normalize'
@@ -548,6 +549,14 @@ export function parseStoredFinancialState(rawJson: string): FinancialState | und
   }
   if (parsed.vehicles !== undefined && !Array.isArray(parsed.vehicles)) return undefined
   if (parsed.vehicles !== undefined) parsed.vehicles = sanitizeVehicles(parsed.vehicles)
+  if (parsed.businessPayroll !== undefined) {
+    const normalizedBusinessPayroll = normalizeBusinessPayrollState(parsed.businessPayroll)
+    if (normalizedBusinessPayroll !== undefined) {
+      parsed.businessPayroll = normalizedBusinessPayroll
+    } else {
+      delete parsed.businessPayroll
+    }
+  }
   if (parsed.goals !== undefined) {
     if (!Array.isArray(parsed.goals)) return undefined
     const linked = new Set<string>()
@@ -1633,6 +1642,8 @@ function validateLedgerEntry(
   const ledgerVehicleExpenseKind = hasOwn(raw, 'vehicleExpenseKind')
     ? raw.vehicleExpenseKind
     : undefined
+  const ledgerEmployeeId = hasOwn(raw, 'employeeId') ? raw.employeeId : undefined
+  const ledgerPayrollPeriodKey = hasOwn(raw, 'payrollPeriodKey') ? raw.payrollPeriodKey : undefined
 
   if (typeof id !== 'string' || id.trim() === '') {
     return { ok: false, error: `Asiento de historial #${index + 1} sin identificador.` }
@@ -1752,6 +1763,12 @@ function validateLedgerEntry(
     VALID_VEHICLE_EXPENSE_KINDS.has(ledgerVehicleExpenseKind)
   ) {
     entry.vehicleExpenseKind = ledgerVehicleExpenseKind as VehicleExpenseKind
+  }
+  if (typeof ledgerEmployeeId === 'string' && ledgerEmployeeId.trim() !== '') {
+    entry.employeeId = ledgerEmployeeId
+  }
+  if (typeof ledgerPayrollPeriodKey === 'string' && ledgerPayrollPeriodKey.trim() !== '') {
+    entry.payrollPeriodKey = ledgerPayrollPeriodKey
   }
   return { ok: true, value: entry }
 }
@@ -2295,6 +2312,10 @@ function validateFinancialStateObject(
     // Payroll is auxiliary: a corrupt profile must not block restoring the
     // financial data, so it is dropped instead of rejecting the whole backup.
     if (payroll !== undefined) state.payroll = payroll
+  }
+  if (hasOwn(raw, 'businessPayroll')) {
+    const businessPayroll = normalizeBusinessPayrollState(raw.businessPayroll)
+    if (businessPayroll !== undefined) state.businessPayroll = businessPayroll
   }
 
   return { ok: true, value: state }

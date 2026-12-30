@@ -8,18 +8,32 @@ import {
   MAX_ARCHIVED_CONVERSATIONS,
   MAX_CONVERSATION_TURNS,
 } from '../domain/chat/session'
+import type { ProfileId } from '../domain/profiles'
 import {
+  CHAT_HISTORY_KEY,
   emptyChatHistoryDocument,
   loadChatHistoryDocument,
   saveChatHistoryDocument,
 } from '../storage/chatHistoryRepository'
 import { createMMKVStore, type SyncKeyValueStore } from '../storage/kv'
+import { createProfileScopedStore } from '../storage/profileRepository'
 
-let sharedStore: SyncKeyValueStore | null = null
+let baseStore: SyncKeyValueStore | null = null
+let activeChatProfile: ProfileId = 'personal'
+const scopedStores = new Map<ProfileId, SyncKeyValueStore>()
 
 function chatHistoryStore(): SyncKeyValueStore {
-  sharedStore ??= createMMKVStore('sanquincena.chat')
-  return sharedStore
+  baseStore ??= createMMKVStore('sanquincena.chat')
+  let scoped = scopedStores.get(activeChatProfile)
+  if (!scoped) {
+    scoped = createProfileScopedStore(baseStore, activeChatProfile, [CHAT_HISTORY_KEY])
+    scopedStores.set(activeChatProfile, scoped)
+  }
+  return scoped
+}
+
+export function setActiveChatProfile(profileId: ProfileId): void {
+  activeChatProfile = profileId
 }
 
 let generation = 0

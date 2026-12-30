@@ -12,6 +12,19 @@ import {
 import { accruePastPocketYield, futureFinancialDate } from '../domain/advanceDate'
 import { exportBackupJson, importBackupJson } from '../domain/backup'
 import { sanitizeBudgets } from '../domain/budgets'
+import type { PayrollPeriodDescriptor } from '../domain/businessPayroll/periods'
+import {
+  canMutatePeriodNovelties,
+  payEmployeePayrollInState,
+  payPendingPayrollBatchInState,
+  reverseEmployeePayrollInState,
+} from '../domain/businessPayroll/run'
+import {
+  type BusinessPayrollSettings,
+  EMPTY_BUSINESS_PAYROLL_STATE,
+  type Employee,
+  type PayrollNovelty,
+} from '../domain/businessPayroll/types'
 import {
   type CardPurchaseInput,
   recordCardPurchaseInState,
@@ -161,7 +174,9 @@ import {
 import { createChatSettlementActions } from './chatSettlement'
 import {
   ActiveScenarioNameContext,
+  type AddPayrollNoveltyInput,
   AnchorDateISOContext,
+  type BusinessPayrollActionResult,
   type CompleteOnboardingInput,
   type CreateGoalInput,
   type CreatePocketResult,
@@ -190,6 +205,7 @@ import {
   TodayISOContext,
   type TransferInput,
   type UpsertDebtInput,
+  type UpsertEmployeeInput,
   type UpsertReceivableInput,
   type UpsertRuleInput,
   type UpsertVehicleInput,
@@ -197,6 +213,7 @@ import {
   YearProjectionContext,
 } from './financialSelectors'
 import { registeredCollectionIds, removeRegisteredCollection } from './movementRegistry'
+import { notifyProfileNameChanged } from './ProfileStore'
 import { createRegisterPaidRule } from './registerPaidRule'
 import { clearSheetDrafts } from './sheetDrafts'
 import { forTransferMatching } from './transferAssociations'
@@ -724,6 +741,7 @@ export function FinancialStoreProvider({
     (name: string) => {
       const saved = saveProfileName(getStore(), name)
       setProfileNameState(saved)
+      notifyProfileNameChanged()
     },
     [getStore],
   )
@@ -2709,6 +2727,217 @@ export function FinancialStoreProvider({
     },
     [commitState, todayISO],
   )
+
+  const upsertEmployee = useCallback(
+    (
+      input: UpsertEmployeeInput,
+    ): { ok: true; employee: Employee } | { ok: false; error: string } => {
+      const name = input.name.trim()
+      if (!name) return { ok: false, error: 'Escribe el nombre de la persona.' }
+      if (!Number.isFinite(input.monthlySalary) || input.monthlySalary <= 0) {
+        return { ok: false, error: 'Ingresa un salario u honorario mayor a $0.' }
+      }
+      let savedEmployee: Employee | undefined
+      commitState((prev) => {
+        const payroll = prev.businessPayroll ?? {
+          ...EMPTY_BUSINESS_PAYROLL_STATE,
+          settings: { ...EMPTY_BUSINESS_PAYROLL_STATE.settings },
+        }
+        const existing = input.id
+          ? payroll.employees.find((item) => item.id === input.id)
+          : undefined
+        const employee: Employee = {
+          ...input,
+          id: existing?.id ?? generateEntityId('emp'),
+          name,
+          monthlySalary: Math.round(input.monthlySalary),
+          ...(input.role?.trim() ? { role: input.role.trim() } : { role: undefined }),
+          active: existing ? existing.active : true,
+          ...(existing?.archivedAtISO ? { archivedAtISO: existing.archivedAtISO } : {}),
+          createdAtISO: existing?.createdAtISO ?? todayISO,
+          updatedAtISO: todayISO,
+        }
+        savedEmployee = employee
+        const employees = existing
+          ? payroll.employees.map((item) => (item.id === employee.id ? employee : item))
+          : [...payroll.employees, employee]
+        return {
+          ...prev,
+          businessPayroll: { ...payroll, employees },
+        }
+      })
+      return { ok: true, employee: savedEmployee! }
+    },
+    [commitState, todayISO],
+  )
+
+  const archiveEmployee = useCallback(
+    (employeeId: string) => {
+      commitState((prev) => {
+        if (!prev.businessPayroll) return prev
+        return {
+          ...prev,
+          businessPayroll: {
+            ...prev.businessPayroll,
+            employees: prev.businessPayroll.employees.map((emp) =>
+              emp.id === employeeId
+                ? { ...emp, active: false, archivedAtISO: todayISO, updatedAtISO: todayISO }
+                : emp,
+            ),
+          },
+        }
+      })
+    },
+    [commitState, todayISO],
+  )
+
+  const restoreEmployee = useCallback(
+    (employeeId: string) => {
+      commitState((prev) => {
+        if (!prev.businessPayroll) return prev
+        return {
+          ...prev,
+          businessPayroll: {
+            ...prev.businessPayroll,
+            employees: prev.businessPayroll.employees.map((emp) =>
+              emp.id === employeeId
+                ? { ...emp, active: true, archivedAtISO: undefined, updatedAtISO: todayISO }
+                : emp,
+            ),
+          },
+        }
+      })
+    },
+    [commitState, todayISO],
+  )
+
+  const addPayrollNovelty = useCallback(
+    (input: AddPayrollNoveltyInput): BusinessPayrollActionResult => {
+      if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        return { ok: false, error: 'Ingresa un monto mayor a $0.' }
+      }
+      if (!canMutatePeriodNovelties(stateRef.current, input.employeeId, input.periodKey)) {
+        return {
+          ok: false,
+          error: 'Deshaz el pago de este periodo antes de agregar novedades.',
+        }
+      }
+      commitState((prev) => {
+        const payroll = prev.businessPayroll ?? {
+          ...EMPTY_BUSINESS_PAYROLL_STATE,
+          settings: { ...EMPTY_BUSINESS_PAYROLL_STATE.settings },
+        }
+        const novelty: PayrollNovelty = {
+          ...input,
+          id: generateEntityId('nov'),
+          amount: Math.round(input.amount),
+          ...(input.note?.trim() ? { note: input.note.trim() } : { note: undefined }),
+          createdAtISO: todayISO,
+        }
+        return {
+          ...prev,
+          businessPayroll: { ...payroll, novelties: [...payroll.novelties, novelty] },
+        }
+      })
+      return { ok: true }
+    },
+    [commitState, todayISO],
+  )
+
+  const removePayrollNovelty = useCallback(
+    (noveltyId: string): BusinessPayrollActionResult => {
+      const target = stateRef.current.businessPayroll?.novelties.find((n) => n.id === noveltyId)
+      if (!target) return { ok: false, error: 'No se encontró la novedad.' }
+      if (!canMutatePeriodNovelties(stateRef.current, target.employeeId, target.periodKey)) {
+        return {
+          ok: false,
+          error: 'Deshaz el pago de este periodo antes de eliminar novedades.',
+        }
+      }
+      commitState((prev) => {
+        if (!prev.businessPayroll) return prev
+        return {
+          ...prev,
+          businessPayroll: {
+            ...prev.businessPayroll,
+            novelties: prev.businessPayroll.novelties.filter((n) => n.id !== noveltyId),
+          },
+        }
+      })
+      return { ok: true }
+    },
+    [commitState],
+  )
+
+  const payEmployeePayroll = useCallback(
+    (input: {
+      employeeId: string
+      period: PayrollPeriodDescriptor
+      pocketId?: PocketId
+      actualDateISO?: string
+    }): BusinessPayrollActionResult => {
+      const current = accruePastPocketYield(stateRef.current, todayISO)
+      const result = payEmployeePayrollInState(current, {
+        employeeId: input.employeeId,
+        period: input.period,
+        pocketId: input.pocketId,
+        actualDateISO: input.actualDateISO ?? todayISO,
+        idGenerator: generateEntityId,
+      })
+      if (!result.ok) return result
+      commitAccruedAction(result.state)
+      return { ok: true, payment: result.payment }
+    },
+    [commitAccruedAction, todayISO],
+  )
+
+  const payPendingPayrollBatch = useCallback(
+    (input: {
+      period: PayrollPeriodDescriptor
+      actualDateISO?: string
+    }): BusinessPayrollActionResult => {
+      const current = accruePastPocketYield(stateRef.current, todayISO)
+      const result = payPendingPayrollBatchInState(current, {
+        period: input.period,
+        actualDateISO: input.actualDateISO ?? todayISO,
+        idGenerator: generateEntityId,
+      })
+      if (!result.ok) return result
+      commitAccruedAction(result.state)
+      return { ok: true, paidCount: result.paidCount }
+    },
+    [commitAccruedAction, todayISO],
+  )
+
+  const reverseEmployeePayroll = useCallback(
+    (paymentId: string): BusinessPayrollActionResult => {
+      const current = accruePastPocketYield(stateRef.current, todayISO)
+      const result = reverseEmployeePayrollInState(current, paymentId, todayISO, generateEntityId)
+      if (!result.ok) return result
+      commitAccruedAction(result.state)
+      return { ok: true, payment: result.payment }
+    },
+    [commitAccruedAction, todayISO],
+  )
+
+  const updateBusinessPayrollSettings = useCallback(
+    (patch: Partial<BusinessPayrollSettings>) => {
+      commitState((prev) => {
+        const payroll = prev.businessPayroll ?? {
+          ...EMPTY_BUSINESS_PAYROLL_STATE,
+          settings: { ...EMPTY_BUSINESS_PAYROLL_STATE.settings },
+        }
+        return {
+          ...prev,
+          businessPayroll: {
+            ...payroll,
+            settings: { ...payroll.settings, ...patch },
+          },
+        }
+      })
+    },
+    [commitState],
+  )
   const confirmPocketTransfer = useCallback(
     (transferId: string): { ok: boolean; error?: string } => {
       const current = accruePastPocketYield(stateRef.current, todayISO)
@@ -2885,6 +3114,15 @@ export function FinancialStoreProvider({
       clearPayroll,
       setPayrollCesantiaAcknowledged,
       setPayrollVacationTaken,
+      upsertEmployee,
+      archiveEmployee,
+      restoreEmployee,
+      addPayrollNovelty,
+      removePayrollNovelty,
+      payEmployeePayroll,
+      payPendingPayrollBatch,
+      reverseEmployeePayroll,
+      updateBusinessPayrollSettings,
     }),
     [
       settlements,
@@ -2965,6 +3203,15 @@ export function FinancialStoreProvider({
       clearPayroll,
       setPayrollCesantiaAcknowledged,
       setPayrollVacationTaken,
+      upsertEmployee,
+      archiveEmployee,
+      restoreEmployee,
+      addPayrollNovelty,
+      removePayrollNovelty,
+      payEmployeePayroll,
+      payPendingPayrollBatch,
+      reverseEmployeePayroll,
+      updateBusinessPayrollSettings,
     ],
   )
 

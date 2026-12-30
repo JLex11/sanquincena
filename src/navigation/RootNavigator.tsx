@@ -6,7 +6,15 @@ import {
   useNavigation,
 } from 'nitro-ui-navigation'
 import type { ViewRef } from 'nitro-ui-renderer'
-import { type ComponentType, memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type ComponentType,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider, useAppSidebar } from '../components/ui'
 import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
@@ -17,6 +25,7 @@ import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
 import { PlanScreen } from '../screens/plan/PlanScreen'
 import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
 import { InboxPromptLinkSync } from '../state/InboxPromptLinkSync'
+import { consumePendingPostSwitchRoute } from '../state/ProfileStore'
 import { ReceiptShareSync } from '../state/ReceiptShareSync'
 import { ReminderSync } from '../state/ReminderSync'
 import { ShortcutSync } from '../state/ShortcutSync'
@@ -106,6 +115,26 @@ const ResumenAnualSheet = deferredScreen(
 )
 const MetasScreen = deferredScreen(
   () => require('../screens/plan/MetasScreen').MetasScreen as DeferredScreenComponent,
+)
+const NominaEquipoScreen = deferredScreen(
+  () =>
+    require('../screens/businessPayroll/NominaEquipoScreen')
+      .NominaEquipoScreen as DeferredScreenComponent,
+)
+const EmpleadoFormSheet = deferredScreen(
+  () =>
+    require('../screens/businessPayroll/EmpleadoFormSheet')
+      .EmpleadoFormSheet as DeferredScreenComponent,
+)
+const CorridaNominaSheet = deferredScreen(
+  () =>
+    require('../screens/businessPayroll/CorridaNominaSheet')
+      .CorridaNominaSheet as DeferredScreenComponent,
+)
+const NovedadNominaSheet = deferredScreen(
+  () =>
+    require('../screens/businessPayroll/NovedadNominaSheet')
+      .NovedadNominaSheet as DeferredScreenComponent,
 )
 const MiMotoScreen = deferredScreen(
   () => require('../screens/vehicle/MiMotoScreen').MiMotoScreen as DeferredScreenComponent,
@@ -422,6 +451,7 @@ function PlanStack() {
         options={{ ...sheetOptions, presentation: 'modal' }}
       />
       <Plan.Screen name="MetasHome" component={MetasScreen} />
+      <Plan.Screen name="NominaEquipoHome" component={NominaEquipoScreen} />
       <Plan.Screen name="MiMotoHome" component={MiMotoScreen} />
       <Plan.Screen
         name="MotoDetalleSheet"
@@ -621,6 +651,20 @@ function MainTabs() {
   )
 }
 
+/** Reopens a transient sheet after a profile switch remounts the navigator tree. */
+function PostSwitchRouteSync() {
+  const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
+  useEffect(() => {
+    const target = consumePendingPostSwitchRoute()
+    if (!target) return
+    const timer = setTimeout(() => {
+      navigation.navigate(target)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [navigation])
+  return null
+}
+
 /** Mounts the share bridge where `useNavigation` resolves the root stack. */
 function MainTabsWithShare() {
   return (
@@ -630,6 +674,7 @@ function MainTabsWithShare() {
           <MainTabs />
         </AppSidebarProvider>
       </AdaptiveLayoutProvider>
+      <PostSwitchRouteSync />
       <ReceiptShareSync />
       <ReminderSync />
       <TextShareSync />
@@ -710,6 +755,21 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
         <Root.Screen
           name="HorasExtraSheet"
           component={HorasExtraSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="EmpleadoFormSheet"
+          component={EmpleadoFormSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="CorridaNominaSheet"
+          component={CorridaNominaSheet}
+          options={{ ...sheetOptions, presentation: 'modal' }}
+        />
+        <Root.Screen
+          name="NovedadNominaSheet"
+          component={NovedadNominaSheet}
           options={{ ...sheetOptions, presentation: 'modal' }}
         />
         <Root.Screen

@@ -32,6 +32,8 @@ export interface AppendLedgerInput {
   fromCommitment?: boolean
   vehicleId?: string
   vehicleExpenseKind?: VehicleExpenseKind
+  employeeId?: string
+  payrollPeriodKey?: string
 }
 
 export interface LedgerRangeSummary {
@@ -99,6 +101,8 @@ export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInpu
   if (input.vehicleExpenseKind !== undefined) {
     entry.vehicleExpenseKind = input.vehicleExpenseKind
   }
+  if (input.employeeId !== undefined) entry.employeeId = input.employeeId
+  if (input.payrollPeriodKey !== undefined) entry.payrollPeriodKey = input.payrollPeriodKey
   return { ...state, ledger: [...entries, entry] }
 }
 
@@ -222,7 +226,7 @@ export function refundTotals(state: FinancialState): ReadonlyMap<string, number>
   return ledgerMonthIndex(state.ledger ?? []).refunds
 }
 
-function economicAmount(
+export function economicAmount(
   state: FinancialState,
   entry: LedgerEntry,
   refunds: ReadonlyMap<string, number>,

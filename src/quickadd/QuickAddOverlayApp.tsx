@@ -19,6 +19,7 @@ import {
   QuickAddMenuSurface,
   QuickAddRow,
 } from '../components/ui/QuickAddFab'
+import { otherProfile, type ProfileId } from '../domain/profiles'
 import type { RootStackParamList } from '../navigation/types'
 import { DeudaFormSheet } from '../screens/debts/DeudaFormSheet'
 import { PorCobrarFormSheet } from '../screens/debts/PorCobrarFormSheet'
@@ -26,6 +27,15 @@ import { MovimientoFormSheet } from '../screens/movements/MovimientoFormSheet'
 import { TransferirBolsillosSheet } from '../screens/movements/TransferirBolsillosSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { useFinancialActions } from '../state/financialSelectors'
+import {
+  ProfileStoreProvider,
+  useActiveProfileId,
+  useProfileActions,
+  useProfileLabel,
+  useProfileRegistry,
+} from '../state/ProfileStore'
+import { createMMKVStore } from '../storage/kv'
+import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from '../storage/profileRepository'
 import { ApplyTheme } from '../theme/ApplyTheme'
 import { radii, useTheme } from '../theme/tokens'
 
@@ -58,6 +68,8 @@ interface QuickAddOverlayHomeProps {
   anchorRaw: string
   hidden: boolean
   exiting: boolean
+  selectedProfile: ProfileId
+  onToggleProfile: () => void
   onClose: () => void
   onSelect: (id: QuickAddActionId) => void
 }
@@ -66,10 +78,16 @@ function QuickAddOverlayHome({
   anchorRaw,
   hidden,
   exiting,
+  selectedProfile,
+  onToggleProfile,
   onClose,
   onSelect,
 }: QuickAddOverlayHomeProps) {
   const { colors, isDark, motion, spacing } = useTheme()
+  const { hasBothProfiles } = useProfileRegistry()
+  const activeProfileLabel = useProfileLabel(selectedProfile)
+  const targetProfile = otherProfile(selectedProfile)
+  const targetProfileLabel = useProfileLabel(targetProfile)
   const insets = useSafeAreaInsets()
   const rootContext = useRootContext()
   const [anchor] = useState<BubbleAnchor>(() => {
@@ -214,6 +232,27 @@ function QuickAddOverlayHome({
       >
         {onTop ? <View layout={{ height: CORNER_SIZE, marginBottom: spacing.xs }} /> : null}
 
+        {hasBothProfiles ? (
+          <View layout={{ paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
+            <Button
+              title={`${activeProfileLabel} · Cambiar`}
+              accessibilityLabel={`Perfil activo ${activeProfileLabel}. Toca para cambiar a ${targetProfileLabel}`}
+              variant="tonal"
+              size="sm"
+              fullWidth
+              leftIcon={
+                <Icon
+                  name={selectedProfile === 'business' ? 'briefcase' : 'user'}
+                  resizeMode="contain"
+                  layout={{ width: 16, height: 16 }}
+                  style={{ tintColor: colors.onPrimaryContainer }}
+                />
+              }
+              onPress={onToggleProfile}
+            />
+          </View>
+        ) : null}
+
         <QuickAddRows scroll={scrollMenu}>
           {QUICK_ADD_ACTIONS.map((action, index) => (
             <QuickAddRow
@@ -266,16 +305,24 @@ type OverlayPhase = 'open' | 'closing' | 'choosing'
 function QuickAddOverlayContent({
   control,
   anchorRaw,
+  selectedProfile,
+  onToggleProfile,
 }: {
   control: QuickAddOverlay
   anchorRaw: string
+  selectedProfile: ProfileId
+  onToggleProfile: () => void
 }) {
   const { motion } = useTheme()
   const { reloadFromStorage } = useFinancialActions()
+  const { reloadProfileRegistry } = useProfileActions()
   useEffect(() => {
-    control.setOnMainAppResumed(() => reloadFromStorage())
+    control.setOnMainAppResumed(() => {
+      reloadProfileRegistry()
+      reloadFromStorage()
+    })
     return () => control.clearOnMainAppResumed()
-  }, [control, reloadFromStorage])
+  }, [control, reloadFromStorage, reloadProfileRegistry])
 
   const openedFormRef = useRef(false)
   const finishedRef = useRef(false)
@@ -363,6 +410,8 @@ function QuickAddOverlayContent({
               anchorRaw={anchorRaw}
               hidden={menuHidden}
               exiting={phase !== 'open'}
+              selectedProfile={selectedProfile}
+              onToggleProfile={onToggleProfile}
               onClose={requestClose}
               onSelect={(id) => {
                 startAction(() => {
@@ -414,22 +463,53 @@ function QuickAddOverlayContent({
   )
 }
 
+function QuickAddOverlayScoped({
+  control,
+  anchorRaw,
+  mainStore,
+}: {
+  control: QuickAddOverlay
+  anchorRaw: string
+  mainStore: ReturnType<typeof createMMKVStore>
+}) {
+  const activeProfile = useActiveProfileId()
+  const [selectedProfile, setSelectedProfile] = useState<ProfileId>(activeProfile)
+  useEffect(() => {
+    setSelectedProfile(activeProfile)
+  }, [activeProfile])
+  const financialStore = useMemo(
+    () => createProfileScopedStore(mainStore, selectedProfile, DEFAULT_PROFILE_KNOWN_KEYS),
+    [mainStore, selectedProfile],
+  )
+  return (
+    <FinancialStoreProvider key={selectedProfile} store={financialStore} computeProjections={false}>
+      <AdaptiveLayoutProvider>
+        <AppKeyboardInsetProvider>
+          <ApplyTheme />
+          <QuickAddOverlayContent
+            control={control}
+            anchorRaw={anchorRaw}
+            selectedProfile={selectedProfile}
+            onToggleProfile={() => setSelectedProfile((prev) => otherProfile(prev))}
+          />
+        </AppKeyboardInsetProvider>
+      </AdaptiveLayoutProvider>
+    </FinancialStoreProvider>
+  )
+}
+
 export function QuickAddOverlayApp() {
   const control = useMemo(() => new QuickAddOverlay(), [])
   const anchorRaw = useMemo(() => control.getAnchor(), [control])
+  const mainStore = useMemo(() => createMMKVStore('sanquincena.main'), [])
 
   useEffect(() => {
     control.notifyOverlayReady()
   }, [control])
 
   return (
-    <FinancialStoreProvider computeProjections={false}>
-      <AdaptiveLayoutProvider>
-        <AppKeyboardInsetProvider>
-          <ApplyTheme />
-          <QuickAddOverlayContent control={control} anchorRaw={anchorRaw} />
-        </AppKeyboardInsetProvider>
-      </AdaptiveLayoutProvider>
-    </FinancialStoreProvider>
+    <ProfileStoreProvider store={mainStore}>
+      <QuickAddOverlayScoped control={control} anchorRaw={anchorRaw} mainStore={mainStore} />
+    </ProfileStoreProvider>
   )
 }

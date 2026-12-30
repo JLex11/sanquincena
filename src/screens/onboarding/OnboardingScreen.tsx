@@ -29,8 +29,10 @@ import { parsePaymentDayInput } from '../../domain/frequency'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { type OnboardingFixedItem, useFinancialActions } from '../../state/financialSelectors'
+import { useProfileActions, useProfileRegistry } from '../../state/ProfileStore'
 import { useTheme } from '../../theme/tokens'
 import {
+  businessSuggestions,
   type Frequency,
   type Income,
   type Payday,
@@ -66,7 +68,9 @@ type Editor = { index: number; initial: PaymentDraft; draft: PaymentDraft }
 
 export function OnboardingScreen() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList, 'Onboarding'>>()
-  const { completeOnboarding, dismissOnboarding } = useFinancialActions()
+  const { completeOnboarding, dismissOnboarding, setProfileName } = useFinancialActions()
+  const { isBusiness, hasBothProfiles } = useProfileRegistry()
+  const { switchProfile, activateOnlyProfile } = useProfileActions()
   const { colors, spacing, typography } = useTheme()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
@@ -75,6 +79,7 @@ export function OnboardingScreen() {
   const compact = short || keyboardInset > 0
   const gutter = layout.adaptive ? Math.max(0, (layout.contentWidth - 620) / 2) : 0
   const [step, setStep] = useState(0)
+  const [businessName, setBusinessName] = useState('')
   const [balance, setBalance] = useState(0)
   const [emptyBalance, setEmptyBalance] = useState(true)
   const [income, setIncome] = useState(initialIncome)
@@ -109,7 +114,10 @@ export function OnboardingScreen() {
     setEditor(undefined)
   }, [])
   const dirty =
-    !emptyBalance || payments.length > 0 || JSON.stringify(income) !== JSON.stringify(initialIncome)
+    !emptyBalance ||
+    businessName.trim().length > 0 ||
+    payments.length > 0 ||
+    JSON.stringify(income) !== JSON.stringify(initialIncome)
   const { prompt, close } = useDiscardGuard(
     editor ? JSON.stringify(editor.initial) !== JSON.stringify(editor.draft) : dirty,
     editor ? cancelEdit : skip,
@@ -143,7 +151,7 @@ export function OnboardingScreen() {
   function next() {
     if (submitted.current) return
     if (editor) {
-      const payment = paymentFromDraft(editor.draft)
+      const payment = paymentFromDraft(editor.draft, isBusiness)
       if (!payment) {
         if (!editor.draft.title.trim())
           return setError({ field: 'title', message: 'Escribe el nombre del pago.' })
@@ -178,16 +186,24 @@ export function OnboardingScreen() {
       setError({ field: 'save', message: result.error })
       return
     }
+    if (isBusiness && businessName.trim().length > 0) {
+      setProfileName(businessName.trim())
+    }
     hapticNotification('success')
     finish()
   }
+  const activeSuggestions = isBusiness ? businessSuggestions : suggestions
   const title = editor
     ? editingExisting
       ? 'Editar pago'
       : 'Nuevo pago mensual'
     : step === 0
-      ? '¿Cuánto tienes hoy?'
-      : '¿Qué pagas cada mes?'
+      ? isBusiness
+        ? 'Configura tu negocio'
+        : '¿Cuánto tienes hoy?'
+      : isBusiness
+        ? '¿Qué gastos fijos tiene el negocio?'
+        : '¿Qué pagas cada mes?'
   const leftEdge = layout.adaptive ? gutter + insets.left : 0
   const rightEdge = layout.adaptive ? gutter + insets.right : 0
   const footer = (
@@ -217,7 +233,9 @@ export function OnboardingScreen() {
                   : 'Agregar'
                 : step === 0
                   ? 'Siguiente'
-                  : 'Ver Hoy'
+                  : isBusiness
+                    ? 'Ir al negocio'
+                    : 'Ver Hoy'
             }
             layout={{ flex: 1 }}
             onPress={next}
@@ -277,12 +295,25 @@ export function OnboardingScreen() {
                 {step === 0 ? (
                   <>
                     <Text {...typography.bodyMd} color={colors.onSurfaceVariant}>
-                      Calcula cuánto puedes gastar hasta tu próximo pago. Tus datos se guardan en tu
-                      teléfono, sin conectar tu banco.
+                      {isBusiness
+                        ? 'Controla la caja, nómina y gastos de tu negocio por separado. Tus datos se guardan en tu teléfono.'
+                        : 'Calcula cuánto puedes gastar hasta tu próximo pago. Tus datos se guardan en tu teléfono, sin conectar tu banco.'}
                     </Text>
+                    {isBusiness ? (
+                      <TextField
+                        label="Nombre del negocio"
+                        placeholder="Ej. Panadería La Esquina"
+                        value={businessName}
+                        onChangeText={setBusinessName}
+                      />
+                    ) : null}
                     <MoneyInput
                       ref={balanceRef}
-                      label="Saldo en cuentas y efectivo"
+                      label={
+                        isBusiness
+                          ? 'Saldo actual en caja y cuentas del negocio'
+                          : 'Saldo en cuentas y efectivo'
+                      }
                       value={balance}
                       placeholder="Escribe el saldo"
                       initialEmptyIfZero={emptyBalance || balance !== 0}
@@ -294,7 +325,11 @@ export function OnboardingScreen() {
                       error={error?.field === 'balance' ? error.message : undefined}
                     />
                     <View layout={{ gap: spacing.sm }}>
-                      <FormChapter title="¿Cómo te pagan?" />
+                      <FormChapter
+                        title={
+                          isBusiness ? '¿Cada cuánto pagas nómina o gastos?' : '¿Cómo te pagan?'
+                        }
+                      />
                       <SegmentedControl<Frequency>
                         variant="tonal"
                         options={frequencies}
@@ -356,18 +391,36 @@ export function OnboardingScreen() {
                             </Text>
                           ) : null}
                         </View>
-                        <MoneyInput
-                          key={income.frequency}
-                          label={
-                            monthly
-                              ? 'Salario mensual (opcional)'
-                              : 'Salario por quincena (opcional)'
-                          }
-                          value={income.salary}
-                          onChangeValue={(salary) => updateIncome({ salary })}
-                        />
+                        {!isBusiness ? (
+                          <MoneyInput
+                            key={income.frequency}
+                            label={
+                              monthly
+                                ? 'Salario mensual (opcional)'
+                                : 'Salario por quincena (opcional)'
+                            }
+                            value={income.salary}
+                            onChangeValue={(salary) => updateIncome({ salary })}
+                          />
+                        ) : null}
                       </>
                     ) : null}
+                    <Button
+                      title={
+                        isBusiness
+                          ? hasBothProfiles
+                            ? 'Volver a perfil personal'
+                            : 'Usar perfil personal'
+                          : '¿Administras un negocio? Continuar con perfil de negocio'
+                      }
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => {
+                        const target = isBusiness ? 'personal' : 'business'
+                        if (hasBothProfiles) switchProfile(target)
+                        else activateOnlyProfile(target)
+                      }}
+                    />
                   </>
                 ) : editor ? (
                   <>
@@ -424,11 +477,11 @@ export function OnboardingScreen() {
                           Elige un pago o continúa sin agregar ninguno.
                         </Text>
                         <View>
-                          {suggestions.map((name, index) => (
+                          {activeSuggestions.map((name, index) => (
                             <SettingsRow
                               key={name}
                               title={name}
-                              isLast={index === suggestions.length - 1}
+                              isLast={index === activeSuggestions.length - 1}
                               onPress={() => edit(payments.length, name)}
                             />
                           ))}

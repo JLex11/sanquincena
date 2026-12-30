@@ -4,6 +4,9 @@ import { AdaptiveLayoutProvider } from '../components/ui/Adaptive'
 import { type InboxActionRequest, InboxActionSheet } from '../screens/inbox/InboxActionSheet'
 import { FinancialStoreProvider } from '../state/FinancialStore'
 import { InboxProvider } from '../state/InboxStore'
+import { ProfileStoreProvider, useActiveProfileId } from '../state/ProfileStore'
+import { createMMKVStore } from '../storage/kv'
+import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from '../storage/profileRepository'
 import { ApplyTheme } from '../theme/ApplyTheme'
 
 function parseRequest(control: MessageInbox): InboxActionRequest {
@@ -24,12 +27,22 @@ function parseRequest(control: MessageInbox): InboxActionRequest {
   }
 }
 
-export function InboxActionApp() {
-  const control = useMemo(() => new MessageInbox(), [])
-  const [request] = useState<InboxActionRequest>(() => parseRequest(control))
-
+function InboxActionScoped({
+  control,
+  request,
+  mainStore,
+}: {
+  control: MessageInbox
+  request: InboxActionRequest
+  mainStore: ReturnType<typeof createMMKVStore>
+}) {
+  const activeProfile = useActiveProfileId()
+  const financialStore = useMemo(
+    () => createProfileScopedStore(mainStore, activeProfile, DEFAULT_PROFILE_KNOWN_KEYS),
+    [mainStore, activeProfile],
+  )
   return (
-    <FinancialStoreProvider computeProjections={false}>
+    <FinancialStoreProvider key={activeProfile} store={financialStore} computeProjections={false}>
       <InboxProvider>
         <ApplyTheme />
         <AdaptiveLayoutProvider>
@@ -37,5 +50,17 @@ export function InboxActionApp() {
         </AdaptiveLayoutProvider>
       </InboxProvider>
     </FinancialStoreProvider>
+  )
+}
+
+export function InboxActionApp() {
+  const control = useMemo(() => new MessageInbox(), [])
+  const [request] = useState<InboxActionRequest>(() => parseRequest(control))
+  const mainStore = useMemo(() => createMMKVStore('sanquincena.main'), [])
+
+  return (
+    <ProfileStoreProvider store={mainStore}>
+      <InboxActionScoped control={control} request={request} mainStore={mainStore} />
+    </ProfileStoreProvider>
   )
 }

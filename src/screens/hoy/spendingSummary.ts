@@ -19,7 +19,16 @@ export interface SpendingSummary {
   rows: SpendingRow[]
 }
 
-export function spendingSummary(safe: SafeToSpendResult): SpendingSummary {
+export interface SpendingSummaryOptions {
+  isBusiness?: boolean
+}
+
+export function spendingSummary(
+  safe: SafeToSpendResult,
+  options?: SpendingSummaryOptions,
+): SpendingSummary {
+  const isBusiness = options?.isBusiness === true
+
   // The estimated cycle is a projection fallback. It is not a promised income date.
   if (safe.source === 'estimated') {
     return {
@@ -35,8 +44,17 @@ export function spendingSummary(safe: SafeToSpendResult): SpendingSummary {
   const days = safe.daysUntilNextPayday
   const short = safe.available < 0
   const date = formatSpanishDate(safe.nextPaydayISO, 'short')
-  const payday =
-    days === 0 ? 'Ingreso previsto hoy' : days === 1 ? 'Te pagan mañana' : `Te pagan el ${date}`
+  const payday = isBusiness
+    ? days === 0
+      ? 'Día de pagos hoy'
+      : days === 1
+        ? 'Próximo corte mañana'
+        : `Próximo corte el ${date}`
+    : days === 0
+      ? 'Ingreso previsto hoy'
+      : days === 1
+        ? 'Te pagan mañana'
+        : `Te pagan el ${date}`
   const deductions = (
     [
       { id: 'metas', label: 'Metas', amount: -safe.goalReserved },
@@ -56,14 +74,20 @@ export function spendingSummary(safe: SafeToSpendResult): SpendingSummary {
   if (deductions.length) {
     rows.push({
       id: short ? 'faltante' : 'disponible',
-      label: short ? 'Faltante' : days > 1 ? `Disponible para ${days} días` : 'Disponible para hoy',
+      label: short
+        ? 'Faltante'
+        : days > 1
+          ? `Disponible para ${days} días`
+          : isBusiness
+            ? 'Disponible hoy'
+            : 'Disponible para hoy',
       amount: Math.abs(safe.available),
     })
   }
 
   if (short) {
     return {
-      label: 'Te faltan',
+      label: isBusiness ? 'Faltan en caja' : 'Te faltan',
       amount: -safe.available,
       payday: days > 1 ? `${payday} · ${days} días` : payday,
       dailyNote: null,
@@ -74,10 +98,15 @@ export function spendingSummary(safe: SafeToSpendResult): SpendingSummary {
 
   if (days <= 1) {
     return {
-      label: 'Disponible para hoy',
+      label: isBusiness ? 'Disponible hoy' : 'Disponible para hoy',
       amount: safe.available,
       payday,
-      dailyNote: safe.spentToday > 0 ? `Gastaste ${formatCOP(safe.spentToday)} hoy` : null,
+      dailyNote:
+        safe.spentToday > 0
+          ? isBusiness
+            ? `Salidas de hoy: ${formatCOP(safe.spentToday)}`
+            : `Gastaste ${formatCOP(safe.spentToday)} hoy`
+          : null,
       overDailyBudget: false,
       rows,
     }
@@ -92,22 +121,26 @@ export function spendingSummary(safe: SafeToSpendResult): SpendingSummary {
         ? `Quedan ${futureAmount} para mañana`
         : `Quedan ${futureAmount}/día para los próximos ${restDays} días`
     return {
-      label: 'Te pasaste hoy',
+      label: isBusiness ? 'Salidas altas hoy' : 'Te pasaste hoy',
       amount: -safe.remainingToday,
       payday: `${payday} · ${days} días`,
-      dailyNote: `Cupo de ${formatCOP(safe.dailyBase)}/día · ${futurePart}`,
+      dailyNote: isBusiness
+        ? `Ritmo de ${formatCOP(safe.dailyBase)}/día · ${futurePart}`
+        : `Cupo de ${formatCOP(safe.dailyBase)}/día · ${futurePart}`,
       overDailyBudget: true,
       rows,
     }
   }
 
   return {
-    label: 'Puedes gastar hoy',
+    label: isBusiness ? 'Caja libre hoy' : 'Puedes gastar hoy',
     amount: safe.spentToday > 0 ? safe.remainingToday : safe.dailyBase,
     payday: `${payday} · ${days} días`,
     dailyNote:
       safe.spentToday > 0
-        ? `Cupo de ${formatCOP(safe.dailyBase)}/día · Gastaste ${formatCOP(safe.spentToday)} hoy`
+        ? isBusiness
+          ? `Ritmo de ${formatCOP(safe.dailyBase)}/día · Salidas de hoy: ${formatCOP(safe.spentToday)}`
+          : `Cupo de ${formatCOP(safe.dailyBase)}/día · Gastaste ${formatCOP(safe.spentToday)} hoy`
         : null,
     overDailyBudget: false,
     rows,

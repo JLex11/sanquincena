@@ -44,6 +44,7 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { type LocalModelDownloadProgress, useLocalModel } from '../../state/LocalModelStore'
+import { useProfileActions, useProfileRegistry } from '../../state/ProfileStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useMessageInboxPermissions } from '../../state/useMessageInboxPermissions'
 import { useReminderPermission } from '../../state/useReminderPermission'
@@ -640,6 +641,8 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
   const state = useFinancialState()
   const preferences = useFinancialPreferences()
   const profileName = useProfileName()
+  const { activeProfile, isBusiness, hasBothProfiles } = useProfileRegistry()
+  const { switchProfile, enableAndSwitchProfile } = useProfileActions()
   const {
     setThemeMode,
     setHorizonDays,
@@ -760,7 +763,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
           style={{ background: colors.surface, cornerRadius: radii.full }}
         >
           <Icon
-            name="user"
+            name={isBusiness ? 'briefcase' : 'user'}
             layout={{ width: 26, height: 26 }}
             style={{ tintColor: colors.primary }}
           />
@@ -769,21 +772,27 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
           <TextField
             layout={{ flex: 1 }}
             value={profileName}
-            placeholder="Tu nombre o iniciales"
+            placeholder={isBusiness ? 'Nombre de tu negocio' : 'Tu nombre o iniciales'}
             accessibilityLabel="Nombre visible opcional"
             syncFromProp={profileName === ''}
             onChangeText={setProfileName}
             inputRef={nameInputRef}
           />
         ) : (
-          <Text
-            {...typography.titleLg}
-            color={colors.onSurface}
-            numberOfLines={1}
-            layout={{ flex: 1 }}
-          >
-            {profileName || 'Tu perfil'}
-          </Text>
+          <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <Text
+              {...typography.titleLg}
+              color={colors.onSurface}
+              numberOfLines={1}
+              layout={{ flexShrink: 1 }}
+            >
+              {profileName || (isBusiness ? 'Mi negocio' : 'Tu perfil')}
+            </Text>
+            <Badge
+              label={isBusiness ? 'Negocio' : 'Personal'}
+              tone={isBusiness ? 'primary' : 'neutral'}
+            />
+          </View>
         )}
         <Button
           variant="ghost"
@@ -813,6 +822,7 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     tab === 'preferencias' ? (
       <View key="preferencias" layout={{ gap: spacing.lg }}>
         <PreferenciasTab
+          isBusiness={isBusiness}
           onOpenPrestaciones={() => navigation.navigate('Prestaciones')}
           onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}
           themeMode={preferences.themeMode}
@@ -877,6 +887,10 @@ export function PerfilConfigScreen({ navigation: propNavigation }: PerfilConfigS
     ) : (
       <PerfilTab
         key="perfil"
+        activeProfile={activeProfile}
+        hasBothProfiles={hasBothProfiles}
+        onSwitchProfile={switchProfile}
+        onEnableAndSwitchProfile={enableAndSwitchProfile}
         recoveryRawJson={recoveryRawJson}
         onOpenSaldoInicial={() => navigation.navigate('AjustarSaldoSheet')}
         onOpenRespaldo={() => navigation.navigate('RespaldoJsonSheet')}

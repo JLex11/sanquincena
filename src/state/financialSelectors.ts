@@ -1,4 +1,11 @@
 import { createContext, useContext, useMemo } from 'react'
+import type { PayrollPeriodDescriptor } from '../domain/businessPayroll/periods'
+import type {
+  BusinessPayrollSettings,
+  Employee,
+  PayrollNovelty,
+  PayrollRunPayment,
+} from '../domain/businessPayroll/types'
 import type { CardPurchaseInput } from '../domain/cardPurchase'
 import { buildClosingSummary, type ClosingSummary } from '../domain/closing'
 import type { CollectionSplitInput, CollectionSplitResult } from '../domain/collectionSplit'
@@ -85,6 +92,19 @@ export interface CreateGoalInput {
 
 export type GoalActionResult = { ok: true; goal: Goal } | { ok: false; error: string }
 export type VehicleActionResult = { ok: true; vehicle: Vehicle } | { ok: false; error: string }
+
+export type UpsertEmployeeInput = Omit<
+  Employee,
+  'id' | 'active' | 'createdAtISO' | 'updatedAtISO' | 'archivedAtISO'
+> & {
+  id?: string
+}
+
+export type AddPayrollNoveltyInput = Omit<PayrollNovelty, 'id' | 'createdAtISO'>
+
+export type BusinessPayrollActionResult =
+  | { ok: true; payment?: PayrollRunPayment; paidCount?: number }
+  | { ok: false; error: string }
 
 export interface OnboardingFixedItem {
   title: string
@@ -321,6 +341,25 @@ export interface FinancialStoreActions extends ChatSettlementActions {
   clearPayroll: () => void
   setPayrollCesantiaAcknowledged: (periodKey: string, acknowledged: boolean) => void
   setPayrollVacationTaken: (year: number, days: number) => void
+  upsertEmployee: (
+    input: UpsertEmployeeInput,
+  ) => { ok: true; employee: Employee } | { ok: false; error: string }
+  archiveEmployee: (employeeId: string) => void
+  restoreEmployee: (employeeId: string) => void
+  addPayrollNovelty: (input: AddPayrollNoveltyInput) => BusinessPayrollActionResult
+  removePayrollNovelty: (noveltyId: string) => BusinessPayrollActionResult
+  payEmployeePayroll: (input: {
+    employeeId: string
+    period: PayrollPeriodDescriptor
+    pocketId?: PocketId
+    actualDateISO?: string
+  }) => BusinessPayrollActionResult
+  payPendingPayrollBatch: (input: {
+    period: PayrollPeriodDescriptor
+    actualDateISO?: string
+  }) => BusinessPayrollActionResult
+  reverseEmployeePayroll: (paymentId: string) => BusinessPayrollActionResult
+  updateBusinessPayrollSettings: (patch: Partial<BusinessPayrollSettings>) => void
 }
 
 export interface FinancialStoreFlags {

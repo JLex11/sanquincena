@@ -21,10 +21,14 @@ import { LiveActivitySync } from './state/LiveActivitySync'
 import { LocalModelProvider } from './state/LocalModelStore'
 import { MessageInboxSync } from './state/MessageInboxSync'
 import { MotoWidgetSync } from './state/MotoWidgetSync'
+import { ProfileStoreProvider, useActiveProfileId, useProfileActions } from './state/ProfileStore'
 import { ReceiptProvider } from './state/ReceiptStore'
 import { RecurrenceProvider } from './state/RecurrenceStore'
 import { SystemAssistantSync } from './state/SystemAssistantSync'
 import { useDataReplacement } from './state/useDataReplacement'
+import { createMMKVStore } from './storage/kv'
+import { createProfileScopedStore, DEFAULT_PROFILE_KNOWN_KEYS } from './storage/profileRepository'
+import { RECURRENCE_KEY } from './storage/recurrenceRepository'
 import { ApplyTheme } from './theme/ApplyTheme'
 import { useTheme } from './theme/tokens'
 
@@ -32,13 +36,17 @@ export { ApplyTheme } from './theme/ApplyTheme'
 
 function QuickAddDataSync() {
   const { reloadFromStorage } = useFinancialActions()
+  const { reloadProfileRegistry } = useProfileActions()
   const { colors, isDark } = useTheme()
   const overlay = useMemo(() => new QuickAddOverlay(), [])
 
   useEffect(() => {
-    overlay.setOnMainAppResumed(() => reloadFromStorage())
+    overlay.setOnMainAppResumed(() => {
+      reloadProfileRegistry()
+      reloadFromStorage()
+    })
     return () => overlay.clearOnMainAppResumed()
-  }, [overlay, reloadFromStorage])
+  }, [overlay, reloadFromStorage, reloadProfileRegistry])
 
   useEffect(() => {
     overlay.setBubbleTheme(isDark, colors.primary, colors.onPrimary)
@@ -206,10 +214,23 @@ function RecoveryScreen() {
   )
 }
 
-export function App() {
+function ProfileScopedApp({ mainStore }: { mainStore: ReturnType<typeof createMMKVStore> }) {
+  const activeProfile = useActiveProfileId()
+
+  const recurrenceBaseStore = useMemo(() => createMMKVStore('sanquincena.recurrence'), [])
+
+  const financialStore = useMemo(
+    () => createProfileScopedStore(mainStore, activeProfile, DEFAULT_PROFILE_KNOWN_KEYS),
+    [mainStore, activeProfile],
+  )
+  const recurrenceStore = useMemo(
+    () => createProfileScopedStore(recurrenceBaseStore, activeProfile, [RECURRENCE_KEY]),
+    [recurrenceBaseStore, activeProfile],
+  )
+
   return (
-    <FinancialStoreProvider>
-      <RecurrenceProvider>
+    <FinancialStoreProvider key={activeProfile} store={financialStore}>
+      <RecurrenceProvider key={activeProfile} store={recurrenceStore}>
         <CloudAssistantProvider>
           <LocalModelProvider>
             <InboxProvider>
@@ -233,5 +254,14 @@ export function App() {
         </CloudAssistantProvider>
       </RecurrenceProvider>
     </FinancialStoreProvider>
+  )
+}
+
+export function App() {
+  const mainStore = useMemo(() => createMMKVStore('sanquincena.main'), [])
+  return (
+    <ProfileStoreProvider store={mainStore}>
+      <ProfileScopedApp mainStore={mainStore} />
+    </ProfileStoreProvider>
   )
 }

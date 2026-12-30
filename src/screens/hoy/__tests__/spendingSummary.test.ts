@@ -197,3 +197,70 @@ test('en día de cobro se separa el saldo actual de los compromisos de hoy', () 
     { id: 'disponible', label: 'Disponible para hoy', amount: 307_000 },
   ])
 })
+
+test('modo negocio usa lenguaje de caja y corte en lugar de empleado', () => {
+  expect(
+    spendingSummary({ ...tomorrow, daysUntilNextPayday: 0 }, { isBusiness: true }),
+  ).toMatchObject({
+    label: 'Disponible hoy',
+    payday: 'Día de pagos hoy',
+    dailyNote: null,
+    overDailyBudget: false,
+  })
+  expect(
+    spendingSummary(
+      { ...tomorrow, daysUntilNextPayday: 1, spentToday: 40_000 },
+      { isBusiness: true },
+    ),
+  ).toMatchObject({
+    label: 'Disponible hoy',
+    payday: 'Próximo corte mañana',
+    dailyNote: 'Salidas de hoy: $40.000',
+  })
+  expect(
+    spendingSummary(
+      {
+        ...tomorrow,
+        daysUntilNextPayday: 10,
+        available: 470_000,
+        dailyBase: 50_000,
+        spentToday: 30_000,
+        remainingToday: 20_000,
+      },
+      { isBusiness: true },
+    ),
+  ).toMatchObject({
+    label: 'Caja libre hoy',
+    amount: 20_000,
+    payday: 'Próximo corte el 15 Dic · 10 días',
+    dailyNote: 'Ritmo de $50.000/día · Salidas de hoy: $30.000',
+  })
+  expect(
+    spendingSummary(
+      {
+        ...tomorrow,
+        daysUntilNextPayday: 10,
+        available: 420_000,
+        dailyBase: 50_000,
+        spentToday: 80_000,
+        remainingToday: -30_000,
+        futurePerDay: 46_666,
+      },
+      { isBusiness: true },
+    ),
+  ).toMatchObject({
+    label: 'Salidas altas hoy',
+    amount: 30_000,
+    dailyNote: 'Ritmo de $50.000/día · Quedan $46.666/día para los próximos 9 días',
+    overDailyBudget: true,
+  })
+  expect(
+    spendingSummary(
+      { ...tomorrow, daysUntilNextPayday: 5, available: -70_000, status: 'short' },
+      { isBusiness: true },
+    ),
+  ).toMatchObject({
+    label: 'Faltan en caja',
+    amount: 70_000,
+  })
+})

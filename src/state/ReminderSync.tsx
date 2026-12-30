@@ -7,6 +7,7 @@ import { markExplicitSubPageNavigation, tabHomeTarget } from '../navigation/tabR
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
 import { afterFirstPaint } from './afterFirstPaint'
 import { useReminderPlan, useTodayISO } from './financialSelectors'
+import { useActiveProfileId } from './ProfileStore'
 
 const LINK_DELAY_MS = 180
 
@@ -14,6 +15,7 @@ const LINK_DELAY_MS = 180
 export function ReminderSync() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const plan = useReminderPlan()
+  const activeProfile = useActiveProfileId()
   const todayISO = useTodayISO()
   const [reminders] = useState(() => new Reminders())
 
@@ -135,6 +137,7 @@ export function ReminderSync() {
   const lastSentPlanRef = useRef<string | null>(null)
   const syncedOnceRef = useRef(false)
   useEffect(() => {
+    if (activeProfile !== 'personal') return
     const syncPlan = () => {
       try {
         if (!reminders.isSupported()) return
@@ -162,7 +165,7 @@ export function ReminderSync() {
       syncedOnceRef.current = true
       syncPlan()
     })
-  }, [plan.enabled, plan.reminders, reminders])
+  }, [activeProfile, plan.enabled, plan.reminders, reminders])
 
   return null
 }

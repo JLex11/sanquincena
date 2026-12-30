@@ -14,6 +14,7 @@ import {
   useStateRevision,
   useTodayISO,
 } from './financialSelectors'
+import { useActiveProfileId } from './ProfileStore'
 
 /**
  * Publishes the display snapshot of the available money to the Android home
@@ -90,10 +91,12 @@ export function HomeWidgetSync() {
   ])
 
   const initialized = state.initialized
+  const activeProfile = useActiveProfileId()
   const publishedOnce = useRef(false)
   const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!supported) return
+    if (activeProfile !== 'personal') return
     // Touch the revision so it stays the explicit "state changed" signal.
     if (stateRevision < 0) return
     const publish = () => {
@@ -120,7 +123,7 @@ export function HomeWidgetSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [initialized, payloadInfo, stateRevision, supported, widget])
+  }, [activeProfile, initialized, payloadInfo, stateRevision, supported, widget])
 
   return null
 }

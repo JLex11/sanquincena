@@ -16,6 +16,7 @@ import { SHARE_BAR_HEIGHT } from '../../components/ui/sidebarGesture'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
 import type { useSafeToSpend } from '../../state/financialSelectors'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useTheme } from '../../theme/tokens'
 import { colchonDisponibleColor, colchonDisponibleSegments } from './colchonDisponibleModel'
 import { type PaymentChart, PaymentHistogram } from './PaymentHistogram'
@@ -224,6 +225,7 @@ export function SpendingHero({
   onEditPayday: () => void
 }) {
   const { colors, fonts, spacing, typography } = useTheme()
+  const { isBusiness } = useProfileRegistry()
   const [localOpen, setLocalOpen] = useState(false)
   const open = breakdownOpen ?? localOpen
   const setOpen = onBreakdownOpenChange ?? setLocalOpen
@@ -233,7 +235,7 @@ export function SpendingHero({
   const width =
     (supportsColumns ? (contentWidth - spacing.pageMargin * 2 - spacing.lg) / 2 : contentWidth) -
     2 * (spacing.lg + spacing.xs)
-  const summary = spendingSummary(safe)
+  const summary = spendingSummary(safe, { isBusiness })
   useValuePulse(amountRef, { value: summary.amount })
   const balanceOnly = summary.payday === null
   const warning = balanceOnly ? safe.totalBalance < 0 : safe.status === 'short'
@@ -266,8 +268,12 @@ export function SpendingHero({
         >
           {pocketReview && !warning && !balanceOnly
             ? summary.overDailyBudget
-              ? 'Te pasaste hoy'
-              : 'Disponible hoy entre cuentas'
+              ? isBusiness
+                ? 'Salidas altas hoy'
+                : 'Te pasaste hoy'
+              : isBusiness
+                ? 'Caja libre entre cuentas'
+                : 'Disponible hoy entre cuentas'
             : summary.label}
         </Text>
         {balanceOnly ? (

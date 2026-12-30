@@ -8,6 +8,7 @@ import {
   useTodayISO,
   useVehicleSummary,
 } from './financialSelectors'
+import { useActiveProfileId } from './ProfileStore'
 
 /**
  * Publishes the display snapshot of the moto to the Android home widget.
@@ -24,6 +25,7 @@ export function MotoWidgetSync() {
     }
   }, [widget])
   const summary = useVehicleSummary()
+  const activeProfile = useActiveProfileId()
   const stateRevision = useStateRevision()
   const todayISO = useTodayISO()
   const initialized = useFinancialState().initialized
@@ -47,6 +49,7 @@ export function MotoWidgetSync() {
   const lastPublishedKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!supported) return
+    if (activeProfile !== 'personal') return
     // Touch the revision so it stays the explicit "state changed" signal.
     if (stateRevision < 0) return
     const publish = () => {
@@ -73,7 +76,7 @@ export function MotoWidgetSync() {
       publishedOnce.current = true
       publish()
     })
-  }, [initialized, payloadInfo, stateRevision, supported, widget])
+  }, [activeProfile, initialized, payloadInfo, stateRevision, supported, widget])
 
   return null
 }

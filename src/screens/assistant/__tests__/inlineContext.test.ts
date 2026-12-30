@@ -26,6 +26,17 @@ describe('buildContextChips', () => {
       { id: 'balance', label: '¿Cómo voy esta quincena?', prompt: '¿Cómo voy esta quincena?' },
     ])
   })
+
+  test('uses business wording for the balance chip when isBusiness is true', () => {
+    const chips = buildContextChips({ isBusiness: true })
+    expect(chips).toEqual([
+      {
+        id: 'balance',
+        label: '¿Cómo va el mes del negocio?',
+        prompt: '¿Cómo va el mes del negocio?',
+      },
+    ])
+  })
 })
 
 describe('safeToSpendWarningForExpense', () => {

@@ -28,11 +28,13 @@ import {
 } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { otherProfile } from '../../domain/profiles'
 import { captureBlurredBackdrop } from '../../native/backdropBlur'
 import { createHapticRamp } from '../../native/hapticRamp'
 import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { registerSidebarBackHandlers, setSidebarBackEnabled } from '../../native/sidebarBack'
 import {
+  SIDEBAR_BUSINESS_PAYROLL,
   SIDEBAR_DESTINATIONS,
   SIDEBAR_GROUPS,
   SIDEBAR_PROFILE,
@@ -58,6 +60,7 @@ import {
   useTodayISO,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { useProfileActions, useProfileLabel, useProfileRegistry } from '../../state/ProfileStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import {
   resolveSidebarSummary,
@@ -150,6 +153,20 @@ const SIDEBAR_ROW_INSET = spacingScale.xl + spacingScale.md
 const SIDEBAR_ROW_HEIGHT = 48
 const SIDEBAR_ROW_GAP = spacingScale.sm
 
+function filterSidebarGroupsForProfile(isBusiness: boolean) {
+  if (!isBusiness) return SIDEBAR_GROUPS
+  return SIDEBAR_GROUPS.map((group) => {
+    if (group.title !== 'Gestión') return group
+    const filtered = group.destinations.filter(
+      (destination) => destination.id !== 'moto' && destination.id !== 'payroll',
+    )
+    return {
+      ...group,
+      destinations: [...filtered, SIDEBAR_BUSINESS_PAYROLL],
+    }
+  })
+}
+
 interface AppSidebarProviderProps {
   children: ReactNode
 }
@@ -163,6 +180,11 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const { colors, motion, scheme, spacing } = useTheme()
   const insets = useSafeAreaInsets()
+  const { activeProfile, isBusiness, hasBothProfiles } = useProfileRegistry()
+  const { switchProfile } = useProfileActions()
+  const targetProfile = otherProfile(activeProfile)
+  const targetProfileLabel = useProfileLabel(targetProfile)
+  const sidebarGroups = useMemo(() => filterSidebarGroupsForProfile(isBusiness), [isBusiness])
 
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
@@ -885,7 +907,7 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
               }}
             >
               {summary ? <SidebarSummarySection summary={summary} onNavigate={openTarget} /> : null}
-              {SIDEBAR_GROUPS.map((group) => (
+              {sidebarGroups.map((group) => (
                 <View key={group.title} layout={{ gap: SIDEBAR_ROW_GAP }}>
                   <SidebarHeading title={group.title} />
                   {group.destinations.map((destination) => (
@@ -937,6 +959,23 @@ export function AppSidebarProvider({ children }: AppSidebarProviderProps) {
               },
             }}
           />
+          {hasBothProfiles ? (
+            <View
+              layout={{
+                position: 'absolute',
+                left: insets.left + spacing.pageMargin,
+                bottom: insets.bottom + spacing.lg,
+              }}
+            >
+              <SidebarProfileSwitchPill
+                label={targetProfileLabel}
+                onPress={() => {
+                  closeSidebar({ haptic: false })
+                  switchProfile(targetProfile)
+                }}
+              />
+            </View>
+          ) : null}
           <View
             layout={{
               position: 'absolute',
@@ -982,6 +1021,8 @@ function SidebarSummaryBridge({
   const budgets = useBudgets()
   const inbox = useInbox()
   const receipts = useReceipts()
+  const { isBusiness } = useProfileRegistry()
+  const sidebarGroups = useMemo(() => filterSidebarGroupsForProfile(isBusiness), [isBusiness])
   inputsRef.current = state.initialized
     ? {
         state,
@@ -1003,7 +1044,7 @@ function SidebarSummaryBridge({
     : []
   return (
     <AppSidebarContext.Provider value={{ ...sidebar, open: true }}>
-      {SIDEBAR_GROUPS.map((group) => (
+      {sidebarGroups.map((group) => (
         <View key={group.title}>
           <SidebarHeading title={group.title} permanent />
           {group.destinations.map((destination) => (
@@ -1049,16 +1090,83 @@ export function PermanentSidebarLinks() {
 
 export function PermanentSidebarProfile() {
   const sidebar = useAppSidebar()
+  const { activeProfile, hasBothProfiles } = useProfileRegistry()
+  const { switchProfile } = useProfileActions()
+  const targetProfile = otherProfile(activeProfile)
+  const targetLabel = useProfileLabel(targetProfile)
   if (!sidebar) return null
   return (
-    <SidebarRow
-      permanent
-      destination={SIDEBAR_PROFILE}
-      onPress={() => {
-        hapticSelection()
-        sidebar.navigateTo(SIDEBAR_PROFILE.target)
+    <View layout={{ gap: spacingScale.xs }}>
+      {hasBothProfiles ? (
+        <SidebarProfileSwitchPill
+          permanent
+          label={targetLabel}
+          onPress={() => {
+            hapticSelection()
+            switchProfile(targetProfile)
+          }}
+        />
+      ) : null}
+      <SidebarRow
+        permanent
+        destination={SIDEBAR_PROFILE}
+        onPress={() => {
+          hapticSelection()
+          sidebar.navigateTo(SIDEBAR_PROFILE.target)
+        }}
+      />
+    </View>
+  )
+}
+
+function SidebarProfileSwitchPill({
+  label,
+  onPress,
+  permanent = false,
+}: {
+  label: string
+  onPress: () => void
+  permanent?: boolean
+}) {
+  const { colors, radii, spacing, typography } = useTheme()
+  const sidebarOpen = useAppSidebar()?.open ?? true
+  const { viewRef, gestureRecognizers } = usePressFeedback({ onPress, pressedScale: 0.985 })
+  const accessibleLabel = `Cambiar a perfil ${label}`
+  useAccessibility(viewRef, accessibleLabel, 'button', permanent || sidebarOpen, false, onPress)
+  return (
+    <View
+      ref={viewRef}
+      gestureRecognizers={gestureRecognizers}
+      isUserInteractionEnabled
+      layout={{
+        alignSelf: permanent ? 'stretch' : 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        minHeight: permanent ? 44 : SIDEBAR_ROW_HEIGHT,
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.sm,
+        maxWidth: permanent ? undefined : 196,
       }}
-    />
+      style={{ background: colors.primaryContainer, cornerRadius: radii.full }}
+    >
+      <Icon
+        name="transfer"
+        resizeMode="contain"
+        layout={{ width: 22, height: 22 }}
+        style={{ tintColor: colors.onPrimaryContainer }}
+      />
+      <Text
+        color={colors.onPrimaryContainer}
+        fontSize={permanent ? typography.titleMd.fontSize : typography.bodyLg.fontSize}
+        lineHeight={permanent ? typography.titleMd.lineHeight : typography.bodyLg.lineHeight}
+        fontWeight="medium"
+        numberOfLines={1}
+        layout={{ flexShrink: 1 }}
+      >
+        {`A ${label}`}
+      </Text>
+    </View>
   )
 }
 
@@ -1089,6 +1197,7 @@ function SidebarSummarySection({
   onNavigate: (target: SidebarDestinationTarget) => void
 }) {
   const { colors } = useTheme()
+  const { isBusiness } = useProfileRegistry()
   const { safe, nextCommitment: next, payday } = summary
   const paydayAmount = payday.amount > 0 ? ` · ${formatCOP(payday.amount)}` : ''
   const lines: {
@@ -1101,15 +1210,25 @@ function SidebarSummarySection({
       text:
         safe.source === 'estimated'
           ? `Saldo actual · ${formatCOP(safe.totalBalance)}`
-          : safe.status === 'short'
-            ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
-            : safe.daysUntilNextPayday <= 1
-              ? `Disponible para hoy · ${formatCOP(safe.available)}`
-              : safe.remainingToday < 0
-                ? `Te pasaste ${formatCOP(Math.abs(safe.remainingToday))} hoy`
-                : safe.spentToday > 0
-                  ? `Te quedan ${formatCOP(safe.remainingToday)} hoy (de ${formatCOP(safe.dailyBase)}/día)`
-                  : `Puedes gastar ${formatCOP(Math.max(0, safe.dailyBase))} hoy`,
+          : isBusiness
+            ? safe.status === 'short'
+              ? `Faltan ${formatCOP(Math.abs(safe.available))} para cubrir pagos`
+              : safe.daysUntilNextPayday <= 1
+                ? `Disponible hoy · ${formatCOP(safe.available)}`
+                : safe.remainingToday < 0
+                  ? `Salidas altas hoy · ${formatCOP(Math.abs(safe.remainingToday))}`
+                  : safe.spentToday > 0
+                    ? `Caja libre hoy · ${formatCOP(safe.remainingToday)}`
+                    : `Caja libre hoy · ${formatCOP(Math.max(0, safe.dailyBase))}`
+            : safe.status === 'short'
+              ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
+              : safe.daysUntilNextPayday <= 1
+                ? `Disponible para hoy · ${formatCOP(safe.available)}`
+                : safe.remainingToday < 0
+                  ? `Te pasaste ${formatCOP(Math.abs(safe.remainingToday))} hoy`
+                  : safe.spentToday > 0
+                    ? `Te quedan ${formatCOP(safe.remainingToday)} hoy (de ${formatCOP(safe.dailyBase)}/día)`
+                    : `Puedes gastar ${formatCOP(Math.max(0, safe.dailyBase))} hoy`,
       target: { kind: 'tab', tab: 'HoyTab' },
     },
   ]
@@ -1123,8 +1242,11 @@ function SidebarSummarySection({
   if (safe.source !== 'estimated')
     lines.push({
       id: 'payday',
-      text:
-        payday.daysUntil <= 0
+      text: isBusiness
+        ? payday.daysUntil <= 0
+          ? 'Día de pagos'
+          : `Próximo pago en ${payday.daysUntil}${payday.daysUntil === 1 ? ' día' : ' días'}`
+        : payday.daysUntil <= 0
           ? `Hoy te pagan${paydayAmount}`
           : `Te pagan en ${payday.daysUntil}${payday.daysUntil === 1 ? ' día' : ' días'}${paydayAmount}`,
       target: { kind: 'tab', tab: 'HoyTab' },

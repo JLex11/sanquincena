@@ -276,6 +276,7 @@ export interface ContextChip {
 
 export interface ContextChipInput {
   cycleLabel?: 'esta quincena' | 'este ciclo'
+  isBusiness?: boolean
   /** Label for the next due payment chip, when one is known today or soon. */
   paymentLabel?: string | null
   pendingReceipts?: number
@@ -292,7 +293,9 @@ export function buildContextChips(input: ContextChipInput): ContextChip[] {
   if (paymentLabel) {
     chips.push({ id: 'payment', label: paymentLabel, prompt: '¿Qué sigue pendiente?' })
   }
-  const prompt = `¿Cómo voy ${input.cycleLabel ?? 'esta quincena'}?`
+  const prompt = input.isBusiness
+    ? '¿Cómo va el mes del negocio?'
+    : `¿Cómo voy ${input.cycleLabel ?? 'esta quincena'}?`
   chips.push({ id: 'balance', label: prompt, prompt })
   const receipts = input.pendingReceipts ?? 0
   if (receipts > 0) {

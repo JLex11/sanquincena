@@ -1,3 +1,4 @@
+import type { BusinessPayrollState } from './businessPayroll/types'
 import type { TransferEvidence } from './inbox/transferAccount'
 import type { RecurrenceDocument } from './recurrence/types'
 
@@ -353,6 +354,9 @@ export interface LedgerEntry {
   /** Frozen at payment time so history survives archiving the vehicle. */
   vehicleId?: string
   vehicleExpenseKind?: VehicleExpenseKind
+  /** Linked business employee and payroll period key, when applicable. */
+  employeeId?: string
+  payrollPeriodKey?: string
   sourceId?: string
   /** Payment id inside a debt's payment list, when applicable. */
   sourceRecordId?: string
@@ -526,6 +530,8 @@ export interface FinancialState {
   vehicles?: Vehicle[]
   /** Optional employment profile for Colombian social benefits. */
   payroll?: PayrollProfile
+  /** Optional employer payroll state used in the business profile. */
+  businessPayroll?: BusinessPayrollState
 }
 
 export type ThemeMode = 'light' | 'dark' | 'auto'

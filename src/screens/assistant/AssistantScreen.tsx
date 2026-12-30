@@ -74,6 +74,7 @@ import {
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
 import { useLocalModel } from '../../state/LocalModelStore'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import {
@@ -472,6 +473,7 @@ function AssistantSession() {
   const todayISO = useTodayISO()
   const stateRevision = useStateRevision()
   const safeToSpend = useSafeToSpend()
+  const { isBusiness } = useProfileRegistry()
   const cycle = usePayCycle()
   const cycleLabel =
     cycle.source === 'estimated' || cycle.days.length === 2 ? 'esta quincena' : 'este ciclo'
@@ -740,11 +742,12 @@ function AssistantSession() {
     () =>
       buildContextChips({
         cycleLabel,
+        isBusiness,
         paymentLabel,
         pendingReceipts: openReceipts,
         pendingInbox,
       }),
-    [cycleLabel, paymentLabel, openReceipts, pendingInbox],
+    [cycleLabel, isBusiness, paymentLabel, openReceipts, pendingInbox],
   )
   const questions = useMemo(
     () =>

@@ -11,7 +11,11 @@ export type SidebarTabName = keyof RootTabParamList
  */
 export type SidebarDestinationTarget =
   | { kind: 'tab'; tab: SidebarTabName }
-  | { kind: 'nested'; tab: 'PlanTab'; screen: 'MiMotoHome' | 'DeudasHome' | 'MetasHome' }
+  | {
+      kind: 'nested'
+      tab: 'PlanTab'
+      screen: 'MiMotoHome' | 'DeudasHome' | 'MetasHome' | 'NominaEquipoHome'
+    }
   | { kind: 'nested'; tab: 'PlanTab'; screen: 'LineaTemporalHome'; params?: TimelineFilterParams }
   | { kind: 'movement'; key: string }
   | { kind: 'closing'; periodKey: string }
@@ -132,6 +136,15 @@ const management: readonly SidebarDestination[] = [
     activeTab: 'PlanTab',
   },
 ]
+
+export const SIDEBAR_BUSINESS_PAYROLL: SidebarDestination = {
+  id: 'businessPayroll',
+  label: 'Nómina y equipo',
+  icon: 'briefcase',
+  target: { kind: 'nested', tab: 'PlanTab', screen: 'NominaEquipoHome' },
+  activeRoute: 'NominaEquipoHome',
+  activeTab: 'PlanTab',
+}
 
 export const SIDEBAR_GROUPS = [
   { title: 'Planificación', destinations: planning },

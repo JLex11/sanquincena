@@ -108,6 +108,9 @@ export type RootStackParamList = {
   VacacionesSheet: undefined
   LiquidacionSheet: undefined
   HorasExtraSheet: undefined
+  EmpleadoFormSheet: { employeeId?: string } | undefined
+  CorridaNominaSheet: { periodKey?: string } | undefined
+  NovedadNominaSheet: { employeeId: string; periodKey: string }
 }
 
 export type RootTabParamList = {
@@ -156,6 +159,7 @@ export type PlanStackParamList = {
     | undefined
   EditarPisoSheet: undefined
   MetasHome: undefined
+  NominaEquipoHome: undefined
   MiMotoHome: undefined
   MotoDetalleSheet: { ruleId: string }
   MotoCalendarioSheet: undefined

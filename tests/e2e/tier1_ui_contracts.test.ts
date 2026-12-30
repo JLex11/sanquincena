@@ -1109,7 +1109,9 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(activity).toMatch(
       /override fun onResume\(\)\s*\{[^}]*QuickAddOverlayResumeBridge\.notifyMainAppResumed\(\)/,
     )
-    expect(overlay).toContain('control.setOnMainAppResumed(() => reloadFromStorage())')
+    expect(overlay).toMatch(
+      /control\.setOnMainAppResumed\(\(\) => \{\s*reloadProfileRegistry\(\)\s*reloadFromStorage\(\)\s*\}\)/,
+    )
     expect(overlay).toContain('return () => control.clearOnMainAppResumed()')
   })
 

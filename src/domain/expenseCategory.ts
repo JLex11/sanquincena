@@ -1,3 +1,4 @@
+import type { ProfileId } from './profiles'
 import type { Budget, FinancialState } from './types'
 
 export const UNCATEGORIZED = 'Sin categoría'
@@ -14,6 +15,27 @@ export const EXPENSE_CATEGORIES = [
   'Otros',
 ] as const
 
+export const BUSINESS_EXPENSE_CATEGORIES = [
+  'Nómina',
+  'Insumos',
+  'Arriendo local',
+  'Servicios',
+  'Proveedores',
+  'Impuestos',
+  'Logística',
+  'Marketing',
+  'Mantenimiento',
+  'Retiro del dueño',
+  'Otros',
+] as const
+
+export const BUSINESS_INCOME_CATEGORIES = [
+  'Ventas',
+  'Servicios prestados',
+  'Cobros',
+  'Otros ingresos',
+] as const
+
 function key(value: string) {
   return value
     .normalize('NFD')
@@ -22,7 +44,10 @@ function key(value: string) {
 }
 
 const labels = new Map<string, string>(
-  [...EXPENSE_CATEGORIES, UNCATEGORIZED].map((label) => [key(label), label]),
+  [...EXPENSE_CATEGORIES, ...BUSINESS_EXPENSE_CATEGORIES, UNCATEGORIZED].map((label) => [
+    key(label),
+    label,
+  ]),
 )
 labels.set('comida', 'Alimentación')
 
@@ -36,6 +61,24 @@ export function expenseCategoryChoices(budgets: readonly Budget[], current?: str
     ...new Set([
       ...budgets.map((b) => expenseCategory(b.category)),
       ...EXPENSE_CATEGORIES,
+      expenseCategory(current),
+      UNCATEGORIZED,
+    ]),
+  ]
+}
+
+export function expenseCategoryChoicesForProfile(
+  profileId: ProfileId,
+  budgets: readonly Budget[],
+  current?: string,
+): string[] {
+  if (profileId !== 'business') {
+    return expenseCategoryChoices(budgets, current)
+  }
+  return [
+    ...new Set([
+      ...budgets.map((b) => expenseCategory(b.category)),
+      ...BUSINESS_EXPENSE_CATEGORIES,
       expenseCategory(current),
       UNCATEGORIZED,
     ]),

@@ -10,6 +10,7 @@ import { useInbox } from './InboxStore'
 import { useLocalModel } from './LocalModelStore'
 import { clearClosingLiveSession } from './liveSession'
 import { clearMovementRegistry } from './movementRegistry'
+import { useProfileRegistry } from './ProfileStore'
 import { clearPocketQrFiles, deletePocketQrFile } from './pocketQrFiles'
 import { useReceipts } from './ReceiptStore'
 import { useReplaceRecurrence, useResetRecurrence } from './RecurrenceStore'
@@ -23,6 +24,7 @@ function attachedFiles(state: FinancialState) {
 }
 
 export interface DataReplacementDeps {
+  hasOtherProfile?: boolean
   previous: FinancialState
   financial: {
     resetFinancialData: () => void
@@ -54,12 +56,16 @@ export interface DataReplacementDeps {
 }
 
 export function createDataReplacement(deps: DataReplacementDeps) {
+  const preserveSharedStores = deps.hasOtherProfile === true
+
   function clearRelatedData(resetSettings: boolean) {
     deps.clearChatHistory()
     deps.clearClosingLiveSession()
-    deps.clearReceipts(resetSettings)
-    deps.clearMovementRegistry()
-    deps.clearTransferMemory()
+    if (!preserveSharedStores) {
+      deps.clearReceipts(resetSettings)
+      deps.clearMovementRegistry()
+      deps.clearTransferMemory()
+    }
     deps.resetRecurrence?.()
     deps.clearModelMisses()
   }
@@ -67,6 +73,12 @@ export function createDataReplacement(deps: DataReplacementDeps) {
   function resetAllData() {
     deps.financial.resetFinancialData()
     clearRelatedData(true)
+    if (preserveSharedStores) {
+      for (const file of attachedFiles(deps.previous)) {
+        deps.deletePocketQrFile(file)
+      }
+      return
+    }
     deps.resetInbox()
     deps.resetLocalModelSettings()
     deps.resetCloudAssistantSettings?.()
@@ -78,13 +90,17 @@ export function createDataReplacement(deps: DataReplacementDeps) {
     const result = deps.financial.importBackup(raw)
     if (!result.ok) return result
     clearRelatedData(false)
-    if (result.recurrence !== undefined) {
+    if (!preserveSharedStores) {
+      if (result.recurrence !== undefined) {
+        deps.replaceRecurrence?.(result.recurrence)
+      }
+      if (result.transferMemory !== undefined && result.transferMemory.length > 0) {
+        deps.replaceTransferMemory(result.transferMemory)
+      }
+      deps.resetInbox()
+    } else if (result.recurrence !== undefined) {
       deps.replaceRecurrence?.(result.recurrence)
     }
-    if (result.transferMemory !== undefined && result.transferMemory.length > 0) {
-      deps.replaceTransferMemory(result.transferMemory)
-    }
-    deps.resetInbox()
     const kept = new Set(attachedFiles(result.state))
     for (const file of attachedFiles(deps.previous)) {
       if (!kept.has(file)) deps.deletePocketQrFile(file)
@@ -99,6 +115,7 @@ export function createDataReplacement(deps: DataReplacementDeps) {
 export function useDataReplacement() {
   const financial = useFinancialActions()
   const previous = useFinancialState()
+  const { hasBothProfiles } = useProfileRegistry()
   const { clearAll } = useReceipts()
   const { resetInbox } = useInbox()
   const resetRecurrence = useResetRecurrence()
@@ -107,6 +124,7 @@ export function useDataReplacement() {
   const cloudAssistant = useCloudAssistant()
 
   return createDataReplacement({
+    hasOtherProfile: hasBothProfiles,
     previous,
     financial,
     clearChatHistory,

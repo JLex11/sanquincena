@@ -24,11 +24,13 @@ import {
   useProfileName,
   useTodayISO,
 } from '../../state/financialSelectors'
+import { useActiveProfileId } from '../../state/ProfileStore'
 import { exportTransferMemory } from '../../state/transferMemory'
 import { useDataReplacement } from '../../state/useDataReplacement'
 import { FinancialWriteConflict } from '../../storage/financialSession'
 import { createMMKVStore } from '../../storage/kv'
-import { loadRecurrenceDocument } from '../../storage/recurrenceRepository'
+import { createProfileScopedStore } from '../../storage/profileRepository'
+import { loadRecurrenceDocument, RECURRENCE_KEY } from '../../storage/recurrenceRepository'
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
@@ -73,6 +75,7 @@ function BackupEditor({
   onReplaced: (message: string) => void
 }) {
   const state = useFinancialState()
+  const activeProfile = useActiveProfileId()
   const preferences = useFinancialPreferences()
   const profileName = useProfileName()
   const todayISO = useTodayISO()
@@ -162,7 +165,11 @@ function BackupEditor({
   const buildBackupPayload = () => {
     let recurrence: ReturnType<typeof loadRecurrenceDocument> | undefined
     try {
-      recurrence = loadRecurrenceDocument(createMMKVStore('sanquincena.recurrence'))
+      recurrence = loadRecurrenceDocument(
+        createProfileScopedStore(createMMKVStore('sanquincena.recurrence'), activeProfile, [
+          RECURRENCE_KEY,
+        ]),
+      )
     } catch {
       // Leave recurrence out when the auxiliary store cannot be read.
     }

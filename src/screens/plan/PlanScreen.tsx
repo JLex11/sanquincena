@@ -36,6 +36,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
+import { useBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -73,6 +74,7 @@ import {
   useVehicleSummary,
   YearProjectionContext,
 } from '../../state/financialSelectors'
+import { useActiveProfileId } from '../../state/ProfileStore'
 import { useTheme } from '../../theme/tokens'
 import { indexTimelineEventsByDate } from '../resumen/dayMovements'
 import { planDebtSummary } from './debtSummary'
@@ -721,6 +723,9 @@ function PlanScreenContent() {
     [projection.timelineEvents, todayISO],
   )
   const experience = useExperience()
+  const activeProfile = useActiveProfileId()
+  const isBusiness = activeProfile === 'business'
+  const payrollSummary = useBusinessPayrollSummary()
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const split = layout.supportsColumns
@@ -740,7 +745,7 @@ function PlanScreenContent() {
     [state.debts, state.anchorDateISO],
   )
   const backdropColor = colors.primaryContainer
-  const tools = [
+  const allTools = [
     {
       active: state.liquidityFloor > 0,
       icon: 'shield',
@@ -780,6 +785,11 @@ function PlanScreenContent() {
       onPress: () => navigation.navigate('ResumenAnualSheet'),
     },
   ] as const
+  const tools = isBusiness
+    ? allTools.filter(
+        (tool) => tool.title !== 'Prestaciones' && tool.icon !== 'moto' && tool.icon !== 'car',
+      )
+    : allTools
   const inactiveTools = tools.filter((tool) => !tool.active)
   const showPlanPaymentAction = !advanced && count > 0
   const showCreditSimulatorAction = !advanced || !count
@@ -892,6 +902,18 @@ function PlanScreenContent() {
               }
               onPress={() => navigation.navigate('MetasHome')}
             />
+            {isBusiness ? (
+              <PlanLink
+                icon="briefcase"
+                title="Nómina y equipo"
+                subtitle={
+                  payrollSummary.activeCount > 0
+                    ? `${payrollSummary.activeCount} ${payrollSummary.activeCount === 1 ? 'persona' : 'personas'} · ${payrollSummary.run.pendingCount > 0 ? `Pendiente ${formatCOP(payrollSummary.run.totalPendingNet)}` : 'Periodo pagado'}`
+                    : 'Registra empleados o contratistas'
+                }
+                onPress={() => navigation.navigate('NominaEquipoHome')}
+              />
+            ) : null}
             {tools
               .filter((tool) => tool.active)
               .map((tool) => (

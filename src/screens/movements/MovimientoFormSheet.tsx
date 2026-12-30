@@ -24,8 +24,9 @@ import { captureHistory } from '../../domain/captureHistory'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
 import {
+  BUSINESS_INCOME_CATEGORIES,
   expenseCategory,
-  expenseCategoryChoices,
+  expenseCategoryChoicesForProfile,
   suggestedExpenseCategory,
   UNCATEGORIZED,
 } from '../../domain/expenseCategory'
@@ -65,6 +66,7 @@ import {
   usePocketAvailability,
   useTodayISO,
 } from '../../state/financialSelectors'
+import { useActiveProfileId } from '../../state/ProfileStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { fetchLatestTrm, getCachedTrm } from '../../state/trmService'
 import { useTheme } from '../../theme/tokens'
@@ -292,6 +294,7 @@ function MovementEditor({
     Boolean(existing) || draft?.startDateISO !== undefined,
   )
   const budgets = useBudgets()
+  const activeProfile = useActiveProfileId()
   const [category, setCategory] = useState(
     kind === 'expense' && initial?.category
       ? expenseCategory(initial.category)
@@ -775,16 +778,28 @@ function MovementEditor({
     <TextField
       label="Categoría"
       value={displayCategory}
-      placeholder={kind === 'income' ? 'Ej. Nómina, Ventas' : (inferredCategory ?? UNCATEGORIZED)}
+      placeholder={
+        kind === 'income'
+          ? activeProfile === 'business'
+            ? 'Ej. Ventas, Servicios prestados'
+            : 'Ej. Nómina, Ventas'
+          : (inferredCategory ?? UNCATEGORIZED)
+      }
       compactQuickActions
       quickActions={
         kind === 'expense'
-          ? expenseCategoryChoices(budgets).map((label) => ({
+          ? expenseCategoryChoicesForProfile(activeProfile, budgets).map((label) => ({
               label,
               active: label === savedCategory,
               onPress: () => chooseCategory(label),
             }))
-          : undefined
+          : activeProfile === 'business'
+            ? BUSINESS_INCOME_CATEGORIES.map((label) => ({
+                label,
+                active: label === savedCategory,
+                onPress: () => chooseCategory(label),
+              }))
+            : undefined
       }
       onChangeText={chooseCategory}
     />
@@ -1272,7 +1287,15 @@ function MovementEditor({
                   onPress: () => setTitle(item.title),
                 }))}
                 placeholder={
-                  kind === 'income' ? 'Ej. Venta' : entry ? 'Ej. Almuerzo' : 'Ej. Arriendo'
+                  kind === 'income'
+                    ? activeProfile === 'business'
+                      ? 'Ej. Venta del día'
+                      : 'Ej. Venta'
+                    : activeProfile === 'business'
+                      ? 'Ej. Insumos, Arriendo local'
+                      : entry
+                        ? 'Ej. Almuerzo'
+                        : 'Ej. Arriendo'
                 }
                 onChangeText={(nextText) => {
                   setTitle(nextText)

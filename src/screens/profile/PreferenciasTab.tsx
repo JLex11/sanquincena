@@ -23,6 +23,7 @@ const HORIZON_OPTIONS: ReadonlyArray<SegmentedOption<'90' | '365'>> = [
 ]
 
 export interface PreferenciasTabProps {
+  isBusiness?: boolean
   onOpenPrestaciones: () => void
   onOpenRespaldo: () => void
   themeMode: ThemeMode
@@ -220,13 +221,15 @@ export function PreferenciasTab(props: PreferenciasTabProps) {
           isLast
           onPress={props.onOpenDiasPago}
         />
-        <SettingsRow
-          tonal
-          isLast
-          title="Prestaciones"
-          icon="briefcase"
-          onPress={props.onOpenPrestaciones}
-        />
+        {!props.isBusiness ? (
+          <SettingsRow
+            tonal
+            isLast
+            title="Prestaciones"
+            icon="briefcase"
+            onPress={props.onOpenPrestaciones}
+          />
+        ) : null}
       </View>
       <GroupDivider />
       <SettingsRow

@@ -19,13 +19,28 @@ export interface PaymentDraft {
 }
 
 export const suggestions = ['Arriendo', 'Servicios', 'Celular', 'Internet']
+export const businessSuggestions = ['Arriendo local', 'Servicios', 'Internet', 'Nómina']
 
-export function paymentFromDraft(draft: PaymentDraft): OnboardingFixedItem | undefined {
+export function paymentFromDraft(
+  draft: PaymentDraft,
+  isBusiness = false,
+): OnboardingFixedItem | undefined {
   const title = draft.title.trim()
   const dayOfMonth = parsePaymentDayInput(draft.day)
   if (!title || !dayOfMonth || !Number.isSafeInteger(draft.amount) || draft.amount <= 0) return
-  const category =
-    title === 'Arriendo' ? 'Vivienda' : suggestions.includes(title) ? 'Servicios' : ''
+  const category = isBusiness
+    ? title === 'Arriendo local'
+      ? 'Arriendo local'
+      : title === 'Nómina'
+        ? 'Nómina'
+        : businessSuggestions.includes(title)
+          ? 'Servicios'
+          : ''
+    : title === 'Arriendo'
+      ? 'Vivienda'
+      : suggestions.includes(title)
+        ? 'Servicios'
+        : ''
   return { title, dayOfMonth, amount: draft.amount, category }
 }
 

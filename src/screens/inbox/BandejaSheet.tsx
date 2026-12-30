@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import {
   Button,
+  Card,
   EmptyStateCard,
   InlineNotice,
   SheetFormLayout,
@@ -12,11 +13,18 @@ import {
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
 import { formatCOP } from '../../domain/format'
 import { type InboxItem, isOpenInboxItem } from '../../domain/inbox/inboxItem'
+import { otherProfile } from '../../domain/profiles'
 import { hapticNotification, hapticSelection } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import { availableCollectionLinks } from '../../state/availableCollectionLinks'
 import { useFinancialState } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import {
+  setPendingPostSwitchRoute,
+  useProfileActions,
+  useProfileLabel,
+  useProfileRegistry,
+} from '../../state/ProfileStore'
 import { forTransferMatching } from '../../state/transferAssociations'
 import { useTheme } from '../../theme/tokens'
 import { BandejaItemCard } from './BandejaItemCard'
@@ -62,6 +70,11 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
   }, [markInboxSeen, unseenCount])
 
   const state = useFinancialState()
+  const { activeProfile, hasBothProfiles } = useProfileRegistry()
+  const { switchProfile } = useProfileActions()
+  const activeProfileLabel = useProfileLabel(activeProfile)
+  const targetProfile = otherProfile(activeProfile)
+  const targetProfileLabel = useProfileLabel(targetProfile)
   const { colors, spacing, typography } = useTheme()
 
   const openItems = items.filter(isOpenInboxItem)
@@ -167,6 +180,40 @@ export function BandejaSheet({ navigation }: BandejaSheetProps) {
       subtitle={subtitle}
       onClose={() => navigation.goBack()}
     >
+      {hasBothProfiles ? (
+        <Card variant="container" padding={spacing.sm} layout={{ marginBottom: spacing.sm }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: spacing.sm,
+            }}
+          >
+            <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+              <Icon
+                name={activeProfile === 'business' ? 'briefcase' : 'user'}
+                resizeMode="contain"
+                layout={{ width: 16, height: 16 }}
+                style={{ tintColor: colors.primary }}
+              />
+              <Text {...typography.bodySm} color={colors.onSurface} numberOfLines={1}>
+                {`Registrando en ${activeProfileLabel}`}
+              </Text>
+            </View>
+            <Button
+              title={`A ${targetProfileLabel}`}
+              accessibilityLabel={`Cambiar destino a ${targetProfileLabel}`}
+              variant="secondary"
+              size="sm"
+              onPress={() => {
+                setPendingPostSwitchRoute('BandejaSheet')
+                switchProfile(targetProfile)
+              }}
+            />
+          </View>
+        </Card>
+      ) : null}
       {undoTarget !== undefined ? (
         <TransientNotice
           visible={undoVisible}

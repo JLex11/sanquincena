@@ -6,6 +6,7 @@ import {
   nextPaymentMonthStart,
   openInstallment,
 } from './amortization'
+import { businessPayrollProjectedEvents } from './businessPayroll/projection'
 import {
   applyPrincipalToDebt,
   debtMonthlyFees,
@@ -979,6 +980,28 @@ export function projectCashFlow(
   }
 
   // 4. Expand pocket transfers inside [startDateISO, endDateISO]
+  for (const bpEvent of businessPayrollProjectedEvents(state, startDateISO, endDateISO)) {
+    const uniqueKey = claimUniqueKey(bpEvent.key)
+    addQueuedEvent(eventsByDate, bpEvent.dateISO, {
+      source: 'rule',
+      orderPriority: 2,
+      id: uniqueKey,
+      key: uniqueKey,
+      dateISO: bpEvent.dateISO,
+      scheduledDateISO: bpEvent.dateISO,
+      originalDateISO: bpEvent.dateISO,
+      kind: 'expense',
+      title: bpEvent.title,
+      category: bpEvent.category,
+      signedAmount: -bpEvent.amount,
+      displayAmount: -bpEvent.amount,
+      pocketId: bpEvent.pocketId,
+      paid: false,
+      skipped: false,
+      isException: false,
+    })
+  }
+
   for (const tr of state.transfers) {
     if (
       !Number.isFinite(tr.amount) ||

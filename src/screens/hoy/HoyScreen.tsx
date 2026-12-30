@@ -13,6 +13,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import {
+  Badge,
   Button,
   Card,
   EmptyStateCard,
@@ -28,6 +29,7 @@ import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Ad
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
+import { computeBusinessMonthSummary } from '../../domain/businessSummary'
 import type { Commitment } from '../../domain/commitments'
 import { addDaysISO, formatCOP, formatSpanishDate } from '../../domain/format'
 import type { GoalProgress } from '../../domain/goals'
@@ -45,6 +47,7 @@ import type {
   TimelineFilterParams,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
+import { useBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -86,6 +89,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useTheme } from '../../theme/tokens'
 import { PaymentWarning } from './PaymentHistogram'
@@ -833,6 +837,14 @@ function HoyScreenContent() {
   const navigation = useNavigation<StackNavigationProp<HoyStackParamList, 'HoyHome'>>()
   const rootNavigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const state = useFinancialState()
+  const todayISO = useTodayISO()
+  const profileName = useProfileName()
+  const { isBusiness } = useProfileRegistry()
+  const payrollSummary = useBusinessPayrollSummary()
+  const businessMonth = useMemo(
+    () => (isBusiness && state.initialized ? computeBusinessMonthSummary(state, todayISO) : null),
+    [isBusiness, state, todayISO],
+  )
   const closing = useClosingSummary()
   const cycle = usePayCycle()
   const safe = useSafeToSpend()
@@ -844,7 +856,8 @@ function HoyScreenContent() {
   const contentRef = useRef<ViewRef | null>(null)
   const { colors, motion, spacing } = useTheme()
   const [breakdownOpen, setBreakdownOpen] = useState(false)
-  const canExpandBreakdown = state.initialized && spendingSummary(safe).payday !== null
+  const canExpandBreakdown =
+    state.initialized && spendingSummary(safe, { isBusiness }).payday !== null
   const layout = useAdaptiveLayout()
   const split = state.initialized && layout.supportsColumns
 
@@ -1143,6 +1156,27 @@ function HoyScreenContent() {
                 onOpenCommitment={openCommitment}
                 onOpenTimeline={openTimeline}
               />
+              {businessMonth ? (
+                <BusinessMonthResultSection
+                  summary={businessMonth}
+                  todayISO={todayISO}
+                  onOpenHistory={() => navigation.navigate('Historial')}
+                />
+              ) : null}
+              {isBusiness && payrollSummary.run.pendingCount > 0 ? (
+                <View layout={{ paddingBottom: spacing.md }}>
+                  <ActionRow
+                    title="Nómina pendiente"
+                    icon="briefcase"
+                    detail={`${payrollSummary.run.pendingCount} por pagar · ${formatCOP(payrollSummary.run.totalPendingNet)}`}
+                    onPress={() =>
+                      rootNavigation.navigate('CorridaNominaSheet', {
+                        periodKey: payrollSummary.currentPeriod.periodKey,
+                      })
+                    }
+                  />
+                </View>
+              ) : null}
               <PendingReviewRows
                 onOpenInbox={() => rootNavigation.navigate('BandejaSheet')}
                 onOpenReceipts={() => rootNavigation.navigate('Comprobantes')}
@@ -1179,7 +1213,7 @@ function HoyScreenContent() {
         }
       />
       <FloatingHeader
-        title="Hoy"
+        title={isBusiness ? profileName.trim() || 'Negocio' : 'Hoy'}
         scroll={header}
         blurSourceRef={contentRef}
         actions={
@@ -1206,5 +1240,127 @@ export function HoyScreen() {
     <FocusedFinancialFreeze>
       <HoyScreenContent />
     </FocusedFinancialFreeze>
+  )
+}
+
+function BusinessMonthResultSection({
+  summary,
+  todayISO,
+  onOpenHistory,
+}: {
+  summary: ReturnType<typeof computeBusinessMonthSummary>
+  todayISO: string
+  onOpenHistory: () => void
+}) {
+  const { colors, spacing, typography, fonts } = useTheme()
+  const marginTone = summary.operatingMargin >= 0 ? colors.primary : colors.error
+  const monthName = formatSpanishDate(todayISO, 'monthYear').split(' ')[0]?.toLowerCase()
+  const sectionTitle = monthName ? `Resultado de ${monthName}` : 'Resultado del mes'
+
+  return (
+    <View layout={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
+      <View
+        layout={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text {...typography.headlineMd} color={colors.onSurface} layout={{ flex: 1 }}>
+          {sectionTitle}
+        </Text>
+        <Button
+          title="Ver historial"
+          variant="ghost"
+          size="sm"
+          layout={{ minHeight: 44, paddingHorizontal: 0 }}
+          onPress={onOpenHistory}
+        />
+      </View>
+      {summary.movementCount === 0 ? (
+        <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+          Sin ventas ni gastos registrados este mes.
+        </Text>
+      ) : (
+        <View layout={{ gap: spacing.sm }}>
+          <View
+            layout={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: spacing.sm,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Text {...typography.headlineLg} color={marginTone} font={fonts.tabularBold}>
+              {formatCOP(summary.operatingMargin, { signed: true })}
+            </Text>
+            {summary.marginPct !== null ? (
+              <Badge
+                label={`${summary.marginPct}% margen`}
+                tone={summary.operatingMargin >= 0 ? 'primary' : 'error'}
+                tabular
+              />
+            ) : null}
+          </View>
+          <View layout={{ flexDirection: 'row', gap: spacing.lg }}>
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
+              <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+                Ingresos
+              </Text>
+              <Text {...typography.titleMd} color={colors.onSurface} font={fonts.tabularBold}>
+                {formatCOP(summary.income)}
+              </Text>
+            </View>
+            <View layout={{ flex: 1, gap: spacing.xxs }}>
+              <Text {...typography.labelSm} color={colors.onSurfaceVariant}>
+                Gastos
+              </Text>
+              <Text {...typography.titleMd} color={colors.onSurface} font={fonts.tabularBold}>
+                {formatCOP(summary.expense)}
+              </Text>
+            </View>
+          </View>
+          {summary.payrollExpense > 0 ? (
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.sm,
+              }}
+            >
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Nómina pagada
+              </Text>
+              <Text {...typography.bodySm} color={colors.onSurface} font={fonts.tabularBold}>
+                {formatCOP(summary.payrollExpense)}
+              </Text>
+            </View>
+          ) : null}
+          {summary.ownerDraws > 0 ? (
+            <View
+              layout={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: spacing.sm,
+              }}
+            >
+              <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                Retiros del dueño
+              </Text>
+              <Text {...typography.bodySm} color={colors.onSurface} font={fonts.tabularBold}>
+                {formatCOP(summary.ownerDraws)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+      <View
+        layout={{ height: 1, marginTop: spacing.xs }}
+        style={{ background: colors.outlineVariant }}
+      />
+    </View>
   )
 }

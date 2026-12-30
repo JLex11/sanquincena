@@ -103,6 +103,7 @@ import {
   YearProjectionContext,
 } from '../../state/financialSelectors'
 import { useInbox } from '../../state/InboxStore'
+import { useProfileRegistry } from '../../state/ProfileStore'
 import { useReceipts } from '../../state/ReceiptStore'
 import { useRecurrence } from '../../state/RecurrenceStore'
 import { useTheme } from '../../theme/tokens'
@@ -516,6 +517,7 @@ function MovimientosYBolsillosScreenContent({
   const navigation = propNavigation ?? hookNavigation
 
   const state = useFinancialState()
+  const { isBusiness } = useProfileRegistry()
   const experience = useExperience()
   const budgets = useBudgets()
   const todayISO = useTodayISO()
@@ -897,7 +899,11 @@ function MovimientosYBolsillosScreenContent({
             <View layout={{ paddingBottom: spacing.lg, paddingHorizontal: inset }}>
               <EmptyStateCard
                 title="Todavía no tienes ingresos ni gastos"
-                description="Puedes empezar con tu sueldo o un pago fijo como el arriendo."
+                description={
+                  isBusiness
+                    ? 'Puedes empezar con una venta o un gasto fijo como el arriendo del local.'
+                    : 'Puedes empezar con tu sueldo o un pago fijo como el arriendo.'
+                }
                 icon={
                   <Icon
                     name="movements"
