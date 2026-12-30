@@ -18,6 +18,7 @@ export interface DestinationParamsMap {
   'plan.floor': undefined
   'plan.moto': undefined
   'plan.goals': undefined
+  'plan.business_payroll': undefined
   'plata.movements': undefined
   'plata.control': undefined
   'plata.subscriptions': undefined
@@ -67,6 +68,7 @@ export const DESTINATIONS: { readonly [K in DestinationId]: DestinationSpec } = 
   'plan.floor': { description: 'Edición del piso de liquidez.', kind: 'tabRoute' },
   'plan.moto': { description: 'Mi moto.', kind: 'tabRoute' },
   'plan.goals': { description: 'Metas.', kind: 'tabRoute' },
+  'plan.business_payroll': { description: 'Nómina y equipo en Plan.', kind: 'tabRoute' },
   'plata.movements': {
     description: 'Movimientos y bolsillos en Plata.',
     kind: 'tabRoute',

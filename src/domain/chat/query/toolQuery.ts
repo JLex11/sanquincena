@@ -1,6 +1,7 @@
 import type { ResolvedPayCycle } from '../../payCycle'
 import type { FinancialState, ProjectionResult } from '../../types'
 import { detectForeignCurrency } from '../foreignCurrency'
+import { buildBusinessAnswer, detectBusinessTopic } from './businessTool'
 import { buildFinanceAnswer, detectFinanceTopic } from './financeTool'
 import { buildInsightsAnswer, detectInsightsTopic } from './insightsTool'
 import { buildLaborAnswer, detectLaborTopic } from './laborTool'
@@ -58,7 +59,12 @@ function detectTopic(text: string, raw: string): ToolTopic | undefined {
     !/^(?:plan de pago|compara|simula|proyeccion|valor de|calculo de|cuota de)\b/.test(text)
   )
     return
-  return detectLaborTopic(text) ?? detectFinanceTopic(text) ?? detectInsightsTopic(text)
+  return (
+    detectBusinessTopic(text) ??
+    detectLaborTopic(text) ??
+    detectFinanceTopic(text) ??
+    detectInsightsTopic(text)
+  )
 }
 
 export function parseToolQuery(text: string, raw: string): QuerySpec | undefined {
@@ -103,6 +109,9 @@ export function buildToolAnswer(
     case 'scenario':
     case 'prepayment':
       return buildFinanceAnswer(spec, state, todayISO, projection, cycle)
+    case 'business_summary':
+    case 'business_payroll':
+      return buildBusinessAnswer(spec, state, todayISO, cycle)
     default:
       return buildLaborAnswer(spec, state, todayISO)
   }

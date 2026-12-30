@@ -263,3 +263,42 @@ test('una compra con tarjeta aparece en la actividad sin descontar efectivo', ()
   })
   expect(purchase.state.pockets).toEqual(state.pockets)
 })
+
+test('todayAgenda oculta eventos bpayroll cuando hideBusinessPayroll está activo', () => {
+  const state = createEmptyFinancialState(today)
+  const cycle = resolvePayCycle(state, undefined, today)
+  const commitments = [
+    {
+      id: 'bp1',
+      key: 'bpayroll:emp-1:2026-12:Q2',
+      dateISO: today,
+      scheduledDateISO: today,
+      source: 'rule' as const,
+      status: 'pending' as const,
+      pocketId: 'operating',
+      amount: 929_965,
+      direction: 'out' as const,
+      category: 'Nómina',
+      title: 'Nómina · Carlos Pérez',
+    },
+    {
+      id: 'r1',
+      key: 'rent:2026-12-14',
+      dateISO: today,
+      scheduledDateISO: today,
+      source: 'rule' as const,
+      status: 'pending' as const,
+      pocketId: 'operating',
+      amount: 900_000,
+      direction: 'out' as const,
+      category: 'Arriendo',
+      title: 'Arriendo local',
+    },
+  ]
+  expect(todayAgenda(commitments, cycle, today).upcoming).toHaveLength(2)
+  expect(
+    todayAgenda(commitments, cycle, today, { hideBusinessPayroll: true }).upcoming.map(
+      (item) => item.key,
+    ),
+  ).toEqual(['rent:2026-12-14'])
+})

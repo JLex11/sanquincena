@@ -18,6 +18,7 @@ type TabScreen =
   | 'EditarPisoSheet'
   | 'MiMotoHome'
   | 'MetasHome'
+  | 'NominaEquipoHome'
   | 'MovimientosHome'
   | 'ControlSheet'
 
@@ -98,6 +99,7 @@ export function createAssistantNavigationAdapter(
     'plan.floor': () => openTab('PlanTab', 'EditarPisoSheet'),
     'plan.moto': () => openTab('PlanTab', 'MiMotoHome'),
     'plan.goals': () => openTab('PlanTab', 'MetasHome'),
+    'plan.business_payroll': () => openTab('PlanTab', 'NominaEquipoHome'),
     'plata.movements': () => openTab('PlataTab', 'MovimientosHome'),
     'plata.control': () => openTab('PlataTab', 'ControlSheet'),
     'plata.subscriptions': () =>

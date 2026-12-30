@@ -86,6 +86,8 @@ export const toolTopics = [
   'allocation',
   'goal_create',
   'goal_edit',
+  'business_summary',
+  'business_payroll',
 ] as const
 export type ToolTopic = (typeof toolTopics)[number]
 

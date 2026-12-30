@@ -257,11 +257,13 @@ function usePaymentAgenda(byPocket: ReturnType<typeof usePocketAvailability>) {
 
 function Agenda({
   payments,
+  hideBusinessPayroll = false,
   onOpenHistory,
   onOpenPlan,
   onOpenCommitment,
 }: {
   payments: ReturnType<typeof usePaymentAgenda>
+  hideBusinessPayroll?: boolean
   onOpenHistory: () => void
   onOpenPlan: () => void
   onOpenCommitment: (occurrenceKey: string) => void
@@ -276,8 +278,8 @@ function Agenda({
   )
   const { colors, spacing, typography } = useTheme()
   const { salary, upcoming, later } = useMemo(
-    () => todayAgenda(commitments, cycle, todayISO),
-    [commitments, cycle, todayISO],
+    () => todayAgenda(commitments, cycle, todayISO, { hideBusinessPayroll }),
+    [commitments, cycle, todayISO, hideBusinessPayroll],
   )
   const firstRisk = histogram?.days.find((day) => day.breach || day.pocketShortfall)
   const rows = selected?.payments ?? upcoming
@@ -1183,6 +1185,7 @@ function HoyScreenContent() {
               />
               <Agenda
                 payments={payments}
+                hideBusinessPayroll={isBusiness && payrollSummary.run.pendingCount > 0}
                 onOpenHistory={() => navigation.navigate('Historial')}
                 onOpenPlan={openPlan}
                 onOpenCommitment={openCommitment}

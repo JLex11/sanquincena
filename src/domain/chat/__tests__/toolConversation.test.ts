@@ -24,6 +24,8 @@ const cases: Record<ToolTopic, string> = {
   allocation: 'Reparte un millón, 200 mil a la deuda y 300 mil a la meta',
   goal_create: 'Crea una meta llamada Café por 2 millones al 30/04/2027',
   goal_edit: 'Cambia la meta Viaje a 3 millones',
+  business_summary: '¿Cómo va el mes del negocio?',
+  business_payroll: '¿Cuánto cuesta mi nómina?',
 }
 function fixture() {
   const state = createEmptyFinancialState(todayISO)

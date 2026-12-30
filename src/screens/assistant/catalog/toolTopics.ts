@@ -8,6 +8,7 @@ export type ToolTopicDestination =
   | 'plan.credit_simulator'
   | 'plan.floor'
   | 'plan.goals'
+  | 'plan.business_payroll'
   | 'plata.movements'
   | 'plata.subscriptions'
   | 'hoy.home'
@@ -48,6 +49,8 @@ export const TOOL_TOPICS: { readonly [K in ToolTopic]: ToolTopicSpec } = {
   floor: { title: 'Revisar colchón', destination: 'plan.floor' },
   subscriptions: { title: 'Ver suscripciones', destination: 'plata.subscriptions' },
   recurring: { title: 'Ver ingresos y gastos', destination: 'plata.movements' },
+  business_summary: { title: 'Ir a Hoy', destination: 'hoy.home' },
+  business_payroll: { title: 'Ver nómina y equipo', destination: 'plan.business_payroll' },
 }
 
 /** Runtime lookup for persisted or future topics outside the closed union. */

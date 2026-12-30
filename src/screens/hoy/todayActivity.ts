@@ -35,11 +35,17 @@ export function receivableActivity(
   }
 }
 
+export interface TodayAgendaOptions {
+  hideBusinessPayroll?: boolean
+}
+
 export function todayAgenda(
   commitments: readonly Commitment[],
   cycle: ResolvedPayCycle,
   todayISO: string,
+  options?: TodayAgendaOptions,
 ) {
+  const hideBusinessPayroll = options?.hideBusinessPayroll === true
   const upcoming: Commitment[] = []
   let salary: Commitment | undefined
   let later = false
@@ -53,6 +59,7 @@ export function todayAgenda(
       item.dateISO < todayISO
     )
       continue
+    if (hideBusinessPayroll && item.key.startsWith('bpayroll:')) continue
     if (item.status === 'overdue' && item.direction === 'out') continue // Shown by AlertRow.
     if (cycle.source !== 'estimated' && item.dateISO > cycle.nextPaydayISO) {
       // Commitments are ordered by projection date.

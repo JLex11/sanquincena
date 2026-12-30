@@ -736,13 +736,15 @@ describe('assistant session policy', () => {
     expect([...ACTION_IDS].sort()).toEqual([...consumed].sort())
   })
 
-  test('tool topic catalog covers all 18 labels and destinations', () => {
-    expect(Object.keys(TOOL_TOPICS)).toHaveLength(18)
+  test('tool topic catalog covers all 20 labels and destinations', () => {
+    expect(Object.keys(TOOL_TOPICS)).toHaveLength(20)
     expect(TOOL_TOPICS.net_salary.title).toBe('Ver salario neto')
     expect(TOOL_TOPICS.subscriptions.title).toBe('Ver suscripciones')
     expect(TOOL_TOPICS.card.destination).toBe('plan.debts')
     expect(TOOL_TOPICS.scenario.destination).toBe('plan.what_if')
     expect(TOOL_TOPICS.goal_create.destination).toBe('plan.goals')
+    expect(TOOL_TOPICS.business_summary.destination).toBe('hoy.home')
+    expect(TOOL_TOPICS.business_payroll.destination).toBe('plan.business_payroll')
     for (const topic of Object.values(TOOL_TOPICS)) {
       expect(topic.title.length).toBeGreaterThan(0)
       expect(DESTINATION_IDS).toContain(topic.destination)
