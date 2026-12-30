@@ -1979,7 +1979,11 @@ function buildSafeToSpend(
       safe.available < 0
         ? 'Faltante'
         : showDaily
-          ? 'Puedes gastar al día'
+          ? safe.remainingToday < 0
+            ? 'Te pasaste hoy'
+            : safe.spentToday > 0
+              ? 'Puedes gastar hoy'
+              : 'Puedes gastar al día'
           : 'Disponible para gastar',
     overline: 'Hoy',
     amount: showDaily ? daily.amount : finiteOrZero(safe.available),

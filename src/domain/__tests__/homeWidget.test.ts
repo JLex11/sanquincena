@@ -493,4 +493,32 @@ describe('buildHomeWidgetSnapshot', () => {
     expect(dec15?.totalText).toBe('$4M')
     expect(dec15?.perDayText).toBe('$307.692')
   })
+
+  test('today shows remainingToday captions when discretionary spending occurred', () => {
+    const within = buildHomeWidgetSnapshot(
+      input({
+        available: 470_000,
+        perDay: 50_000,
+        remainingToday: 20_000,
+        spentToday: 30_000,
+        totalBalance: 470_000,
+        daysUntilNextPayday: 10,
+      }),
+    )
+    expect(within.perDayText).toBe('$20.000')
+    expect(within.perDayCaption).toBe('queda hoy')
+
+    const over = buildHomeWidgetSnapshot(
+      input({
+        available: 420_000,
+        perDay: 50_000,
+        remainingToday: -30_000,
+        spentToday: 80_000,
+        totalBalance: 420_000,
+        daysUntilNextPayday: 10,
+      }),
+    )
+    expect(over.perDayText).toBe('$30.000')
+    expect(over.perDayCaption).toBe('de más hoy')
+  })
 })

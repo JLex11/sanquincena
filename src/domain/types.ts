@@ -370,6 +370,8 @@ export interface LedgerEntry {
   installmentsTotal?: number
   /** Principal paid toward tracked card purchases (excluded from duplicate expense totals). */
   coveredPurchasePrincipal?: number
+  /** True when this payment settled a previously scheduled commitment rather than an immediate discretionary spend. */
+  fromCommitment?: boolean
 }
 
 export interface ScenarioRuleAdjustment {

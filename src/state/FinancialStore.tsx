@@ -1001,6 +1001,8 @@ export function FinancialStoreProvider({
           paymentEvent,
           affectBalance,
           effectiveDateISO ?? todayISO,
+          todayISO,
+          nextPaid,
         )
         if ((next.paidOccurrenceKeys[occurrenceKey] === true) !== nextPaid) {
           failure = 'No se pudo actualizar este pago.'
@@ -1072,7 +1074,7 @@ export function FinancialStoreProvider({
           source?.state ?? prev,
           occurrenceKey,
           source?.event ?? event,
-          input,
+          input.fromCommitment === undefined ? { ...input, fromCommitment: true } : input,
           todayISO,
         )
         if (!result.ok) {

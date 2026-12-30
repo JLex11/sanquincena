@@ -449,7 +449,16 @@ export function resolveBankMatch(
   } else if (match.kind === 'scheduled') {
     const event = ruleOccurrenceEventFor(state, match.id)
     if (!event) return stale
-    next = setOccurrencePaid(state, match.id, true, event, affectsCash, obs.occurredAtISO, today)
+    next = setOccurrencePaid(
+      state,
+      match.id,
+      true,
+      event,
+      affectsCash,
+      obs.occurredAtISO,
+      today,
+      true,
+    )
     if (next === state || !next.paidOccurrenceKeys[match.id]) return stale
   } else if (match.kind === 'transfer') {
     if (!affectsCash) return stale

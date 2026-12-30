@@ -29,6 +29,7 @@ export interface AppendLedgerInput {
   cardDebtId?: string
   installmentsTotal?: number
   coveredPurchasePrincipal?: number
+  fromCommitment?: boolean
   vehicleId?: string
   vehicleExpenseKind?: VehicleExpenseKind
 }
@@ -93,6 +94,7 @@ export function appendLedgerEntry(state: FinancialState, input: AppendLedgerInpu
   if (input.coveredPurchasePrincipal !== undefined) {
     entry.coveredPurchasePrincipal = normalizeAmount(input.coveredPurchasePrincipal)
   }
+  if (input.fromCommitment === true) entry.fromCommitment = true
   if (input.vehicleId !== undefined) entry.vehicleId = input.vehicleId
   if (input.vehicleExpenseKind !== undefined) {
     entry.vehicleExpenseKind = input.vehicleExpenseKind

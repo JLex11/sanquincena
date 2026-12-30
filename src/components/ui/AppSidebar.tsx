@@ -1105,7 +1105,11 @@ function SidebarSummarySection({
             ? `Te faltan ${formatCOP(Math.abs(safe.available))} para cubrir tus pagos`
             : safe.daysUntilNextPayday <= 1
               ? `Disponible para hoy · ${formatCOP(safe.available)}`
-              : `Puedes gastar ${formatCOP(Math.max(0, safe.perDay))} al día`,
+              : safe.remainingToday < 0
+                ? `Te pasaste ${formatCOP(Math.abs(safe.remainingToday))} hoy`
+                : safe.spentToday > 0
+                  ? `Te quedan ${formatCOP(safe.remainingToday)} hoy (de ${formatCOP(safe.dailyBase)}/día)`
+                  : `Puedes gastar ${formatCOP(Math.max(0, safe.dailyBase))} hoy`,
       target: { kind: 'tab', tab: 'HoyTab' },
     },
   ]

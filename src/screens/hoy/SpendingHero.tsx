@@ -237,7 +237,9 @@ export function SpendingHero({
   useValuePulse(amountRef, { value: summary.amount })
   const balanceOnly = summary.payday === null
   const warning = balanceOnly ? safe.totalBalance < 0 : safe.status === 'short'
+  const warnHeadline = warning || summary.overDailyBudget
   const tone = warning ? colors.onWarningContainer : colors.primary
+  const headlineTone = warnHeadline ? colors.onWarningContainer : colors.primary
   const amount = formatCOP(summary.amount)
   const scale =
     [
@@ -260,11 +262,11 @@ export function SpendingHero({
         <Text
           {...typography.labelLg}
           textAlign="center"
-          color={warning ? tone : colors.onSurfaceVariant}
+          color={warnHeadline ? headlineTone : colors.onSurfaceVariant}
         >
           {pocketReview && !warning && !balanceOnly
-            ? safe.daysUntilNextPayday > 1
-              ? 'Disponible diario entre cuentas'
+            ? summary.overDailyBudget
+              ? 'Te pasaste hoy'
               : 'Disponible hoy entre cuentas'
             : summary.label}
         </Text>
@@ -276,12 +278,22 @@ export function SpendingHero({
         <Text
           {...scale}
           font={fonts.tabularBold}
-          color={warning ? tone : colors.onSurface}
+          color={warnHeadline ? headlineTone : colors.onSurface}
           textAlign="center"
         >
           {amount}
         </Text>
       </View>
+      {summary.dailyNote ? (
+        <Text
+          {...typography.bodySm}
+          color={summary.overDailyBudget ? colors.onWarningContainer : colors.onSurfaceVariant}
+          textAlign="center"
+          numberOfLines={2}
+        >
+          {summary.dailyNote}
+        </Text>
+      ) : null}
     </>
   )
   const inlinePayday = chart?.model.days.at(-1)?.payday

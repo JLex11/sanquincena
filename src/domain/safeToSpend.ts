@@ -1,4 +1,5 @@
 import { buildCommitments, type Commitment, committedOutflows } from './commitments'
+import { refundTotals, reversedLedgerIds } from './ledger'
 import type { ResolvedPayCycle } from './payCycle'
 import { totalPocketBalance } from './pockets'
 import type { FinancialState, Goal, TimelineEvent } from './types'
@@ -16,7 +17,15 @@ export interface SafeToSpendResult {
   committed: number
   /** totalBalance - goalReserved - floor - committed. Can be negative. */
   available: number
-  /** Spendable whole pesos per day, or the signed daily deficit. */
+  /** Stable daily spending allowance for today before today's discretionary cash expenses. */
+  dailyBase: number
+  /** Discretionary cash spent today that reduced `available` (>= 0). */
+  spentToday: number
+  /** Remaining allowance for today (`dailyBase - spentToday`), or `available` when short. */
+  remainingToday: number
+  /** Daily pace for the remaining days after today. */
+  futurePerDay: number
+  /** Kept equal to `dailyBase` (or signed daily deficit when `available < 0`). */
   perDay: number
   daysUntilNextPayday: number
   nextPaydayISO: string
@@ -147,6 +156,56 @@ export function allocateCommitments(
 }
 
 /**
+ * Discretionary cash expenses registered today that reduced `available`
+ * (immediate `once` rule payments outside goal pockets, net of refunds,
+ * excluding reversals and previously scheduled commitments).
+ */
+export function spentFreeToday(
+  state: FinancialState,
+  todayISO: string,
+  goalPocketIds: ReadonlySet<string>,
+): number {
+  const entries = state.ledger ?? []
+  if (entries.length === 0) return 0
+  const reversed = reversedLedgerIds(state)
+  const refunds = refundTotals(state)
+  const rulesById = new Map(state.rules.map((rule) => [rule.id, rule]))
+  let total = 0
+  for (const entry of entries) {
+    if (
+      reversed.has(entry.id) ||
+      entry.effectiveDateISO !== todayISO ||
+      entry.kind !== 'rule_payment' ||
+      entry.cashAffected !== true ||
+      entry.amount >= 0 ||
+      entry.fromCommitment === true
+    ) {
+      continue
+    }
+    const ruleId =
+      entry.sourceId ??
+      (entry.occurrenceKey &&
+      entry.occurrenceKey.length >= 12 &&
+      entry.occurrenceKey[entry.occurrenceKey.length - 11] === ':'
+        ? entry.occurrenceKey.slice(0, -11)
+        : undefined)
+    const rule = ruleId !== undefined ? rulesById.get(ruleId) : undefined
+    if (rule?.frequency !== 'once') continue
+    const deltaEntries = Object.entries(entry.pocketDeltas ?? {})
+    let outflow = 0
+    if (deltaEntries.length > 0) {
+      for (const [pocketId, delta] of deltaEntries) {
+        if (delta < 0 && !goalPocketIds.has(pocketId)) outflow += -delta
+      }
+    } else {
+      outflow = Math.abs(entry.amount)
+    }
+    total += Math.max(0, outflow - (refunds.get(entry.id) ?? 0))
+  }
+  return total
+}
+
+/**
  * The single "how much can I spend?" calculation. It never mutates state and it
  * is the only source for Hoy, the assistant and notifications.
  */
@@ -156,14 +215,22 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
 
   const floor = input.floor ?? state.liquidityFloor
   const commitments = input.commitments ?? buildCommitments(events, todayISO)
+  const goalBalances = activeGoalBalances(state, goals)
   const { outflows, committed, goalReserved, available } = allocateCommitments(commitments, {
     totalBalance,
     floor,
     todayISO,
     untilISO: cycle.nextPaydayISO,
-    goalBalances: activeGoalBalances(state, goals),
+    goalBalances,
   })
-  const perDay = dailyAllowance(available, cycle.daysUntilNextPayday)
+  const days = cycle.daysUntilNextPayday
+  const spentToday = spentFreeToday(state, todayISO, new Set(goalBalances.keys()))
+  const dailyBase =
+    available < 0 ? dailyAllowance(available, days) : dailyAllowance(available + spentToday, days)
+  const remainingToday = available < 0 ? available : dailyBase - spentToday
+  const futurePerDay =
+    days > 1 ? dailyAllowance(available, days - 1) : available < 0 ? available : 0
+  const perDay = dailyBase
   const status = statusForAvailable(available)
 
   return {
@@ -172,8 +239,12 @@ export function computeSafeToSpend(input: SafeToSpendInput): SafeToSpendResult {
     floor,
     committed,
     available,
+    dailyBase,
+    spentToday,
+    remainingToday,
+    futurePerDay,
     perDay,
-    daysUntilNextPayday: cycle.daysUntilNextPayday,
+    daysUntilNextPayday: days,
     nextPaydayISO: cycle.nextPaydayISO,
     source: cycle.source,
     status,

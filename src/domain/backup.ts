@@ -1628,6 +1628,7 @@ function validateLedgerEntry(
   const coveredPurchasePrincipal = hasOwn(raw, 'coveredPurchasePrincipal')
     ? raw.coveredPurchasePrincipal
     : undefined
+  const fromCommitment = hasOwn(raw, 'fromCommitment') ? raw.fromCommitment : undefined
   const ledgerVehicleId = hasOwn(raw, 'vehicleId') ? raw.vehicleId : undefined
   const ledgerVehicleExpenseKind = hasOwn(raw, 'vehicleExpenseKind')
     ? raw.vehicleExpenseKind
@@ -1707,6 +1708,9 @@ function validateLedgerEntry(
   ) {
     return { ok: false, error: `Capital cubierto inválido en asiento "${id}".` }
   }
+  if (fromCommitment !== undefined && typeof fromCommitment !== 'boolean') {
+    return { ok: false, error: `Indicador de compromiso inválido en asiento "${id}".` }
+  }
   // Invalid vehicle attribution is dropped (cosmetic field): it must never
   // reject an otherwise restorable ledger entry.
   if (kind === 'pocket_transfer' && (Math.abs(pocketDeltaTotal) > 0.000001 || amount !== 0)) {
@@ -1739,6 +1743,7 @@ function validateLedgerEntry(
   if (coveredPurchasePrincipal !== undefined) {
     entry.coveredPurchasePrincipal = coveredPurchasePrincipal
   }
+  if (fromCommitment === true) entry.fromCommitment = true
   if (typeof ledgerVehicleId === 'string' && ledgerVehicleId.trim() !== '') {
     entry.vehicleId = ledgerVehicleId
   }

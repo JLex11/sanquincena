@@ -41,6 +41,8 @@ export function HomeWidgetSync() {
   const payloadInfo = useMemo(() => {
     const snapshot = buildHomeWidgetSnapshot({
       perDay: safe.perDay,
+      remainingToday: safe.remainingToday,
+      spentToday: safe.spentToday,
       available: safe.available,
       estimatedCycle: safe.source === 'estimated',
       totalBalance: safe.totalBalance,
@@ -77,6 +79,8 @@ export function HomeWidgetSync() {
     safe.goalReserved,
     safe.nextPaydayISO,
     safe.perDay,
+    safe.remainingToday,
+    safe.spentToday,
     safe.available,
     safe.source,
     safe.status,

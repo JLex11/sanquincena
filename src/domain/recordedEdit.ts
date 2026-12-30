@@ -224,6 +224,7 @@ export function correctPayment(
     payment.cashAffected,
     payment.effectiveDateISO,
     todayISO,
+    payment.fromCommitment,
   )
   return safeBalances(next) ? next : state
 }
@@ -289,6 +290,7 @@ export function restorePayment(
     current.payment.cashAffected,
     current.payment.effectiveDateISO,
     todayISO,
+    current.payment.fromCommitment,
   )
   return safeBalances(next) ? next : state
 }

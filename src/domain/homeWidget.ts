@@ -57,6 +57,8 @@ export interface HomeWidgetSnapshotInput {
   available?: number
   estimatedCycle?: boolean
   perDay: number
+  remainingToday?: number
+  spentToday?: number
   totalBalance: number
   daysUntilNextPayday: number
   nextPaydayISO: string
@@ -216,6 +218,8 @@ interface DayContentInput {
   estimatedCycle?: boolean
   projected?: boolean
   perDay: number
+  remainingToday?: number
+  spentToday?: number
   totalBalance: number
   daysUntilNextPayday: number
   nextPaydayISO: string
@@ -231,18 +235,39 @@ function buildDayContent(input: DayContentInput): HomeWidgetDaySnapshot {
   const days = nonNegativeInteger(input.daysUntilNextPayday)
   const total = Number.isFinite(input.totalBalance) ? Math.round(input.totalBalance) : 0
   const deficit = input.available !== undefined && input.available < 0
+  const overDaily =
+    !input.estimatedCycle &&
+    !deficit &&
+    !input.projected &&
+    input.remainingToday !== undefined &&
+    input.remainingToday < 0
+  const spentWithinDaily =
+    !input.estimatedCycle &&
+    !deficit &&
+    !input.projected &&
+    input.remainingToday !== undefined &&
+    (input.spentToday ?? 0) > 0 &&
+    !overDaily
   const amount = input.estimatedCycle
     ? total
     : deficit
       ? Math.abs(input.available!)
-      : nonNegativeInteger(Math.floor(input.perDay))
+      : overDaily
+        ? nonNegativeInteger(Math.abs(input.remainingToday!))
+        : spentWithinDaily
+          ? nonNegativeInteger(Math.floor(input.remainingToday!))
+          : nonNegativeInteger(Math.floor(input.perDay))
   const caption = input.estimatedCycle
     ? 'Saldo actual'
     : deficit
       ? 'Faltante'
-      : days <= 1
-        ? 'para hoy'
-        : 'por día'
+      : overDaily
+        ? 'de más hoy'
+        : spentWithinDaily
+          ? 'queda hoy'
+          : days <= 1
+            ? 'para hoy'
+            : 'por día'
   return {
     perDayText: input.hideAmounts ? HIDDEN_AMOUNT : formatCOP(amount),
     perDayCaption: input.hideAmounts ? 'Montos ocultos' : caption,
@@ -343,6 +368,8 @@ export function buildHomeWidgetSnapshot(input: HomeWidgetSnapshotInput): HomeWid
     available: input.available,
     estimatedCycle: input.estimatedCycle,
     perDay: input.perDay,
+    remainingToday: input.remainingToday,
+    spentToday: input.spentToday,
     totalBalance: input.totalBalance,
     daysUntilNextPayday: input.daysUntilNextPayday,
     nextPaydayISO: input.nextPaydayISO,

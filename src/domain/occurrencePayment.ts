@@ -133,6 +133,8 @@ export interface OccurrencePartialPaymentInput {
   remainingDateISO?: string | null
   /** Close the occurrence with the cumulative total even if it differs from the programmed amount. */
   closeWithAmount?: boolean
+  /** True when this installment settles a previously scheduled commitment. */
+  fromCommitment?: boolean
 }
 
 export type OccurrencePartialResult =
@@ -287,6 +289,7 @@ export function registerOccurrencePartialPayment(
       ...vehicleFieldsFor(state, key, snapshot),
       ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
       occurrenceKey: key,
+      ...(input.fromCommitment ? { fromCommitment: true } : {}),
     }),
   }
 }
@@ -405,6 +408,7 @@ export function setOccurrencePaid(
   affectBalance = true,
   todayISO: string = event?.scheduledDateISO ?? state.anchorDateISO,
   recordedDateISO: string = todayISO,
+  fromCommitment?: boolean,
 ): FinancialState {
   const wasPaid = state.paidOccurrenceKeys[key] === true
   if (paid === wasPaid) return state
@@ -427,7 +431,12 @@ export function setOccurrencePaid(
         state,
         key,
         event,
-        { amount: remainingAbs, dateISO: todayISO, affectBalance },
+        {
+          amount: remainingAbs,
+          dateISO: todayISO,
+          affectBalance,
+          ...(fromCommitment ? { fromCommitment: true } : {}),
+        },
         todayISO,
       )
       return result.ok ? result.state : state
@@ -537,5 +546,6 @@ export function setOccurrencePaid(
     ...vehicleFieldsFor(state, key),
     ...(ruleId !== undefined ? { sourceId: ruleId } : {}),
     occurrenceKey: key,
+    ...(fromCommitment ? { fromCommitment: true } : {}),
   })
 }

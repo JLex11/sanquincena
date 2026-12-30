@@ -59,9 +59,36 @@ export function dailyAllowance(safe: SafeToSpendResult, simulated?: number) {
   const days = safe.daysUntilNextPayday
   if (safe.source === 'estimated' || days <= 1 || (simulated ?? safe.available) <= 0)
     return undefined
+  if (simulated !== undefined) {
+    return {
+      label: 'Por día',
+      amount: dailyAmount(simulated, days),
+      caption: `Faltan ${days} días al próximo pago`,
+    }
+  }
+  if (safe.remainingToday < 0) {
+    const restDays = days - 1
+    const futureAmount = formatCOP(Math.max(0, safe.futurePerDay))
+    const futurePart =
+      restDays === 1
+        ? `Quedan ${futureAmount} para mañana`
+        : `Quedan ${futureAmount}/día para los próximos ${restDays} días`
+    return {
+      label: 'Te pasaste hoy',
+      amount: Math.abs(safe.remainingToday),
+      caption: `Cupo de ${formatCOP(safe.dailyBase)}/día · ${futurePart}`,
+    }
+  }
+  if (safe.spentToday > 0) {
+    return {
+      label: 'Disponible hoy',
+      amount: safe.remainingToday,
+      caption: `De ${formatCOP(safe.dailyBase)}/día · Gastaste ${formatCOP(safe.spentToday)} hoy`,
+    }
+  }
   return {
     label: 'Por día',
-    amount: simulated === undefined ? safe.perDay : dailyAmount(simulated, days),
+    amount: safe.dailyBase,
     caption: `Faltan ${days} días al próximo pago`,
   }
 }
