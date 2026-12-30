@@ -15,6 +15,12 @@ import {
 import { exportBackupJson, importBackupJson } from '../../domain/backup'
 import { type CsvExportFilter, exportMovementsCsv } from '../../domain/csvExport'
 import { addDaysISO } from '../../domain/format'
+import {
+  exportMultiProfileBackupJson,
+  importMultiProfileBackupJson,
+  isMultiProfileBackupJson,
+} from '../../domain/multiProfileBackup'
+import { enableProfile, type ProfileId } from '../../domain/profiles'
 import { hapticNotification } from '../../native/haptics'
 import type { RootStackParamList, StackNavigationProp } from '../../navigation/types'
 import {
@@ -24,13 +30,34 @@ import {
   useProfileName,
   useTodayISO,
 } from '../../state/financialSelectors'
-import { useActiveProfileId } from '../../state/ProfileStore'
+import {
+  notifyProfileNameChanged,
+  useProfileActions,
+  useProfileBaseStore,
+  useProfileRegistry,
+} from '../../state/ProfileStore'
 import { exportTransferMemory } from '../../state/transferMemory'
 import { useDataReplacement } from '../../state/useDataReplacement'
 import { FinancialWriteConflict } from '../../storage/financialSession'
 import { createMMKVStore } from '../../storage/kv'
-import { createProfileScopedStore } from '../../storage/profileRepository'
-import { loadRecurrenceDocument, RECURRENCE_KEY } from '../../storage/recurrenceRepository'
+import {
+  createProfileScopedStore,
+  loadProfileRegistry,
+  saveProfileRegistry,
+} from '../../storage/profileRepository'
+import {
+  loadRecurrenceDocument,
+  RECURRENCE_KEY,
+  saveRecurrenceDocument,
+} from '../../storage/recurrenceRepository'
+import {
+  loadFinancialState,
+  loadPreferences,
+  loadProfileName,
+  saveFinancialState,
+  savePreferences,
+  saveProfileName,
+} from '../../storage/repository'
 import { useTheme } from '../../theme/tokens'
 import { useSheetBack, useSheetDraft } from '../useSheetDraft'
 
@@ -39,6 +66,12 @@ type BackupProps = {
 }
 
 type CsvScope = 'year' | '90d' | 'all'
+type BackupScope = 'both' | 'current'
+
+const BACKUP_SCOPE_OPTIONS: ReadonlyArray<SegmentedOption<BackupScope>> = [
+  { value: 'both', label: 'Personal y Negocio' },
+  { value: 'current', label: 'Solo este perfil' },
+]
 
 const CSV_SCOPE_OPTIONS: ReadonlyArray<SegmentedOption<CsvScope>> = [
   { value: 'year', label: 'Este año' },
@@ -75,7 +108,9 @@ function BackupEditor({
   onReplaced: (message: string) => void
 }) {
   const state = useFinancialState()
-  const activeProfile = useActiveProfileId()
+  const { activeProfile, hasBothProfiles } = useProfileRegistry()
+  const baseStore = useProfileBaseStore()
+  const { reloadProfileRegistry, switchProfile } = useProfileActions()
   const preferences = useFinancialPreferences()
   const profileName = useProfileName()
   const todayISO = useTodayISO()
@@ -91,6 +126,7 @@ function BackupEditor({
   const [selected, setSelected] = useState('')
   const [edited, setEdited] = useState(false)
   const [section, setSection] = useState<'file' | 'csv' | 'manual' | 'recovery' | 'danger'>('file')
+  const [backupScope, setBackupScope] = useState<BackupScope>('both')
   const [csvScope, setCsvScope] = useState<CsvScope>('year')
   const inputRef = useRef<TextInputRef | null>(null)
   const locked = useRef(false)
@@ -162,24 +198,61 @@ function BackupEditor({
     }
   }
 
-  const buildBackupPayload = () => {
-    let recurrence: ReturnType<typeof loadRecurrenceDocument> | undefined
+  const readRecurrenceFor = (profileId: ProfileId) => {
     try {
-      recurrence = loadRecurrenceDocument(
-        createProfileScopedStore(createMMKVStore('sanquincena.recurrence'), activeProfile, [
+      return loadRecurrenceDocument(
+        createProfileScopedStore(createMMKVStore('sanquincena.recurrence'), profileId, [
           RECURRENCE_KEY,
         ]),
       )
     } catch {
-      // Leave recurrence out when the auxiliary store cannot be read.
+      return undefined
     }
+  }
+
+  const buildBackupPayload = () => {
+    const recurrence = readRecurrenceFor(activeProfile)
     const transferMemory = exportTransferMemory()
-    return exportBackupJson(state, preferences, {
+    const currentExtras = {
       ...(profileName !== '' ? { profileName } : {}),
       ...(recurrence !== undefined ? { recurrence } : {}),
       ...(transferMemory.length > 0 ? { transferMemory } : {}),
-    })
+    }
+
+    if (backupScope === 'both' && hasBothProfiles && baseStore) {
+      const otherProfile: ProfileId = activeProfile === 'personal' ? 'business' : 'personal'
+      const otherScoped = createProfileScopedStore(baseStore, otherProfile)
+      const otherState = loadFinancialState(otherScoped, todayISO)
+      const otherPrefs = loadPreferences(otherScoped)
+      const otherName = loadProfileName(otherScoped)
+      const otherRecurrence = readRecurrenceFor(otherProfile)
+      return exportMultiProfileBackupJson({
+        activeProfile,
+        profiles: {
+          [activeProfile]: {
+            state,
+            preferences,
+            extras: currentExtras,
+          },
+          [otherProfile]: {
+            state: otherState,
+            preferences: otherPrefs,
+            extras: {
+              ...(otherName !== '' ? { profileName: otherName } : {}),
+              ...(otherRecurrence !== undefined ? { recurrence: otherRecurrence } : {}),
+            },
+          },
+        },
+      })
+    }
+
+    return exportBackupJson(state, preferences, currentExtras)
   }
+
+  const validateBackupContent = (content: string) =>
+    isMultiProfileBackupJson(content)
+      ? importMultiProfileBackupJson(content)
+      : importBackupJson(content)
 
   const exportFile = async () => {
     if (!startFileAction('file')) return
@@ -206,7 +279,7 @@ function BackupEditor({
         setMessage('Selección cancelada o archivo vacío.')
         return
       }
-      const parsed = importBackupJson(content)
+      const parsed = validateBackupContent(content)
       if (!parsed.ok) {
         setError(true)
         setMessage(parsed.error)
@@ -214,7 +287,11 @@ function BackupEditor({
       }
       setSelected(content)
       setError(false)
-      setMessage('El archivo está listo para restaurar.')
+      setMessage(
+        isMultiProfileBackupJson(content)
+          ? 'El respaldo unificado (Personal y Negocio) está listo para restaurar.'
+          : 'El archivo está listo para restaurar.',
+      )
     } catch (cause) {
       setError(true)
       setMessage(describeBackupFileError(cause, 'read'))
@@ -259,7 +336,16 @@ function BackupEditor({
     const importing = action === 'import' || action === 'manual'
     const content = action === 'manual' ? json : selected
     setSection(action === 'manual' ? 'manual' : action === 'import' ? 'file' : 'danger')
-    const parsed = importing ? importBackupJson(content) : undefined
+    const isBundle = importing && isMultiProfileBackupJson(content)
+    const parsedBundle = isBundle ? importMultiProfileBackupJson(content) : undefined
+    const parsed = importing && !isBundle ? importBackupJson(content) : undefined
+    if (parsedBundle && !parsedBundle.ok) {
+      hapticNotification('error')
+      setError(true)
+      setMessage(parsedBundle.error)
+      setConfirmation(null)
+      return
+    }
     if (parsed && !parsed.ok) {
       hapticNotification('error')
       setError(true)
@@ -274,7 +360,56 @@ function BackupEditor({
       setMessage('')
       return
     }
-    if (parsed) {
+    if (parsedBundle?.ok) {
+      if (!baseStore) {
+        hapticNotification('error')
+        setError(true)
+        setMessage('No se pudo acceder al almacenamiento de perfiles.')
+        setConfirmation(null)
+        return
+      }
+      const recurrenceBase = createMMKVStore('sanquincena.recurrence')
+      for (const pid of parsedBundle.profileIds) {
+        if (pid === activeProfile) continue
+        const entry = parsedBundle.profiles[pid]
+        if (!entry) continue
+        const scoped = createProfileScopedStore(baseStore, pid)
+        saveFinancialState(scoped, entry.parsed.state)
+        if (entry.parsed.preferences !== undefined) {
+          savePreferences(scoped, entry.parsed.preferences)
+        }
+        if (entry.parsed.profileName !== undefined) {
+          saveProfileName(scoped, entry.parsed.profileName)
+        }
+        if (entry.parsed.recurrence !== undefined) {
+          saveRecurrenceDocument(
+            createProfileScopedStore(recurrenceBase, pid, [RECURRENCE_KEY]),
+            entry.parsed.recurrence,
+          )
+        }
+      }
+      let nextRegistry = loadProfileRegistry(baseStore)
+      for (const pid of parsedBundle.profileIds) {
+        nextRegistry = enableProfile(nextRegistry, pid, false)
+      }
+      saveProfileRegistry(baseStore, nextRegistry)
+      reloadProfileRegistry()
+
+      const currentEntry = parsedBundle.profiles[activeProfile]
+      if (currentEntry) {
+        const result = importBackup(currentEntry.rawJson)
+        if (!result.ok) {
+          hapticNotification('error')
+          setError(true)
+          setMessage(result.error)
+          setConfirmation(null)
+          return
+        }
+      } else {
+        switchProfile(parsedBundle.activeProfile)
+      }
+      notifyProfileNameChanged()
+    } else if (parsed) {
       const result = importBackup(content)
       if (!result.ok) {
         hapticNotification('error')
@@ -307,7 +442,12 @@ function BackupEditor({
       message === 'Archivo de respaldo guardado.' ||
       message === 'Archivo original de recuperación guardado sin cambios.' ||
       message === 'El archivo está listo para restaurar.' ||
+      message === 'El respaldo unificado (Personal y Negocio) está listo para restaurar.' ||
       message.startsWith('Archivo CSV guardado ('))
+  const confirmContent = confirmation === 'manual' ? json : selected
+  const confirmingMultiProfile =
+    (confirmation === 'import' || confirmation === 'manual') &&
+    isMultiProfileBackupJson(confirmContent)
   const feedback = message ? (
     <InlineNotice message={message} tone={error ? 'error' : success ? 'success' : 'neutral'} />
   ) : null
@@ -316,7 +456,9 @@ function BackupEditor({
       <Text {...typography.bodyMd} color={colors.onSurface}>
         {confirmation === 'reset'
           ? '¿Borrar todos tus datos, incluidas las conversaciones, los comprobantes y los archivos, y volver al inicio?'
-          : '¿Restaurar este respaldo? Se reemplazarán tus datos financieros y se borrarán tus conversaciones, comprobantes y mensajes de la bandeja. También se restablecerán los ajustes de captura.'}
+          : confirmingMultiProfile
+            ? '¿Restaurar este respaldo unificado? Se reemplazarán los datos financieros de ambos perfiles (Personal y Negocio) y se limpiarán las conversaciones y cachés locales.'
+            : '¿Restaurar este respaldo? Se reemplazarán tus datos financieros y se borrarán tus conversaciones, comprobantes y mensajes de la bandeja. También se restablecerán los ajustes de captura.'}
       </Text>
       <View layout={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button
@@ -409,6 +551,15 @@ function BackupEditor({
             imágenes de QR ni archivos de documentos del vehículo. Los datos financieros pueden
             conservar referencias a archivos, pero el JSON no contiene esos archivos.
           </Text>
+          {hasBothProfiles ? (
+            <SegmentedControl<BackupScope>
+              options={BACKUP_SCOPE_OPTIONS}
+              value={backupScope}
+              onChange={setBackupScope}
+              variant="tonal"
+              fullWidth
+            />
+          ) : null}
           <Button
             title="Guardar respaldo"
             variant="secondary"
