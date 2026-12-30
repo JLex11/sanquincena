@@ -1,26 +1,50 @@
 import { Reminders } from 'app-reminders'
 import { useNavigation } from 'nitro-ui-navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReminderAction } from '../domain/reminders'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { buildBusinessPayrollReminders } from '../domain/businessPayroll/reminders'
+import { buildCommitments } from '../domain/commitments'
+import { resolvePayCycle } from '../domain/payCycle'
+import { projectCashFlow } from '../domain/projection'
+import {
+  buildReminderPlan,
+  mergeReminderPlans,
+  type Reminder,
+  type ReminderAction,
+} from '../domain/reminders'
 import { isVehicleDocumentKind } from '../domain/vehicleDocuments'
 import { markExplicitSubPageNavigation, tabHomeTarget } from '../navigation/tabReset'
 import type { RootStackParamList, StackNavigationProp } from '../navigation/types'
+import { createProfileScopedStore } from '../storage/profileRepository'
+import { loadFinancialState, loadPreferences, loadProfileName } from '../storage/repository'
 import { afterFirstPaint } from './afterFirstPaint'
-import { useReminderPlan, useTodayISO } from './financialSelectors'
 import {
-  consumePendingPersonalReminder,
-  setPendingPersonalReminder,
-  useActiveProfileId,
+  useFinancialPreferences,
+  useFinancialState,
+  useProfileName,
+  useReminderPlan,
+  useStateRevision,
+  useTodayISO,
+} from './financialSelectors'
+import {
+  consumePendingProfileReminder,
+  setPendingProfileReminder,
   useProfileActions,
+  useProfileBaseStore,
+  useProfileRegistry,
 } from './ProfileStore'
 
 const LINK_DELAY_MS = 180
 
-/** Keeps the native alarm plan in sync and routes the notification deep link. */
+/** Keeps the native alarm plan in sync across both profiles and routes deep links. */
 export function ReminderSync() {
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const plan = useReminderPlan()
-  const activeProfile = useActiveProfileId()
+  const state = useFinancialState()
+  const preferences = useFinancialPreferences()
+  const profileName = useProfileName()
+  const stateRevision = useStateRevision()
+  const { activeProfile, enabledProfiles } = useProfileRegistry()
+  const baseStore = useProfileBaseStore()
   const { switchProfile } = useProfileActions()
   const todayISO = useTodayISO()
   const [reminders] = useState(() => new Reminders())
@@ -28,8 +52,19 @@ export function ReminderSync() {
   const openLink = useCallback(
     (link: string) => {
       if (link.length === 0) return
+      if (link === 'business:payroll') {
+        if (activeProfile !== 'business') {
+          setPendingProfileReminder({ targetProfile: 'business', kind: 'link', link })
+          switchProfile('business')
+          return
+        }
+        setTimeout(() => {
+          navigation.navigate('CorridaNominaSheet')
+        }, LINK_DELAY_MS)
+        return
+      }
       if (activeProfile !== 'personal') {
-        setPendingPersonalReminder({ kind: 'link', link })
+        setPendingProfileReminder({ targetProfile: 'personal', kind: 'link', link })
         switchProfile('personal')
         return
       }
@@ -99,7 +134,7 @@ export function ReminderSync() {
       if (action.type !== 'mark_paid' || typeof action.occurrenceKey !== 'string') return false
       if (action.occurrenceKey.length === 0) return false
       if (activeProfile !== 'personal') {
-        setPendingPersonalReminder({ kind: 'action', raw })
+        setPendingProfileReminder({ targetProfile: 'personal', kind: 'action', raw })
         switchProfile('personal')
         return true
       }
@@ -120,13 +155,11 @@ export function ReminderSync() {
   )
 
   const handleOpened = useCallback(() => {
-    if (activeProfile === 'personal') {
-      const pending = consumePendingPersonalReminder()
-      if (pending) {
-        if (pending.kind === 'action') openAction(pending.raw)
-        else openLink(pending.link)
-        return
-      }
+    const pending = consumePendingProfileReminder(activeProfile)
+    if (pending) {
+      if (pending.kind === 'action') openAction(pending.raw)
+      else openLink(pending.link)
+      return
     }
     try {
       const rawAction = reminders.takeOpenedAction()
@@ -158,18 +191,108 @@ export function ReminderSync() {
     }
   }, [handleOpened, reminders])
 
+  const mergedPlan = useMemo(() => {
+    if (stateRevision < 0) return { enabled: false, reminders: [] as Reminder[] }
+
+    let personalEnabled = false
+    let personalReminders: Reminder[] = []
+    if (activeProfile === 'personal') {
+      personalEnabled = plan.enabled
+      personalReminders = plan.enabled ? plan.reminders : []
+    } else if (enabledProfiles.includes('personal') && baseStore) {
+      try {
+        const scoped = createProfileScopedStore(baseStore, 'personal')
+        const personalPrefs = loadPreferences(scoped)
+        if (personalPrefs.remindersEnabled) {
+          personalEnabled = true
+          const personalState = loadFinancialState(scoped, todayISO)
+          if (personalState.initialized) {
+            const cycle = resolvePayCycle(personalState, personalPrefs.payCycleDays, todayISO)
+            const projection = projectCashFlow(personalState, {
+              startDateISO: todayISO,
+              horizonDays: 35,
+            })
+            const commitments = buildCommitments(projection.timelineEvents, todayISO)
+            personalReminders = buildReminderPlan({
+              state: personalState,
+              cycle,
+              commitments,
+              projection,
+              todayISO,
+              enabled: true,
+              hideAmounts: personalPrefs.hideAmountsInNotifications ?? false,
+            })
+          }
+        }
+      } catch {
+        // Best-effort read of the inactive profile.
+      }
+    }
+
+    let businessEnabled = false
+    let businessReminders: Reminder[] = []
+    if (activeProfile === 'business') {
+      businessEnabled = preferences.remindersEnabled ?? false
+      if (businessEnabled) {
+        businessReminders = buildBusinessPayrollReminders({
+          state,
+          todayISO,
+          enabled: true,
+          hideAmounts: preferences.hideAmountsInNotifications ?? false,
+          businessName: profileName,
+        })
+      }
+    } else if (enabledProfiles.includes('business') && baseStore) {
+      try {
+        const scoped = createProfileScopedStore(baseStore, 'business')
+        const bizPrefs = loadPreferences(scoped)
+        if (bizPrefs.remindersEnabled) {
+          businessEnabled = true
+          const bizState = loadFinancialState(scoped, todayISO)
+          const bizName = loadProfileName(scoped)
+          businessReminders = buildBusinessPayrollReminders({
+            state: bizState,
+            todayISO,
+            enabled: true,
+            hideAmounts: bizPrefs.hideAmountsInNotifications ?? false,
+            businessName: bizName,
+          })
+        }
+      } catch {
+        // Best-effort read of the inactive profile.
+      }
+    }
+
+    const enabled = personalEnabled || businessEnabled
+    return {
+      enabled,
+      reminders: enabled ? mergeReminderPlans(personalReminders, businessReminders) : [],
+    }
+  }, [
+    activeProfile,
+    baseStore,
+    enabledProfiles,
+    plan.enabled,
+    plan.reminders,
+    preferences.hideAmountsInNotifications,
+    preferences.remindersEnabled,
+    profileName,
+    state,
+    stateRevision,
+    todayISO,
+  ])
+
   const lastSentPlanRef = useRef<string | null>(null)
   const syncedOnceRef = useRef(false)
   useEffect(() => {
-    if (activeProfile !== 'personal') return
     const syncPlan = () => {
       try {
         if (!reminders.isSupported()) return
-        const key = plan.enabled ? JSON.stringify(plan.reminders) : ''
-        // Dedupe by content: state commits that leave the plan untouched
+        const key = mergedPlan.enabled ? JSON.stringify(mergedPlan.reminders) : ''
+        // Dedupe by content: state commits that leave the merged plan untouched
         // must not re-cross the bridge (native cancelAll + reschedule).
         if (key === lastSentPlanRef.current) return
-        if (!plan.enabled) {
+        if (!mergedPlan.enabled) {
           reminders.cancelAll()
         } else {
           reminders.sync(key)
@@ -189,7 +312,7 @@ export function ReminderSync() {
       syncedOnceRef.current = true
       syncPlan()
     })
-  }, [activeProfile, plan.enabled, plan.reminders, reminders])
+  }, [mergedPlan.enabled, mergedPlan.reminders, reminders])
 
   return null
 }

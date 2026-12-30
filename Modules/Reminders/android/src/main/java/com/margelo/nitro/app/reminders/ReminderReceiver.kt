@@ -83,6 +83,7 @@ class ReminderReceiver : BroadcastReceiver() {
       when (deepLink) {
         "deudas" -> "Ver deuda"
         "hoy" -> "Ver hoy"
+        "business:payroll" -> "Ver nómina"
         else -> "Ver plan"
       }
     builder.addAction(android.R.drawable.ic_menu_view, viewTitle, viewPending)

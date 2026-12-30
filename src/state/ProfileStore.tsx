@@ -177,6 +177,10 @@ export function useActiveProfileId(): ProfileId {
   return ctx?.activeProfile ?? 'personal'
 }
 
+export function useProfileBaseStore(): SyncKeyValueStore | undefined {
+  return useContext(ProfileStoreContext)?.baseStore
+}
+
 export function useProfileActions(): ProfileActions {
   const ctx = useContext(ProfileStoreContext)
   if (!ctx) {
@@ -231,18 +235,23 @@ export function consumePendingPostSwitchRoute(): 'BandejaSheet' | undefined {
   return next
 }
 
-export type PendingPersonalReminder =
-  | { kind: 'link'; link: string }
-  | { kind: 'action'; raw: string }
+export type PendingProfileReminder =
+  | { targetProfile: ProfileId; kind: 'link'; link: string }
+  | { targetProfile: ProfileId; kind: 'action'; raw: string }
 
-let pendingPersonalReminder: PendingPersonalReminder | undefined
+let pendingProfileReminder: PendingProfileReminder | undefined
 
-export function setPendingPersonalReminder(item: PendingPersonalReminder): void {
-  pendingPersonalReminder = item
+export function setPendingProfileReminder(item: PendingProfileReminder): void {
+  pendingProfileReminder = item
 }
 
-export function consumePendingPersonalReminder(): PendingPersonalReminder | undefined {
-  const next = pendingPersonalReminder
-  pendingPersonalReminder = undefined
+export function consumePendingProfileReminder(
+  activeProfile: ProfileId,
+): PendingProfileReminder | undefined {
+  if (!pendingProfileReminder || pendingProfileReminder.targetProfile !== activeProfile) {
+    return undefined
+  }
+  const next = pendingProfileReminder
+  pendingProfileReminder = undefined
   return next
 }

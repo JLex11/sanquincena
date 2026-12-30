@@ -7,7 +7,7 @@ import { isVehicleDocumentKind, VEHICLE_EXPENSE_KIND_LABELS } from './vehiclePre
 
 export type ReminderKind = 'payday' | 'payment_due' | 'card_cutoff' | 'floor_breach' | 'closing'
 
-export type ReminderDeepLink = 'hoy' | 'plan' | 'deudas'
+export type ReminderDeepLink = 'hoy' | 'plan' | 'deudas' | 'business:payroll'
 
 /**
  * Native delivery priority. Only today's and overdue payments are `high`:
@@ -310,6 +310,22 @@ export function buildReminderPlan(input: ReminderPlanInput): Reminder[] {
   }
 
   return reminders
+    .sort((a, b) => {
+      if (a.dateISO !== b.dateISO) return a.dateISO < b.dateISO ? -1 : 1
+      return KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
+    })
+    .slice(0, 20)
+}
+
+/** Merges personal and business reminders, deduplicated by id, sorted and capped at 20. */
+export function mergeReminderPlans(
+  personal: readonly Reminder[],
+  business: readonly Reminder[],
+): Reminder[] {
+  const byId = new Map<string, Reminder>()
+  for (const item of personal) byId.set(item.id, item)
+  for (const item of business) byId.set(item.id, item)
+  return [...byId.values()]
     .sort((a, b) => {
       if (a.dateISO !== b.dateISO) return a.dateISO < b.dateISO ? -1 : 1
       return KIND_ORDER[a.kind] - KIND_ORDER[b.kind]
