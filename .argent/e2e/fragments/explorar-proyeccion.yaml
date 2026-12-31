@@ -1,0 +1,6 @@
+version: 3
+requires: { platform: android }
+steps:
+  - await: { idle: true }
+  - swipe: { from: { x: 0.82, y: 0.695 }, by: { x: -0.64 }, duration: 850 }
+  - await: { idle: true }

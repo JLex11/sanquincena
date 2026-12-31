@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext } from 'react'
 import type { PayrollPeriodDescriptor } from '../domain/businessPayroll/periods'
 import type {
   BusinessPayrollSettings,
@@ -716,18 +716,38 @@ export function usePayCycle(): ResolvedPayCycle {
   return getPayCycle(state, preferences.payCycleDays, todayISO)
 }
 
-/** One number for Hoy, the assistant and notifications. */
+// Share derivations across mounted screens without keeping old profiles alive.
+// A frozen tab can still read its own snapshot without evicting the live one.
+export function memoizeFinancialSelector<Args extends unknown[], Result>(
+  derive: (state: FinancialState, ...args: Args) => Result,
+) {
+  const entries = new WeakMap<FinancialState, { args: Args; value: Result }>()
+  return (state: FinancialState, ...args: Args): Result => {
+    const cached = entries.get(state)
+    if (
+      cached &&
+      cached.args.length === args.length &&
+      args.every((arg, index) => Object.is(arg, cached.args[index]))
+    ) {
+      return cached.value
+    }
+    const value = derive(state, ...args)
+    entries.set(state, { args, value })
+    return value
+  }
+}
+
+const getPocketAvailability = memoizeFinancialSelector(pocketAvailability)
+
 export function usePocketAvailability() {
   const state = useFinancialState()
   const today = useTodayISO()
   const commitments = useCommitments()
   const until = usePayCycle().nextPaydayISO
-  return useMemo(
-    () => pocketAvailability(state, commitments, today, until),
-    [state, commitments, today, until],
-  )
+  return getPocketAvailability(state, commitments, today, until)
 }
 
+/** One number for Hoy, the assistant and notifications. */
 export function useSafeToSpend(): SafeToSpendResult {
   const state = useFinancialState()
   const projection = useProjection()
@@ -769,11 +789,8 @@ export function useActiveVehicle(): Vehicle | undefined {
   return activeVehicle(useVehicles())
 }
 
-export function useVehicleSummary(): VehicleSummary | null {
-  const cycle = usePayCycle()
-  const state = useFinancialState()
-  const todayISO = useTodayISO()
-  return useMemo(() => {
+const getVehicleSummary = memoizeFinancialSelector(
+  (state, todayISO: string, cycle: ResolvedPayCycle) => {
     const vehicle = activeVehicle(state.vehicles)
     if (vehicle === undefined) return null
     return buildVehicleSummary({
@@ -789,7 +806,14 @@ export function useVehicleSummary(): VehicleSummary | null {
       exceptions: state.exceptions,
       todayISO,
     })
-  }, [state, todayISO, cycle])
+  },
+)
+
+export function useVehicleSummary(): VehicleSummary | null {
+  const cycle = usePayCycle()
+  const state = useFinancialState()
+  const todayISO = useTodayISO()
+  return getVehicleSummary(state, todayISO, cycle)
 }
 
 export interface ClosingView {

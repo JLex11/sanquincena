@@ -13,35 +13,42 @@ export function ChartColumns({
   count,
   indexAt = columnIndexAt,
   onSelect,
+  onDrag,
+  onRelease,
   children,
 }: {
   count: number
   indexAt?: typeof columnIndexAt
   onSelect: (index: number) => void
+  /** Native cursor movement can run between discrete column changes. */
+  onDrag?: (x: number, width: number) => void
+  onRelease?: () => void
   children: ReactNode
 }) {
   const track = useRef<ViewRef | null>(null)
-  const latest = useRef({ count, onSelect, indexAt })
-  latest.current = { count, onSelect, indexAt }
+  const latest = useRef({ count, onSelect, indexAt, onDrag, onRelease })
+  latest.current = { count, onSelect, indexAt, onDrag, onRelease }
   const pan = useMemo(() => {
     const gesture = new PanGestureRecognizer()
+    let width = 0
     gesture.gestureRecognizerShouldBegin = (recognizer, view) => {
       const { x, y } = recognizer.translation(view)
       return latest.current.count > 1 && Math.abs(x) > Math.abs(y)
     }
     gesture.onPan = (recognizer, view) => {
-      if (
-        recognizer.state !== GestureRecognizerState.Began &&
-        recognizer.state !== GestureRecognizerState.Changed
-      )
-        return
       const current = latest.current
-      const index = current.indexAt(
-        recognizer.locationInAttachedView().x,
-        view.getFrame().width,
-        current.count,
-      )
-      if (index !== null) current.onSelect(index)
+      const state = recognizer.state
+      if (state !== GestureRecognizerState.Began && state !== GestureRecognizerState.Changed) {
+        if (width > 0) current.onRelease?.()
+        width = 0
+        return
+      }
+      if (state === GestureRecognizerState.Began || !width) width = view.getFrame().width
+      const x = recognizer.locationInAttachedView().x
+      const index = current.indexAt(x, width, current.count)
+      if (index === null) return
+      current.onDrag?.(x, width)
+      current.onSelect(index)
     }
     return gesture
   }, [])

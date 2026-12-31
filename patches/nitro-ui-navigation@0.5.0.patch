@@ -95,7 +95,7 @@ index 2a0023b4dd77ffa14bec59ab2cd2d76bc5f9a027..356ff9c5f35f24be2e3e16c7f6de771b
      nativeState.setBackgroundColor(ViewState.argbToColor(argb))
    }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
-index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c83491a6ea 100644
+index 55b13fcb840b4628175df882ef69dc7fa9d548c5..c1ce0d29254d466a27b00b2415e810e3a3870720 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 @@ -1,5 +1,6 @@
@@ -135,6 +135,15 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      return PredictiveBackPreview(content, outgoingView, incomingView, backEvent, swipeEdge, transition)
    }
  
+@@ -453,7 +459,7 @@ private constructor(
+       } else {
+         null
+       }
+-    if (animated && content.isAttachedToWindow)
++    if (animated && previous != null && content.isAttachedToWindow)
+       transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
+     for (fragment in manager.fragments) {
+       if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
 @@ -537,6 +543,15 @@ private constructor(
      val destinationName = destination.transitionName ?: return null
      transaction.addSharedElement(source, destinationName)
@@ -152,10 +161,10 @@ index 55b13fcb840b4628175df882ef69dc7fa9d548c5..843914d64e26337ab8c068e898b841c8
      val transform = ChangeTransform()
      transition.addTransition(bounds)
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0f926d221 100644
+index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..7a2b81c957f4eaf60372d4f0679052b2023038f4 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationTabs.kt
-@@ -1,24 +1,33 @@
+@@ -1,27 +1,35 @@
  package com.margelo.nitro.navigation
 
  import android.content.Context
@@ -185,12 +194,32 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
 -  private val container: LinearLayout,
 +  private val container: FrameLayout,
    private val content: FragmentContainerView,
-+  private val barContainer: LinearLayout,
-+  private val topGradient: View,
-   private var bar: BottomNavigationView,
+-  private var bar: BottomNavigationView,
    override val nativeState: ViewState,
  ) : HybridNavigationTabsSpec(), NativeView, ViewOperations by nativeState, ActivityAttachment {
-@@ -72,6 +81,17 @@ private constructor(
++  private var barContainer: LinearLayout? = null
++  private var bar: BottomNavigationView? = null
+   private var boundFragment: NitroFragment? = null
+   // A fragment that is removed and added again has a new Lifecycle, which is the one to follow.
+   private var boundLifecycle: Lifecycle? = null
+@@ -48,7 +56,6 @@ private constructor(
+   init {
+     AndroidHost.register(this)
+     nativeState.bind(this)
+-    listenToBar()
+     // A split moves a screen to another of its stacks by removing its fragment and adding it again. Tabs inside that screen then start over with it.
+     container.addOnAttachStateChangeListener(
+       object : View.OnAttachStateChangeListener {
+@@ -62,7 +69,7 @@ private constructor(
+     )
+   }
+
+-  private fun listenToBar() {
++  private fun listenToBar(bar: BottomNavigationView) {
+     bar.setOnItemSelectedListener { item ->
+       if (!selectingFromCode) {
+         selected = item.itemId
+@@ -72,6 +79,17 @@ private constructor(
        }
        true
      }
@@ -208,30 +237,37 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
    }
 
    override fun attachTo(parent: HybridViewControllerSpec) {
-@@ -95,9 +115,11 @@ private constructor(
+@@ -95,11 +113,9 @@ private constructor(
 
    // Switching dark mode recreates the Activity but keeps these tabs, so the bar is built again from the new theme.
    override fun onActivityAttached(activity: FragmentActivity) {
 -    val replacement = makeBar(AndroidHost.context)
 -    container.removeView(bar)
 -    container.addView(replacement, bar.layoutParams)
-+    val context = AndroidHost.context
-+    topGradient.background = makeTopGradient(context)
-+    val replacement = makeBar(context)
-+    barContainer.removeView(bar)
-+    barContainer.addView(replacement, bar.layoutParams)
-     bar = replacement
-     listenToBar()
+-    bar = replacement
+-    listenToBar()
++    barContainer?.let { container.removeView(it) }
++    barContainer = null
++    bar = null
      updateMenu()
-@@ -179,6 +201,7 @@ private constructor(
+     bindFragment()
+   }
+@@ -179,6 +195,14 @@ private constructor(
    }
 
    private fun updateMenu() {
-+    barContainer.visibility = if (screens.firstOrNull()?.headerShown == false) View.GONE else View.VISIBLE
++    // A custom dock owns selection through selectedIndex. Do not inflate a
++    // hidden Material menu every time a screen is appended during startup.
++    if (screens.firstOrNull()?.headerShown != true) {
++      barContainer?.visibility = View.GONE
++      return
++    }
++    val bar = this.bar ?: createBar()
++    barContainer?.visibility = View.VISIBLE
      val menu = bar.menu
      // Adding or removing an item inflates every item view again, so keep the existing items
      // (item IDs are tab indices) and only update their title, icon and badge.
-@@ -187,6 +210,9 @@ private constructor(
+@@ -187,18 +211,22 @@ private constructor(
        val title = screen.title ?: ""
        val item = menu.findItem(index) ?: menu.add(Menu.NONE, index, index, title)
        if (item.title != title) item.title = title
@@ -239,9 +275,24 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
 +        item.contentDescription = title
 +      }
        if (item.icon !== screen.tabBarIconDrawable) item.icon = screen.tabBarIconDrawable
-       updateBadge(index, screen.tabBarBadge)
+-      updateBadge(index, screen.tabBarBadge)
++      updateBadge(bar, index, screen.tabBarBadge)
      }
-@@ -234,23 +260,87 @@ private constructor(
+     updateBarSelection()
+   }
+
+-  private fun updateBadge(itemId: Int, badge: String?) {
++  private fun updateBadge(bar: BottomNavigationView, itemId: Int, badge: String?) {
+     if (badge == null) bar.removeBadge(itemId)
+     else bar.getOrCreateBadge(itemId).text = badge
+   }
+
+   private fun updateBarSelection() {
++    val bar = this.bar ?: return
+     selectingFromCode = true
+     bar.selectedItemId = selected
+     selectingFromCode = false
+@@ -234,23 +262,94 @@ private constructor(
    companion object : HybridNavigationTabsSpec.Companion {
      override fun constructor(): HybridNavigationTabs {
        val context = AndroidHost.context
@@ -255,6 +306,12 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
 +        FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
        root.addView(content, contentLayout)
 +
++      val state = ViewState(root)
++      return HybridNavigationTabs(root, content, state)
++    }
++
++    private fun HybridNavigationTabs.createBar(): BottomNavigationView {
++      val context = AndroidHost.context
 +      val barContainer = LinearLayout(context)
 +      barContainer.orientation = LinearLayout.VERTICAL
 +      val topGradient = View(context).apply {
@@ -271,6 +328,8 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
        val barLayout =
          LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 -      root.addView(bar, barLayout)
+-      val state = ViewState(root)
+-      return HybridNavigationTabs(root, content, bar, state)
 +      barContainer.addView(bar, barLayout)
 +
 +      val barContainerLayout =
@@ -279,11 +338,11 @@ index 800bdfacee8b0420eda6e148b4ebd39a4ac08869..1ff4396f2a9bc9ebf16048ff009748d0
 +          ViewGroup.LayoutParams.WRAP_CONTENT,
 +          Gravity.BOTTOM,
 +        )
-+      root.addView(barContainer, barContainerLayout)
-+
-       val state = ViewState(root)
--      return HybridNavigationTabs(root, content, bar, state)
-+      return HybridNavigationTabs(root, content, barContainer, topGradient, bar, state)
++      container.addView(barContainer, barContainerLayout)
++      this.barContainer = barContainer
++      this.bar = bar
++      listenToBar(bar)
++      return bar
 +    }
 +
 +    private fun isDarkMode(context: Context): Boolean {

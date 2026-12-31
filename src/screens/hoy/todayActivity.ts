@@ -1,5 +1,5 @@
 import type { Commitment } from '../../domain/commitments'
-import { ledgerPrimaryPocketId } from '../../domain/ledger'
+import { ledgerEntriesInRange, ledgerPrimaryPocketId, reversedLedgerIds } from '../../domain/ledger'
 import type { ResolvedPayCycle } from '../../domain/payCycle'
 import { normalizeDebtorKey } from '../../domain/receivable'
 import { receivableEffect } from '../../domain/receivableEffect'
@@ -76,6 +76,9 @@ export function todayAgenda(
     ) {
       salary = item
     } else if (upcoming.length < 3) upcoming.push(item)
+    // Estimated cycles have no cutoff to probe for "later". A salary, if
+    // present, still has to be found even after the three visible bills.
+    if (upcoming.length === 3 && cycle.source === 'estimated' && (!cycle.ruleId || salary)) break
   }
   return { salary, upcoming, later }
 }
@@ -86,14 +89,15 @@ export function todayActivity(
   commitments: readonly Commitment[],
   todayISO: string,
 ) {
-  const ledger = state.ledger ?? []
-  const reversed = new Set<string>()
+  // Reuse the monthly index already built for available cash. Reversals can
+  // be posted outside the day, so their lookup must cover the whole ledger.
+  const ledger = ledgerEntriesInRange(state, todayISO, todayISO)
+  const reversed = reversedLedgerIds(state)
   const rows: { commitment: Commitment; account: string; debtorKey?: string }[] = []
   const seen = new Set<string>()
   for (let i = ledger.length - 1; i >= 0 && rows.length < 3; i--) {
     const entry = ledger[i]!
-    if (entry.reversesId) reversed.add(entry.reversesId)
-    if (entry.effectiveDateISO !== todayISO || reversed.has(entry.id)) continue
+    if (reversed.has(entry.id)) continue
     const receivable = receivableActivity(state, entry)
     if (receivable) {
       if (!entry.amount || !entry.cashAffected) continue

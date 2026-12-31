@@ -32,7 +32,8 @@ import {
 import { formatCOP, formatSpanishDate } from '../domain/format'
 import type { DailyProjectionPoint } from '../domain/types'
 import { hapticImpact, hapticSelection } from '../native/haptics'
-import { useTheme } from '../theme/tokens'
+import { motion as baseMotion, useTheme } from '../theme/tokens'
+import { ChartLight, type ChartLightHandle } from './ChartLight'
 import { chartAnnotations, type ScenarioOverlay } from './chartAnnotations'
 import {
   type ChartRange,
@@ -41,7 +42,7 @@ import {
   lerpChartRange,
   zoomWindowDays,
 } from './chartGeometry'
-import { chartScrubIndex, chartStripTargets } from './chartScrub'
+import { chartScrubIndex, chartStripTargets, crossesLandmark } from './chartScrub'
 import { useAdaptiveLayout } from './ui/Adaptive'
 import { useAccessibility } from './ui/useAccessibility'
 
@@ -66,8 +67,9 @@ export interface ProjectionChartProps {
   liquidityFloor: number
   horizonDays: 90 | 365
   onScrubChange?: (readout: ChartScrubReadout | null) => void
-  /** Fires the scrub policy (light on enter, selection per point) itself.
-   * Screens that already handle it through onScrubChange keep it off. */
+  /** Restore the pinned date when a temporary drag preview ends. */
+  previewOnDrag?: boolean
+  /** Screens that already handle haptics through onScrubChange keep this off. */
   hapticCues?: boolean
   scrubResetToken?: number
   width?: number
@@ -246,6 +248,7 @@ export const ProjectionChart = memo(function ProjectionChart({
   scenarioOverlay,
   horizonDays,
   onScrubChange,
+  previewOnDrag = false,
   hapticCues = false,
   scrubResetToken = 0,
   width: propWidth,
@@ -472,6 +475,8 @@ export const ProjectionChart = memo(function ProjectionChart({
   stripTargetsRef.current = stripTargets
 
   const scrubGuideRef = useRef<ViewRef | null>(null)
+  const light = useRef<ChartLightHandle | null>(null)
+  const preview = useRef<{ pinned: number | null; lastCue: number } | null>(null)
   const scrubDotRef = useRef<ViewRef | null>(null)
   const simDotRef = useRef<ViewRef | null>(null)
 
@@ -498,7 +503,7 @@ export const ProjectionChart = memo(function ProjectionChart({
 
   const activeIdxRef = useRef<number | null>(null)
 
-  const applyScrubIndex = useCallback((nextIndex: number | null) => {
+  const applyScrubIndex = useCallback((nextIndex: number | null, cue = true) => {
     // Indices address the target series; while the horizon zoom interpolates
     // between series those indices do not map to the drawn coordinates yet.
     if (zoomFrameRef.current !== null) return
@@ -542,8 +547,7 @@ export const ProjectionChart = memo(function ProjectionChart({
       total: pt.total,
       simulatedTotal: simPt?.total,
     })
-    if (hapticCuesRef.current) {
-      // Entering the scrub is one light cue; each new point is a selection.
+    if (cue && hapticCuesRef.current) {
       if (previousIndex === null) hapticImpact('light')
       else if (previousIndex !== clamped) hapticSelection()
     }
@@ -554,6 +558,8 @@ export const ProjectionChart = memo(function ProjectionChart({
   // biome-ignore lint/correctness/useExhaustiveDependencies: these deps are deliberate reset triggers for the scrub state
   useEffect(() => {
     const hadActiveScrub = activeIdxRef.current !== null
+    preview.current = null
+    light.current?.clear()
     activeIdxRef.current = null
     scrubGuideRef.current?.setHidden(true)
     scrubDotRef.current?.setHidden(true)
@@ -566,6 +572,7 @@ export const ProjectionChart = memo(function ProjectionChart({
     simulatedPoints,
     liquidityFloor,
     scrubResetToken,
+    previewOnDrag,
     horizonDays,
     colors,
     chartWidth,
@@ -675,6 +682,11 @@ export const ProjectionChart = memo(function ProjectionChart({
       panGesture.maximumNumberOfTouches = 1
       panGesture.gestureRecognizerShouldBegin = (recognizer, view) => {
         const t = recognizer.translation(view)
+        if (previewOnDrag) {
+          return (
+            !zoomFrameRef.current && pointsRef.current.length > 1 && Math.abs(t.x) > Math.abs(t.y)
+          )
+        }
         const vel = recognizer.velocity(view)
         return Math.abs(t.x) >= Math.abs(t.y) || Math.abs(vel.x) > Math.abs(vel.y)
       }
@@ -686,18 +698,45 @@ export const ProjectionChart = memo(function ProjectionChart({
           recognizer.state === GestureRecognizerState.Began ||
           recognizer.state === GestureRecognizerState.Changed
         ) {
-          const nextIdx = chartScrubIndex(
-            recognizer.locationInAttachedView().x,
-            PAD_X,
-            plotWRef.current,
-            pts.length,
-          )
-          if (nextIdx !== activeIdxRef.current) {
-            applyScrubIndex(nextIdx)
+          const x = recognizer.locationInAttachedView().x
+          if (!Number.isFinite(x)) return
+          const nextIdx = chartScrubIndex(x, PAD_X, plotWRef.current, pts.length)
+          const previous = activeIdxRef.current
+          if (previewOnDrag) {
+            if (recognizer.state === GestureRecognizerState.Began) {
+              preview.current = { pinned: previous, lastCue: performance.now() }
+              if (hapticCuesRef.current) hapticImpact('light')
+            }
+            const drag = preview.current
+            if (!drag) return
+            light.current?.move(x, plotWRef.current + PAD_X * 2)
+            if (nextIdx === previous) return
+            // Keep the tactile cooldown even when visual motion is disabled.
+            if (hapticCuesRef.current && previous !== null) {
+              const now = performance.now()
+              if (
+                now - drag.lastCue >= baseMotion.stateChange * 1000 &&
+                crossesLandmark(pts, previous, nextIdx, minimumIndex)
+              ) {
+                drag.lastCue = now
+                hapticSelection()
+              }
+            }
+          }
+          if (nextIdx !== previous) {
+            applyScrubIndex(nextIdx, !previewOnDrag)
           }
           return
         }
 
+        if (previewOnDrag) {
+          const drag = preview.current
+          if (!drag) return
+          preview.current = null
+          light.current?.clear()
+          if (activeIdxRef.current !== drag.pinned) applyScrubIndex(drag.pinned, false)
+          return
+        }
         if (
           (recognizer.state === GestureRecognizerState.Ended && annotationsRef.current !== null) ||
           recognizer.state === GestureRecognizerState.Cancelled ||
@@ -735,7 +774,7 @@ export const ProjectionChart = memo(function ProjectionChart({
         setStripRecognizers(createTapGestures())
       }
     }
-  }, [panGesture, stripRecognizers, applyScrubIndex])
+  }, [panGesture, stripRecognizers, applyScrubIndex, previewOnDrag, minimumIndex])
 
   useEffect(() => {
     return () => {
@@ -967,6 +1006,7 @@ export const ProjectionChart = memo(function ProjectionChart({
             )
           })}
         </Canvas>
+        {previewOnDrag && <ChartLight ref={light} tab="plan" />}
         {scenarioOverlay && geometry.showFloorLine ? (
           <View
             isUserInteractionEnabled={false}

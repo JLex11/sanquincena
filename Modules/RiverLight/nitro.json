@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "riverlight"
+  ],
+  "apple": {
+    "moduleName": "RiverLight"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "riverlight"
+    ],
+    "cxxLibName": "RiverLight"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

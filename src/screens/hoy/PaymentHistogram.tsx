@@ -1,10 +1,13 @@
-import { Text, View } from 'nitro-ui-renderer'
-import { memo, type ReactNode } from 'react'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { memo, type ReactNode, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { ChartColumn, ChartColumns } from '../../components/ChartColumns'
+import { ChartLight, type ChartLightHandle } from '../../components/ChartLight'
 import { useAccessibility } from '../../components/ui/useAccessibility'
+import { useAmountTransition } from '../../components/ui/useAmountTransition'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
+import { hapticImpact, hapticSelection } from '../../native/haptics'
 import { useTheme } from '../../theme/tokens'
 import type { PaymentDay, paymentHistogram } from './paymentHistogramModel'
 
@@ -135,10 +138,47 @@ export function PaymentHistogram({
   const { colors, spacing, typography, fonts, fontScale } = useTheme()
   const { days, peak, total } = model
   const last = days[days.length - 1]
-  const caption = selected
-    ? selected.dateISO === days[0].dateISO
+  // Dragging only previews the histogram. Taps still filter the agenda below it.
+  const [preview, setPreview] = useState<PaymentDay>()
+  const drag = useRef<{ day: PaymentDay; visited: Set<PaymentDay> } | null>(null)
+  const light = useRef<ChartLightHandle>(null)
+  const amountRef = useRef<ViewRef>(null)
+  const current = preview ?? selected
+  const amount = current?.amount ?? total
+  useAmountTransition(amountRef, amount, !preview)
+
+  const previewDay = (index: number) => {
+    const day = days[index]
+    if (!day || drag.current?.day === day) return
+    if (!drag.current) {
+      drag.current = { day, visited: new Set([day]) }
+      hapticImpact('light')
+    } else {
+      const { visited } = drag.current
+      if (
+        !visited.has(day) &&
+        (day.payday || day.breach || day.pocketShortfall || day.amount > 0)
+      ) {
+        hapticSelection()
+      }
+      visited.add(day)
+      drag.current.day = day
+    }
+    setPreview(day)
+  }
+  const release = useCallback(() => {
+    if (!drag.current) return
+    drag.current = null
+    light.current?.clear()
+    setPreview(undefined)
+  }, [])
+  useLayoutEffect(() => {
+    if (drag.current && !days.includes(drag.current.day)) release()
+  }, [days, release])
+  const caption = current
+    ? current.dateISO === days[0].dateISO
       ? 'Pagos de hoy'
-      : `Pagos del ${formatSpanishDate(selected.dateISO, 'short')}`
+      : `Pagos del ${formatSpanishDate(current.dateISO, 'short')}`
     : 'Próximos pagos'
   return (
     <View layout={{ gap: spacing.xs, paddingTop: spacing.sm }}>
@@ -154,22 +194,32 @@ export function PaymentHistogram({
         <Text {...typography.titleMd} color={colors.onSurfaceVariant}>
           {caption}
         </Text>
-        <Text {...typography.titleLg} color={colors.onSurface} font={fonts.tabularBold}>
-          {formatCOP(selected?.amount ?? total)}
-        </Text>
+        <View ref={amountRef}>
+          <Text {...typography.titleLg} color={colors.onSurface} font={fonts.tabularBold}>
+            {formatCOP(amount)}
+          </Text>
+        </View>
       </View>
-      <ChartColumns count={days.length} onSelect={(i) => onSelect(days[i].dateISO)}>
-        {days.map((day) => (
-          <DayColumn
-            key={day.dateISO}
-            day={day}
-            peak={peak}
-            selected={selected === day}
-            dimmed={!!selected && day !== selected}
-            onSelect={onSelect}
-          />
-        ))}
-      </ChartColumns>
+      <View layout={{ position: 'relative' }}>
+        <ChartLight ref={light} tab="hoy" />
+        <ChartColumns
+          count={days.length}
+          onSelect={previewDay}
+          onDrag={(x, width) => light.current?.move(x, width)}
+          onRelease={release}
+        >
+          {days.map((day) => (
+            <DayColumn
+              key={day.dateISO}
+              day={day}
+              peak={peak}
+              selected={current === day}
+              dimmed={!!current && day !== current}
+              onSelect={onSelect}
+            />
+          ))}
+        </ChartColumns>
+      </View>
       <View
         layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
       >

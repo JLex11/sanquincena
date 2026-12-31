@@ -1,0 +1,9 @@
+version: 3
+requires: { platform: android }
+steps:
+  - tap: { text: 'Ver desglose' }
+  - await: { visible: { text: 'Ocultar desglose' } }
+  - await: { idle: true }
+  - tap: { text: 'Ocultar desglose' }
+  - await: { visible: { text: 'Ver desglose' } }
+  - await: { idle: true }

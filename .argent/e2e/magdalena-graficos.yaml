@@ -1,0 +1,26 @@
+version: 3
+requires: { platform: android }
+# Ejemplo personal en MobileDev_API_35 vertical, con el desglose de Hoy cerrado.
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Próximos pagos' } }
+  - run: fragments/explorar-pagos.yaml
+  - await: { visible: { text: 'Próximos pagos' } }
+  - tap: { x: 0.39, y: 0.742 }
+  - await: { visible: { text: 'Ver todos' } }
+  - run: fragments/explorar-pagos.yaml
+  - await: { visible: { text: 'Ver todos' } }
+  - tap: { text: 'Ver todos' }
+  - await: { visible: { text: 'Próximos pagos' } }
+  - tap: { id: 'com.sanquincena:id/PlanTab' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-minimum' } }
+  - run: fragments/explorar-proyeccion.yaml
+  - await: { visible: { id: 'com.sanquincena:id/plan-minimum' } }
+  - tap: { id: 'com.sanquincena:id/plan-minimum' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-return-to-close' } }
+  - run: fragments/explorar-proyeccion.yaml
+  - await: { visible: { id: 'com.sanquincena:id/plan-return-to-close' } }
+  - tap: { id: 'com.sanquincena:id/plan-return-to-close' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-minimum' } }
+  - tap: { id: 'com.sanquincena:id/HoyTab' }
+  - await: { visible: { text: 'Próximos pagos' } }

@@ -18,8 +18,10 @@ import {
   sanitizeDecimalInput,
   TextField,
   ToggleSwitch,
+  useAdaptiveLayout,
 } from '../../components/ui'
 import { FormRow } from '../../components/ui/FormRow'
+import { useMovementLight } from '../../components/ui/MovementLight'
 import { captureHistory } from '../../domain/captureHistory'
 import { previewCardPurchaseImpact } from '../../domain/cardPurchase'
 import type { MovementDraft } from '../../domain/chat/types'
@@ -150,6 +152,7 @@ function MovementEditor({
 }: MovimientoFormSheetProps & { onReset: () => void }) {
   const state = useFinancialState()
   const availability = usePocketAvailability()
+  const illuminate = useMovementLight()
   const todayISO = useTodayISO()
   const {
     upsertRule,
@@ -160,7 +163,8 @@ function MovementEditor({
     editRecording,
     offerRecordingUndo,
   } = useFinancialActions()
-  const { colors, fonts, radii, spacing, typography } = useTheme()
+  const { colors, fonts, radii, spacing, typography, fontScale } = useTheme()
+  const { adaptive, usableHeight } = useAdaptiveLayout()
   const existing = state.rules.find((item) => item.id === route.params?.ruleId)
   const onceKey =
     existing?.frequency === 'once' ? `${existing.id}:${existing.startDateISO}` : undefined
@@ -770,6 +774,14 @@ function MovementEditor({
         : undefined,
     [markAsPaid, scheduled, state, kind, title, amount, effectivePocketId, start],
   )
+  const quickPocket = entry && markAsPaid && !scheduled && !duplicate ? paymentPocket : undefined
+  // Keep the amount field still when the first digit reveals the balance and funding warning.
+  const pinQuickAction = quickPocket && !adaptive && usableHeight >= 640 && fontScale <= 1.2
+  const preview = quickPocket
+    ? (changes[0] ?? pocketImpact(quickPocket, kind === 'income' ? amount : -amount))
+    : undefined
+  const quickWarning =
+    quickPocket && amount > 0 && !preview?.overdrawn ? fundingWarning(quickPocket.id) : undefined
   const paidStatusLabel = kind === 'income' ? 'Ya recibido' : 'Ya pagado'
   useEffect(() => {
     if (!canMarkPaid) setPaymentStatus('pending')
@@ -872,6 +884,7 @@ function MovementEditor({
         return
       }
       hapticNotification('success')
+      illuminate()
       clearDraft()
       navigation.goBack()
       return
@@ -919,6 +932,7 @@ function MovementEditor({
         reportErrors({ amount: payment.error ?? 'No se pudo registrar el pago.' })
         return
       }
+      illuminate()
       clearDraft()
       hapticNotification('success')
       navigation.goBack()
@@ -953,6 +967,7 @@ function MovementEditor({
         return
       }
       offerRecordingUndo(payment.occurrenceKey)
+      illuminate()
     } else {
       const savedRule = upsertRule({
         ...input,
@@ -1021,7 +1036,7 @@ function MovementEditor({
           ? `Solo el ${kind === 'expense' ? 'pago' : 'ingreso'} del ${formatSpanishDate(paidAt)}`
           : undefined
       }
-      footerPlacement="adaptive"
+      footerPlacement={pinQuickAction ? 'fixed' : 'adaptive'}
       title={
         showTemplatePicker
           ? '¿Qué vas a programar?'
@@ -1060,20 +1075,41 @@ function MovementEditor({
       footer={
         context === 'form' && !showTemplatePicker && !isTemplate ? (
           <View layout={{ gap: spacing.sm }}>
-            {changes.map(({ pocket, before, after, overdrawn }) => (
-              <Text
-                key={pocket.id}
-                color={overdrawn ? colors.error : colors.onSurfaceVariant}
-                {...typography.bodySm}
+            {quickPocket && preview ? (
+              <View
+                layout={{ minHeight: 2 * typography.bodySm.lineHeight, justifyContent: 'center' }}
               >
-                {[
-                  `${pocket.name} · ${formatCOP(before)} → ${formatCOP(after)}`,
-                  !overdrawn && fundingWarning(pocket.id),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            ))}
+                <Text
+                  {...typography.bodySm}
+                  color={preview.overdrawn ? colors.error : colors.onSurface}
+                  font={fonts.tabularBold}
+                >
+                  {amount > 0
+                    ? `${quickPocket.name} · ${formatCOP(preview.before)} → ${formatCOP(preview.after)}`
+                    : `${quickPocket.name} · Saldo actual ${formatCOP(preview.before)}`}
+                </Text>
+                {quickWarning ? (
+                  <Text {...typography.bodySm} color={colors.onSurfaceVariant}>
+                    {quickWarning}
+                  </Text>
+                ) : null}
+              </View>
+            ) : (
+              changes.map(({ pocket, before, after, overdrawn }) => (
+                <Text
+                  key={pocket.id}
+                  color={overdrawn ? colors.error : colors.onSurfaceVariant}
+                  {...typography.bodySm}
+                >
+                  {[
+                    `${pocket.name} · ${formatCOP(before)} → ${formatCOP(after)}`,
+                    !overdrawn && fundingWarning(pocket.id),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+              ))
+            )}
             {recording &&
             amount > 0 &&
             !changes.length &&

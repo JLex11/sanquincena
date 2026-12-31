@@ -33,7 +33,12 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
-import { warmChatEngine } from '../../domain/chat/interpret'
+import {
+  MagdalenaChatHeader,
+  useMagdalenaEnabled,
+  useMagdalenaTravelEnd,
+} from '../../components/ui/Magdalena'
+import { createChatWarmup } from '../../domain/chat/interpret'
 import type {
   AnswerEvent,
   AnswerReceivableRow,
@@ -60,6 +65,7 @@ import type {
   ScreenRouteProp,
   StackNavigationProp,
 } from '../../navigation/types'
+import { useScreenFocused } from '../../navigation/useScreenFocused'
 import { afterFirstPaint } from '../../state/afterFirstPaint'
 import { useCloudAssistant } from '../../state/CloudAssistantStore'
 import { useChatGeneration } from '../../state/chatHistory'
@@ -134,6 +140,8 @@ import { type AssistantTurn, useChatSession } from './useChatSession'
 import { useReceiptAttachments } from './useReceiptAttachments'
 
 type AssistantNavigation = StackNavigationProp<RootStackParamList>
+
+const NO_QUESTIONS: readonly ContextChip[] = []
 
 interface HistoryDividerData {
   label: string
@@ -435,6 +443,37 @@ export function AssistantScreen() {
   return <AssistantSession key={generation} />
 }
 
+// Tabs stay mounted. Pause between samples on blur without making the entire
+// session subscribe to focus changes during the transition back to Hoy.
+function ChatWarmup({ todayISO }: { todayISO: string }) {
+  const focused = useScreenFocused()
+  const travelEnd = useMagdalenaTravelEnd('asistente')
+  const step = useMemo(() => createChatWarmup(todayISO), [todayISO])
+  useEffect(() => {
+    if (!focused) return
+    let frame: number | undefined
+    let cancelled = false
+    const advance = () => {
+      if (!cancelled && step()) frame = requestAnimationFrame(advance)
+    }
+    // Parsing examples competes with binding the first messages. Real input
+    // always goes straight to the parser, even while this task is pending.
+    let pending: ReturnType<typeof setTimeout> | undefined
+    const cancelStart = afterFirstPaint(() => {
+      const remaining = travelEnd - performance.now()
+      if (remaining > 0) pending = setTimeout(advance, remaining)
+      else advance()
+    })
+    return () => {
+      cancelled = true
+      cancelStart()
+      if (pending !== undefined) clearTimeout(pending)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
+  }, [focused, step, travelEnd])
+  return null
+}
+
 function AssistantSession() {
   const layout = useAdaptiveLayout()
   const contentInsets = useAdaptiveContentInsets()
@@ -494,10 +533,6 @@ function AssistantSession() {
     [inboxContext.loaded, inboxContext.items, receiptsContext.loaded, receiptsContext.items],
   )
   const triageRevision = useMemo(() => triageRevisionOf(triageSnapshot), [triageSnapshot])
-
-  // Warm the chat engine after the first paint so the first keystroke does
-  // not pay the lexicon/query cold-start cost.
-  useEffect(() => afterFirstPaint(() => warmChatEngine(todayISO)), [todayISO])
 
   const {
     turns,
@@ -716,56 +751,6 @@ function AssistantSession() {
       interpretation.answer !== undefined ||
       handoff !== undefined ||
       liveNote !== null)
-  const paymentReminders = reminders.filter((reminder) => reminder.kind === 'payment_due')
-  const paymentReminder =
-    paymentReminders.find((reminder) => reminder.dateISO === todayISO) ??
-    [...paymentReminders]
-      .filter((reminder) => reminder.dateISO >= todayISO)
-      .sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1))[0] ??
-    paymentReminders[0]
-  const nextCommitment = [...commitments]
-    .filter(
-      (commitment) =>
-        commitment.direction === 'out' &&
-        commitment.status !== 'paid' &&
-        commitment.dateISO >= todayISO,
-    )
-    .sort((a, b) => (a.dateISO < b.dateISO ? -1 : 1))[0]
-  const paymentLabel =
-    paymentReminder?.title ??
-    (nextCommitment
-      ? nextCommitment.dateISO === todayISO
-        ? `Hoy pagas ${nextCommitment.title}`
-        : `Próximo pago: ${nextCommitment.title}`
-      : undefined)
-  const contextChips = useMemo(
-    () =>
-      buildContextChips({
-        cycleLabel,
-        isBusiness,
-        paymentLabel,
-        pendingReceipts: openReceipts,
-        pendingInbox,
-      }),
-    [cycleLabel, isBusiness, paymentLabel, openReceipts, pendingInbox],
-  )
-  const questions = useMemo(
-    () =>
-      [
-        {
-          id: 'spend',
-          label: assistantStarters.spend.prompt,
-          prompt: assistantStarters.spend.prompt,
-        },
-        ...contextChips,
-        {
-          id: 'expenses',
-          label: assistantStarters.expenses.prompt,
-          prompt: assistantStarters.expenses.prompt,
-        },
-      ].slice(0, 4),
-    [contextChips],
-  )
   const liveAnswer = interpretation?.answer
   const liveQuery = interpretation?.query
   const livePreview = useMemo(
@@ -783,6 +768,43 @@ function AssistantSession() {
     !!gateNotice ||
     !!(pendingPrompt && input.trim())
   const showIntro = !showPreview && turns.length === 0 && input.trim() === ''
+  const paymentLabel = useMemo(() => {
+    if (!showIntro) return
+    // Both selectors already return chronological order. Keep past reminders
+    // as the fallback when there is no payment reminder today or later.
+    const reminder =
+      reminders.find((item) => item.kind === 'payment_due' && item.dateISO >= todayISO) ??
+      reminders.find((item) => item.kind === 'payment_due')
+    if (reminder?.title != null) return reminder.title
+    const next = commitments.find(
+      (item) => item.direction === 'out' && item.status !== 'paid' && item.dateISO >= todayISO,
+    )
+    if (!next) return
+    return next.dateISO === todayISO ? `Hoy pagas ${next.title}` : `Próximo pago: ${next.title}`
+  }, [showIntro, reminders, commitments, todayISO])
+  const questions = useMemo(() => {
+    if (!showIntro) return NO_QUESTIONS
+    const contextChips = buildContextChips({
+      cycleLabel,
+      isBusiness,
+      paymentLabel,
+      pendingReceipts: openReceipts,
+      pendingInbox,
+    })
+    return [
+      {
+        id: 'spend',
+        label: assistantStarters.spend.prompt,
+        prompt: assistantStarters.spend.prompt,
+      },
+      ...contextChips,
+      {
+        id: 'expenses',
+        label: assistantStarters.expenses.prompt,
+        prompt: assistantStarters.expenses.prompt,
+      },
+    ].slice(0, 4)
+  }, [showIntro, cycleLabel, isBusiness, paymentLabel, openReceipts, pendingInbox])
   const roundedIntro = showIntro && columns === 0
   const historyItems = useMemo<ListItem<AssistantListTypes>[]>(() => {
     const items: ListItem<AssistantListTypes>[] = []
@@ -829,6 +851,8 @@ function AssistantSession() {
   // The first welcome row paints its own tint behind the floating header.
   const floatingInset = showPreview ? 0 : headerTop
   const introInset = showIntro && !historyItems.length ? floatingInset : 0
+  const riverHeader = useMagdalenaEnabled() && !showIntro && !showPreview && !keyboardOpen
+  const riverHeight = riverHeader ? headerTop + spacing.xl * 2 : 0
   const [dataSource] = useState(() =>
     createListDataSource<AssistantListTypes>({
       isContentEqualByType: {
@@ -1017,6 +1041,7 @@ function AssistantSession() {
     : getFloatingBottomContentOffset(insets.bottom, layout.adaptive) -
       (layout.adaptive ? 0 : spacing.sm)
   const backdropRef = useRef<ViewRef | null>(null)
+  const conversationRef = useRef<ViewRef | null>(null)
   const dockRef = useRef<ViewRef | null>(null)
   const [dockHeight, setDockHeight] = useState(CHAT_BUTTON_SIZE + 2 * spacing.xs)
   const measureDock = useCallback(() => {
@@ -1026,11 +1051,19 @@ function AssistantSession() {
   // Let messages pass behind the dock while keeping the last action reachable.
   const contentPadding = useMemo(
     () => ({
-      top: introInset ? 0 : floatingInset,
+      top: introInset || riverHeader ? 0 : floatingInset,
       bottom: bottomPadding + dockHeight + spacing.sm,
       right: contentInsets.right,
     }),
-    [introInset, floatingInset, bottomPadding, dockHeight, contentInsets.right, spacing.sm],
+    [
+      introInset,
+      riverHeader,
+      floatingInset,
+      bottomPadding,
+      dockHeight,
+      contentInsets.right,
+      spacing.sm,
+    ],
   )
   // Blend the native spinner with the canvas: the themed history icon in the
   // divider is the visible pull indicator. On Android the SwipeRefreshLayout
@@ -1410,6 +1443,7 @@ function AssistantSession() {
 
   return (
     <View layout={{ flex: 1, flexDirection: 'row' }} style={{ background: colors.canvas }}>
+      <ChatWarmup todayISO={todayISO} />
       {split ? (
         <ConversationHistoryPanel
           width={historyWidth}
@@ -1425,16 +1459,24 @@ function AssistantSession() {
           paddingTop: showPreview ? headerTop : 0,
         }}
       >
-        <View ref={backdropRef} layout={{ flex: 1 }} style={{ background: colors.canvas }}>
-          <AssistantTurnList
-            dataSource={dataSource}
-            renderers={renderers}
-            anchorItem={anchorItem}
-            contentPadding={contentPadding}
-            onScroll={showPreview ? undefined : header.onScroll}
-            refreshControl={refreshControl}
-          />
+        <View
+          ref={backdropRef}
+          layout={{ flex: 1, marginTop: riverHeight }}
+          style={{ background: colors.canvas }}
+        >
+          {/* Keep the live blur source stationary while its content slides into place. */}
+          <View ref={conversationRef} layout={{ flex: 1 }}>
+            <AssistantTurnList
+              dataSource={dataSource}
+              renderers={renderers}
+              anchorItem={anchorItem}
+              contentPadding={contentPadding}
+              onScroll={showPreview ? undefined : header.onScroll}
+              refreshControl={refreshControl}
+            />
+          </View>
         </View>
+        {riverHeader ? <MagdalenaChatHeader list={conversationRef} height={riverHeight} /> : null}
         <View
           isUserInteractionEnabled={false}
           layout={{

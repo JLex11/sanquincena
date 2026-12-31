@@ -23,7 +23,8 @@
     "app-textinputkeyboard": "workspace:*",
     "app-sidebarback": "workspace:*",
     "app-localassistantmodel": "workspace:*",
-    "app-financialwritelock": "workspace:*"
+    "app-financialwritelock": "workspace:*",
+    "app-riverlight": "workspace:*"
   },
   "workspaces": [
     "Modules/*"

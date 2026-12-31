@@ -367,13 +367,16 @@ describe('Tier 1 — UI, Architecture & Navigation Contracts (Static/AST)', () =
     expect(plan).toContain('chart.current?.select(null)')
   })
 
-  test('F13-T1-07: ProjectionChart keeps the scrubbed point after the drag ends', () => {
+  test('F13-T1-07: ProjectionChart preserves the default drag policy and Plan restores the pinned date', () => {
     const code = readProjectFile('src/components/ProjectionChart.tsx')
     const endedIndex = code.indexOf('GestureRecognizerState.Ended')
     const cancelledIndex = code.indexOf('GestureRecognizerState.Cancelled', endedIndex)
     const clearIndex = code.indexOf('applyScrubIndex(null)', endedIndex)
     expect(endedIndex).toBeGreaterThan(-1)
-    // Releasing a drag keeps the selection; only an interrupted gesture clears it.
+    expect(code).toContain('previewOnDrag = false')
+    expect(readProjectFile('src/screens/plan/PlanScreen.tsx')).toContain('previewOnDrag')
+    expect(code).toContain('applyScrubIndex(drag.pinned, false)')
+    // Non-preview charts retain the original cancellation path.
     expect(cancelledIndex).toBeGreaterThan(endedIndex)
     expect(clearIndex).toBeGreaterThan(cancelledIndex)
   })

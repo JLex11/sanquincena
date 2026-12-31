@@ -1,0 +1,25 @@
+version: 3
+requires: { platform: android }
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Hoy, seleccionada' } }
+  # Superar el umbral, retroceder y soltar sin cambiar de pestaña.
+  - tool: gesture-custom
+    args:
+      events:
+        - { type: Down, x: 0.8, y: 0.397 }
+        - { type: Move, x: 0.36, y: 0.397, delayMs: 660 }
+        - { type: Move, x: 0.36, y: 0.397, delayMs: 240 }
+        - { type: Move, x: 0.64, y: 0.397, delayMs: 450 }
+        - { type: Up, x: 0.64, y: 0.397, delayMs: 40 }
+      interpolate: 16
+  - await: { idle: true }
+  - await: { visible: { text: 'Hoy, seleccionada' } }
+  - swipe: { from: { x: 0.77, y: 0.39 }, by: { x: -0.51 }, duration: 225 }
+  - await: { visible: { text: 'Plan, seleccionada' } }
+  - swipe: { from: { x: 0.77, y: 0.39 }, by: { x: -0.51 }, duration: 225 }
+  - await: { visible: { text: 'Plata, seleccionada' } }
+  - swipe: { from: { x: 0.27, y: 0.39 }, by: { x: 0.48 }, duration: 225 }
+  - await: { visible: { text: 'Plan, seleccionada' } }
+  - swipe: { from: { x: 0.27, y: 0.39 }, by: { x: 0.48 }, duration: 225 }
+  - await: { visible: { text: 'Hoy, seleccionada' } }

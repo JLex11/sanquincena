@@ -1,0 +1,15 @@
+version: 3
+requires: { platform: android }
+executionPrerequisite: Pestaña de Magdalena al inicio del scroll, en móvil vertical.
+steps:
+  - await: { idle: true }
+  - tool: gesture-custom
+    args:
+      events:
+        - { type: Down, x: 0.72, y: 0.49 }
+        - { type: Move, x: 0.72, y: 0.24, delayMs: 700 }
+        - { type: Move, x: 0.72, y: 0.24, delayMs: 180 }
+        - { type: Move, x: 0.72, y: 0.50, delayMs: 720 }
+        - { type: Up, x: 0.72, y: 0.50, delayMs: 100 }
+      interpolate: 16
+  - await: { idle: true }

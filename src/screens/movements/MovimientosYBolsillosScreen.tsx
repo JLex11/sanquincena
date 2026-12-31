@@ -40,12 +40,17 @@ import {
   type SegmentedOption,
   useDisclosureChevron,
   useScrollingHeader,
-  useValuePulse,
 } from '../../components/ui'
 import { useAdaptiveContentInsets, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  MagdalenaHero,
+  useMagdalenaEnabled,
+  useMagdalenaScroll,
+} from '../../components/ui/Magdalena'
 import { POCKET_ACTION_HEIGHT } from '../../components/ui/sidebarGesture'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
+import { useAmountTransition } from '../../components/ui/useAmountTransition'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { buildBudgetOverview } from '../../domain/budgets'
 import { formatCOP } from '../../domain/format'
@@ -359,12 +364,13 @@ function LiquidityHero({
   pocket?: { name: string; color: string }
   onPress: () => void
 }) {
+  const scenic = useMagdalenaEnabled()
   const { colors, fonts, spacing, typography } = useTheme()
   const root = useRootContext()
   const panelWidth = pocketPanelWidth(useAdaptiveLayout()) || root.view.getFrame().width
   const amount = formatCOP(totalLiquidity)
   const amountRef = useRef<ViewRef | null>(null)
-  useValuePulse(amountRef, { value: totalLiquidity, peakScale: 1.025 })
+  useAmountTransition(amountRef, totalLiquidity)
   const { viewRef, gestureRecognizers } = usePressFeedback({ onPress })
   useAccessibility(
     viewRef,
@@ -373,6 +379,7 @@ function LiquidityHero({
     true,
     false,
     onPress,
+    pocket ? 'pocket-return-to-total' : 'pocket-adjust-balance',
   )
   return (
     <View
@@ -390,16 +397,26 @@ function LiquidityHero({
         ) : null}
         <Text
           {...typography.labelLg}
-          color={colors.onSurfaceVariant}
+          color={scenic ? colors.onSurface : colors.onSurfaceVariant}
           layout={{ flexShrink: 1 }}
           numberOfLines={1}
         >
           {pocket?.name ?? 'Saldo actual'}
         </Text>
+        {pocket ? (
+          <Text
+            {...typography.labelMd}
+            color={scenic ? colors.onSurface : colors.primary}
+            numberOfLines={1}
+            layout={{ marginLeft: spacing.xs }}
+          >
+            Ver total
+          </Text>
+        ) : null}
         <Icon
           name={pocket ? 'close' : 'edit'}
           layout={{ width: 14, height: 14 }}
-          style={{ tintColor: colors.primary }}
+          style={{ tintColor: pocket && scenic ? colors.onSurface : colors.primary }}
         />
       </View>
       <View
@@ -534,6 +551,7 @@ function MovimientosYBolsillosScreenContent({
   const layout = useAdaptiveLayout()
   const contentInsets = useAdaptiveContentInsets()
   const split = layout.supportsColumns
+  const scenic = useMagdalenaEnabled() && !split
   const panelWidth = pocketPanelWidth(layout)
   const topOffset = getFloatingHeaderContentOffset(
     insets.top,
@@ -541,7 +559,7 @@ function MovimientosYBolsillosScreenContent({
     layout.headerMode === 'compact',
   )
   const bottomOffset = getFloatingBottomContentOffset(insets.bottom, layout.adaptive)
-  const header = useScrollingHeader()
+  const header = useScrollingHeader(useMagdalenaScroll('plata', scenic))
   const contentRef = useRef<ViewRef | null>(null)
   const pocketScrollYRef = useRef(0)
   const rulesScrollYRef = useRef(0)
@@ -720,32 +738,44 @@ function MovimientosYBolsillosScreenContent({
   }
   const pockets = (
     <View
-      layout={{
-        gap: distribution ? spacing.sm : spacing.lg,
-        paddingTop: split ? spacing.lg : topOffset,
-        paddingHorizontal: inset,
-        paddingBottom: spacing.md,
-      }}
       style={{
-        background: colors.primaryContainer,
+        background: scenic ? colors.canvas : colors.primaryContainer,
         ...(split ? { cornerRadius: spacing.lg } : {}),
       }}
     >
-      <View>
-        {selected ? (
-          <LiquidityHero
-            totalLiquidity={selected.balance}
-            pocket={{ name: selected.name, color: pocketColor(colors, state.pockets, selected.id) }}
-            onPress={() => focusPocket()}
-          />
-        ) : (
-          <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
-        )}
-        {distribution ? (
-          <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-            {selected ? `${selected.share} ${selected.basis}` : 'Reparto de los saldos positivos'}
-          </Text>
-        ) : null}
+      <MagdalenaHero tab="plata" enabled={scenic}>
+        <View layout={{ paddingHorizontal: inset, paddingTop: split ? spacing.lg : topOffset }}>
+          {selected ? (
+            <LiquidityHero
+              totalLiquidity={selected.balance}
+              pocket={{
+                name: selected.name,
+                color: pocketColor(colors, state.pockets, selected.id),
+              }}
+              onPress={() => focusPocket()}
+            />
+          ) : (
+            <LiquidityHero totalLiquidity={totalLiquidity} onPress={openSaldoInicial} />
+          )}
+          {distribution ? (
+            <Text
+              {...typography.bodySm}
+              color={scenic ? colors.onSurface : colors.onSurfaceVariant}
+              textAlign="center"
+            >
+              {selected ? `${selected.share} ${selected.basis}` : 'Reparto de los saldos positivos'}
+            </Text>
+          ) : null}
+        </View>
+      </MagdalenaHero>
+      <View
+        layout={{
+          gap: distribution ? spacing.sm : spacing.lg,
+          paddingTop: scenic || distribution ? 0 : spacing.lg,
+          paddingHorizontal: inset,
+          paddingBottom: spacing.md,
+        }}
+      >
         {distribution ? (
           <ShareBar
             idPrefix="pocket-share"
@@ -760,50 +790,50 @@ function MovimientosYBolsillosScreenContent({
             onSelect={focusPocket}
           />
         ) : null}
-      </View>
-      <View layout={{ flexDirection: 'row', gap: spacing.md }}>
-        {active.length > 1 ? (
+        <View layout={{ flexDirection: 'row', gap: spacing.md }}>
+          {active.length > 1 ? (
+            <Button
+              title="Transferir"
+              size={fontScale > 1.2 ? 'sm' : 'md'}
+              accessibilityLabel="Registrar transferencia"
+              layout={{
+                flex: 1,
+                minHeight: POCKET_ACTION_HEIGHT,
+                paddingHorizontal: spacing.sm,
+              }}
+              onPress={() =>
+                selected
+                  ? rootNavigation.navigate('TransferirBolsillosSheet', {
+                      prefill: { from: selected.id },
+                    })
+                  : rootNavigation.navigate('TransferirBolsillosSheet')
+              }
+            />
+          ) : null}
           <Button
-            title="Transferir"
+            title={fontScale > 1.2 ? '+ Bolsillo' : 'Nuevo bolsillo'}
             size={fontScale > 1.2 ? 'sm' : 'md'}
-            accessibilityLabel="Registrar transferencia"
+            accessibilityLabel="Nuevo bolsillo"
+            variant="tonal"
             layout={{
               flex: 1,
               minHeight: POCKET_ACTION_HEIGHT,
               paddingHorizontal: spacing.sm,
             }}
-            onPress={() =>
-              selected
-                ? rootNavigation.navigate('TransferirBolsillosSheet', {
-                    prefill: { from: selected.id },
-                  })
-                : rootNavigation.navigate('TransferirBolsillosSheet')
-            }
+            style={{ background: colors.secondaryContainer }}
+            onPress={createPocket}
           />
-        ) : null}
-        <Button
-          title={fontScale > 1.2 ? '+ Bolsillo' : 'Nuevo bolsillo'}
-          size={fontScale > 1.2 ? 'sm' : 'md'}
-          accessibilityLabel="Nuevo bolsillo"
-          variant="tonal"
-          layout={{
-            flex: 1,
-            minHeight: POCKET_ACTION_HEIGHT,
-            paddingHorizontal: spacing.sm,
-          }}
-          style={{ background: colors.secondaryContainer }}
-          onPress={createPocket}
+        </View>
+        <PocketCarousel
+          focus={selected && !focusedPocket?.fromCarousel ? focusedPocket : undefined}
+          selectedId={selected?.id}
+          onFocus={distribution ? (id) => focusPocket(id, true) : undefined}
+          panelWidth={layout.adaptive ? panelWidth : undefined}
+          pockets={state.pockets}
+          onSelect={openPocketEditor}
+          showRate={experience === 'advanced'}
         />
       </View>
-      <PocketCarousel
-        focus={selected && !focusedPocket?.fromCarousel ? focusedPocket : undefined}
-        selectedId={selected?.id}
-        onFocus={distribution ? (id) => focusPocket(id, true) : undefined}
-        panelWidth={layout.adaptive ? panelWidth : undefined}
-        pockets={state.pockets}
-        onSelect={openPocketEditor}
-        showRate={experience === 'advanced'}
-      />
     </View>
   )
   const capture = (
@@ -824,7 +854,10 @@ function MovimientosYBolsillosScreenContent({
           return pockets
         case 'rulesHeader':
           return (
-            <ConnectedSurface detached={split} backdropColor={colors.primaryContainer}>
+            <ConnectedSurface
+              detached={split}
+              backdropColor={scenic ? colors.canvas : colors.primaryContainer}
+            >
               <View
                 layout={{
                   gap: spacing.sm,

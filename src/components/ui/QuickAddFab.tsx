@@ -146,15 +146,15 @@ export function QuickAddRow({
 
   useLayoutEffect(() => {
     const view = rowRef.current
-    if (!view) return
+    if (!view || !motion.surfaceEnter) return
     view.opacity = 0
     view.setTranslation(0, 6, 0)
-    view
-      .animate(motion.surfaceEnter, motion.curve, () => {
-        view.opacity = 1
-        view.setTranslation(0, 0, 0)
-      })
-      .startAnimation(index * ROW_ENTRANCE_STAGGER)
+    const enter = view.animate(motion.surfaceEnter, motion.curve, () => {
+      view.opacity = 1
+      view.setTranslation(0, 0, 0)
+    })
+    enter.startAnimation(index * ROW_ENTRANCE_STAGGER)
+    return () => enter.stopAnimation(true)
   }, [index, motion.curve, motion.surfaceEnter, rowRef])
 
   return (
@@ -222,6 +222,7 @@ export function QuickAddFab({
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const needsEnterResetRef = useRef(true)
+  const actionTaken = useRef(false)
   const menuRef = useRef<ViewRef | null>(null)
   const scrimRef = useRef<ViewRef | null>(null)
   const iconRef = useRef<ViewRef | null>(null)
@@ -271,7 +272,7 @@ export function QuickAddFab({
     const view = menuRef.current
     const scrim = scrimRef.current
     const freshMount = needsEnterResetRef.current
-    if (freshMount) {
+    if (freshMount && motion.surfaceEnter) {
       needsEnterResetRef.current = false
       if (view) {
         view.setScale(0.88, 0.88, 1)
@@ -280,21 +281,20 @@ export function QuickAddFab({
       }
       if (scrim) scrim.opacity = 0
     }
-    if (view) {
-      view
-        .animateSpring(motion.surfaceEnter, 0.82, () => {
-          view.setScale(1, 1, 1)
-          view.setTranslation(0, 0, 0)
-          view.opacity = 1
-        })
-        .startAnimation()
-    }
-    if (scrim) {
-      scrim
-        .animate(motion.surfaceEnter, motion.curve, () => {
-          scrim.opacity = 1
-        })
-        .startAnimation()
+    if (!motion.surfaceEnter) return
+    const enter = view?.animateSpring(motion.surfaceEnter, 0.82, () => {
+      view.setScale(1, 1, 1)
+      view.setTranslation(0, 0, 0)
+      view.opacity = 1
+    })
+    const dim = scrim?.animate(motion.surfaceEnter, motion.curve, () => {
+      scrim.opacity = 1
+    })
+    enter?.startAnimation()
+    dim?.startAnimation()
+    return () => {
+      enter?.stopAnimation(true)
+      dim?.stopAnimation(true)
     }
   }, [mounted, open, motion.curve, motion.surfaceEnter])
 
@@ -302,22 +302,20 @@ export function QuickAddFab({
     if (!mounted || open) return
     const view = menuRef.current
     const scrim = scrimRef.current
-    if (view) {
-      view
-        .animate(motion.surfaceExit, motion.curve, () => {
-          view.setScale(0.94, 0.94, 1)
-          view.setTranslation(12, 24, 0)
-          view.opacity = 0
-        })
-        .startAnimation()
+    if (!motion.surfaceExit) {
+      setMounted(false)
+      return
     }
-    if (scrim) {
-      scrim
-        .animate(motion.surfaceExit, motion.curve, () => {
-          scrim.opacity = 0
-        })
-        .startAnimation()
-    }
+    const exit = view?.animate(motion.surfaceExit, motion.curve, () => {
+      view.setScale(0.94, 0.94, 1)
+      view.setTranslation(12, 24, 0)
+      view.opacity = 0
+    })
+    const undim = scrim?.animate(motion.surfaceExit, motion.curve, () => {
+      scrim.opacity = 0
+    })
+    exit?.startAnimation()
+    undim?.startAnimation()
     closeTimerRef.current = setTimeout(
       () => {
         closeTimerRef.current = null
@@ -326,6 +324,10 @@ export function QuickAddFab({
       },
       motion.surfaceExit * 1000 + 30,
     )
+    return () => {
+      exit?.stopAnimation(true)
+      undim?.stopAnimation(true)
+    }
   }, [mounted, open, motion.curve, motion.surfaceExit])
 
   useLayoutEffect(() => {
@@ -333,11 +335,13 @@ export function QuickAddFab({
     if (!view) return
     const target = open ? 45 : 0
     if (view.rotation === target) return
-    view
-      .animate(open ? motion.surfaceEnter : motion.surfaceExit, motion.curve, () => {
-        view.setRotation(target)
-      })
-      .startAnimation()
+    const duration = open ? motion.surfaceEnter : motion.surfaceExit
+    if (!duration) return view.setRotation(target)
+    const turn = view.animate(duration, motion.curve, () => {
+      view.setRotation(target)
+    })
+    turn.startAnimation()
+    return () => turn.stopAnimation(true)
   }, [open, motion.curve, motion.surfaceEnter, motion.surfaceExit])
 
   const toggleMenu = () => {
@@ -349,12 +353,15 @@ export function QuickAddFab({
       clearTimeout(closeTimerRef.current)
       closeTimerRef.current = null
     }
+    actionTaken.current = false
     setMounted(true)
     setOpen(true)
     hapticImpact('light')
   }
 
   const handleAction = (id: (typeof QUICK_ADD_FAB_ACTIONS)[number]['id']) => {
+    if (!open || actionTaken.current) return
+    actionTaken.current = true
     setOpen(false)
     switch (id) {
       case 'expense':

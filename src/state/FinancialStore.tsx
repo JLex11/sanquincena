@@ -45,7 +45,7 @@ import {
 } from '../domain/debtSplitCorrection'
 import { syncDebtStatementInState } from '../domain/debtStatementSync'
 import { categorizePaidExpense, expenseCategory } from '../domain/expenseCategory'
-import { daysBetweenISO, daysInTwelveMonthHorizon, todayISODate } from '../domain/format'
+import { daysBetweenISO, daysInTwelveMonthHorizon, formatCOP, todayISODate } from '../domain/format'
 import { paymentScheduleForDays } from '../domain/frequency'
 import {
   type BankReceipt,
@@ -892,8 +892,8 @@ export function FinancialStoreProvider({
       const message = previous
         ? 'Cambios guardados'
         : rule.kind === 'expense'
-          ? 'Gasto registrado'
-          : 'Ingreso registrado'
+          ? `Gasto registrado · ${formatCOP(rule.amount)}`
+          : `Ingreso registrado · ${formatCOP(rule.amount)}`
       offerUndo(message, (prev) =>
         previous
           ? correctPayment(prev, key, previous, todayISO)

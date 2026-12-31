@@ -1,0 +1,14 @@
+version: 3
+requires: { platform: android }
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Hoy, seleccionada' } }
+  - tap: { id: 'com.sanquincena:id/PlanTab' }
+  - await: { visible: { text: 'Plan, seleccionada' } }
+  - tap: { id: 'com.sanquincena:id/PlataTab' }
+  - await: { visible: { text: 'Plata, seleccionada' } }
+  - tap: { id: 'com.sanquincena:id/AsistenteTab' }
+  - await: { visible: { id: 'com.sanquincena:id/assistant-composer' } }
+  - tool: button
+    args: { button: back }
+  - await: { visible: { text: 'Hoy, seleccionada' } }

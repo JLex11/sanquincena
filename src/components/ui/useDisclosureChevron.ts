@@ -7,23 +7,27 @@ import { useTheme } from '../../theme/tokens'
  * spring/ease pair as the FAB icon and the anchored menus.
  */
 export function useDisclosureChevron(viewRef: RefObject<ViewRef | null>, expanded: boolean) {
-  const { motion } = useTheme()
+  const { motion, reducedMotion } = useTheme()
   const firstRenderRef = useRef(true)
 
   useLayoutEffect(() => {
     const view = viewRef.current
     if (!view) return
     const target = expanded ? -90 : 90
-    if (firstRenderRef.current) {
+    if (firstRenderRef.current || reducedMotion) {
       firstRenderRef.current = false
       view.setRotation(target)
       return
     }
     if (view.rotation === target) return
-    view
-      .animate(expanded ? motion.surfaceEnter : motion.surfaceExit, motion.curve, () => {
+    const turn = view.animate(
+      expanded ? motion.surfaceEnter : motion.surfaceExit,
+      motion.curve,
+      () => {
         view.setRotation(target)
-      })
-      .startAnimation()
-  }, [expanded, motion.curve, motion.surfaceEnter, motion.surfaceExit, viewRef])
+      },
+    )
+    turn.startAnimation()
+    return () => turn.stopAnimation(true)
+  }, [expanded, motion.curve, motion.surfaceEnter, motion.surfaceExit, reducedMotion, viewRef])
 }

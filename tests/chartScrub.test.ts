@@ -1,5 +1,32 @@
 import { describe, expect, test } from 'bun:test'
-import { chartScrubIndex, chartStripIndex, chartStripTargets } from '../src/components/chartScrub'
+import {
+  chartScrubIndex,
+  chartStripIndex,
+  chartStripTargets,
+  crossesLandmark,
+} from '../src/components/chartScrub'
+
+describe('Plan drag cues', () => {
+  const days = ['12-27', '12-28', '12-29', '12-30', '12-31', '01-01'].map((date, i) => ({
+    dateISO: (i === 5 ? '2027-' : '2026-') + date,
+    belowFloor: i === 3,
+  }))
+  test('a fast sweep detects an entire deficit in either direction', () => {
+    expect(crossesLandmark(days, 2, 4)).toBe(true)
+    expect(crossesLandmark(days, 4, 0)).toBe(true)
+  })
+  test('the minimum is signaled on arrival or crossing, never on departure alone', () => {
+    expect(crossesLandmark(days, 0, 1, 1)).toBe(true)
+    expect(crossesLandmark(days, 2, 0, 1)).toBe(true)
+    expect(crossesLandmark(days, 1, 2, 1)).toBe(false)
+  })
+  test('ordinary days stay quiet while a new month is announced', () => {
+    expect(crossesLandmark(days, 0, 2)).toBe(false)
+    expect(crossesLandmark(days, 4, 5)).toBe(true)
+    expect(crossesLandmark(days, 5, 5)).toBe(false)
+    expect(crossesLandmark([], 0, 1)).toBe(false)
+  })
+})
 
 describe('chart scrub position', () => {
   test('Plan aligns taps and drags while keeping the minimum and endpoints reachable', () => {

@@ -4,6 +4,7 @@ import { daysInTwelveMonthHorizon } from '../../domain/format'
 import type { ProjectionResult } from '../../domain/types'
 import {
   ledgerFromState,
+  memoizeFinancialSelector,
   resolveProjectionError,
   resolveProjectionHorizonDays,
   resolveYearHorizonDays,
@@ -22,6 +23,29 @@ function projectionWithError(error?: string): ProjectionResult {
 }
 
 describe('financialSelectors pure helpers', () => {
+  test('shares a calculation across screens and keeps frozen profile snapshots separate', () => {
+    const personal = createEmptyFinancialState('2026-01-01')
+    const business = createEmptyFinancialState('2026-01-01')
+    const events: string[] = []
+    let calls = 0
+    const derive = memoizeFinancialSelector(
+      (state, timeline: string[], today: string, until: string) => {
+        calls += 1
+        return { state, timeline, today, until }
+      },
+    )
+    const first = derive(personal, events, '2026-01-01', '2026-01-15')
+    expect(derive(personal, events, '2026-01-01', '2026-01-15')).toBe(first)
+    expect(derive(business, events, '2026-01-01', '2026-01-15').state).toBe(business)
+    expect(derive(personal, events, '2026-01-01', '2026-01-15')).toBe(first)
+    expect(calls).toBe(2)
+    expect(derive(personal, events, '2026-01-02', '2026-01-15').today).toBe('2026-01-02')
+    expect(derive(personal, events, '2026-01-02', '2026-01-30').until).toBe('2026-01-30')
+    const newTimeline: string[] = []
+    expect(derive(personal, newTimeline, '2026-01-02', '2026-01-30').timeline).toBe(newTimeline)
+    expect(calls).toBe(5)
+  })
+
   test('resolves the preference horizon and the calendar twelve-month window independently', () => {
     expect(resolveProjectionHorizonDays({ defaultHorizonDays: 90 }, '2026-01-01')).toBe(90)
     expect(resolveProjectionHorizonDays({ defaultHorizonDays: 365 }, '2026-01-01')).toBe(

@@ -11,7 +11,17 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Icon, type IconName } from '../../assets/icons'
 import { describeBackupFileError } from '../../components/backupError'
 import {
@@ -28,6 +38,7 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { useMagdalenaEnabled, useMagdalenaScroll } from '../../components/ui/Magdalena'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
@@ -53,7 +64,8 @@ import type {
   TimelineFilterParams,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
-import { useBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
+import { afterFirstPaint } from '../../state/afterFirstPaint'
+import { useOptionalBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -113,7 +125,6 @@ import {
   shouldTriggerIOSOverscrollPull,
 } from './pullToExpandGesture'
 import { SpendingHero } from './SpendingHero'
-import { spendingSummary } from './spendingSummary'
 import { todayActivity, todayAgenda } from './todayActivity'
 
 function commitmentDateLabel(dateISO: string, todayISO: string): string {
@@ -250,25 +261,58 @@ function usePaymentAgenda(byPocket: ReturnType<typeof usePocketAvailability>) {
   )
   const selectedIndex = histogram?.days.findIndex((day) => day.dateISO === selectedDate) ?? -1
   const selected = histogram?.days[selectedIndex]
-  return {
-    commitments,
-    todayISO,
-    cycle,
-    unfunded,
-    histogram,
-    selectedIndex,
-    selected,
-    selectDay,
-  }
+  return useMemo(
+    () => ({
+      commitments,
+      todayISO,
+      cycle,
+      unfunded,
+      histogram,
+      selectedIndex,
+      selected,
+      selectDay,
+    }),
+    [commitments, todayISO, cycle, unfunded, histogram, selectedIndex, selected, selectDay],
+  )
 }
 
-function Agenda({
+// Nitro applies layout before layout effects. A short or unmeasured agenda
+// must reveal the rest synchronously, before Android draws the first frame.
+function AgendaTail({
+  anchor,
+  children,
+}: {
+  anchor: RefObject<ViewRef | null>
+  children: ReactNode
+}) {
+  const { height, isCompactPortrait } = useAdaptiveLayout()
+  const [ready, setReady] = useState(Platform.OS !== 'android' || !isCompactPortrait)
+  useLayoutEffect(() => {
+    if (ready) return
+    const frame = anchor.current?.getFrameInWindow()
+    if (
+      isCompactPortrait &&
+      height > 0 &&
+      frame &&
+      frame.height > 0 &&
+      frame.y + frame.height >= height
+    ) {
+      return afterFirstPaint(() => setReady(true))
+    }
+    setReady(true)
+  }, [anchor, height, isCompactPortrait, ready])
+  return ready ? children : null
+}
+
+const Agenda = memo(function Agenda({
+  anchor,
   payments,
   hideBusinessPayroll = false,
   onOpenHistory,
   onOpenPlan,
   onOpenCommitment,
 }: {
+  anchor: RefObject<ViewRef | null>
   payments: ReturnType<typeof usePaymentAgenda>
   hideBusinessPayroll?: boolean
   onOpenHistory: () => void
@@ -349,7 +393,7 @@ function Agenda({
       </View>
     ) : null
   return (
-    <View layout={{ paddingBottom: spacing.md }}>
+    <View ref={anchor} layout={{ paddingBottom: spacing.md }}>
       {salary ? (
         <ActivityRow
           commitment={salary}
@@ -436,7 +480,7 @@ function Agenda({
       {histogram ? recentActivity : null}
     </View>
   )
-}
+})
 
 function GoalRow({ progress, onPress }: { progress: GoalProgress; onPress: () => void }) {
   const { colors, spacing, typography } = useTheme()
@@ -556,8 +600,12 @@ function AlertRow({
   const todayISO = useTodayISO()
   const commitments = useCommitments()
   const { colors, spacing, typography } = useTheme()
-  const overdue = commitments.filter(
-    (commitment) => commitment.status === 'overdue' && commitment.direction === 'out',
+  const overdue = useMemo(
+    () =>
+      commitments.filter(
+        (commitment) => commitment.status === 'overdue' && commitment.direction === 'out',
+      ),
+    [commitments],
   )
   const cycle = usePayCycle()
   const firstBreach = projection.floorBreaches[0]
@@ -848,8 +896,9 @@ function HoyScreenContent() {
   const state = useFinancialState()
   const todayISO = useTodayISO()
   const profileName = useProfileName()
+  const remindersEnabled = useFinancialPreferences().remindersEnabled
   const { isBusiness } = useProfileRegistry()
-  const payrollSummary = useBusinessPayrollSummary()
+  const payrollSummary = useOptionalBusinessPayrollSummary(isBusiness)
   const businessMonth = useMemo(
     () => (isBusiness && state.initialized ? computeBusinessMonthSummary(state, todayISO) : null),
     [isBusiness, state, todayISO],
@@ -861,19 +910,20 @@ function HoyScreenContent() {
   const payments = usePaymentAgenda(byPocket)
   const uncovered = byPocket.size > 1 ? [...byPocket].filter(([, row]) => row.remaining < 0) : []
   const insets = useSafeAreaInsets()
-  const header = useScrollingHeader()
   const contentRef = useRef<ViewRef | null>(null)
   const { colors, motion, spacing } = useTheme()
   const [breakdownOpen, setBreakdownOpen] = useState(false)
-  const canExpandBreakdown =
-    state.initialized && spendingSummary(safe, { isBusiness }).payday !== null
+  const canExpandBreakdown = state.initialized && safe.source !== 'estimated'
   const layout = useAdaptiveLayout()
   const split = state.initialized && layout.supportsColumns
+  const scenic = useMagdalenaEnabled() && !split
+  const header = useScrollingHeader(useMagdalenaScroll('hoy', scenic && state.initialized))
 
   const scrollYRef = useRef(0)
   const iosOverscrollArmedRef = useRef(true)
   const heroPullRef = useRef<ViewRef | null>(null)
   const surfacePullRef = useRef<ViewRef | null>(null)
+  const agendaRef = useRef<ViewRef | null>(null)
   const heroAnimatorRef = useRef<Animator | null>(null)
   const surfaceAnimatorRef = useRef<Animator | null>(null)
   const canExpandRef = useRef(canExpandBreakdown)
@@ -1015,24 +1065,30 @@ function HoyScreenContent() {
     }
   }, [pullPan, pullRamp, stopPullAnimators, applyPullOffset, springPullBack])
 
-  const openPlanScreen = (
-    screen: keyof Pick<
-      PlanStackParamList,
-      'PlanHome' | 'MetasHome' | 'DeudasHome' | 'MiMotoHome' | 'LineaTemporalHome'
-    >,
-    params?: TimelineFilterParams,
-  ) => {
-    if (screen !== 'PlanHome') markExplicitSubPageNavigation()
-    const target = {
-      screen: 'PlanTab' as const,
-      params: { screen, params, initial: false, pop: true },
-    }
-    rootNavigation.navigate('MainTabs', target)
-  }
+  const openPlanScreen = useCallback(
+    (
+      screen: keyof Pick<
+        PlanStackParamList,
+        'PlanHome' | 'MetasHome' | 'DeudasHome' | 'MiMotoHome' | 'LineaTemporalHome'
+      >,
+      params?: TimelineFilterParams,
+    ) => {
+      if (screen !== 'PlanHome') markExplicitSubPageNavigation()
+      const target = {
+        screen: 'PlanTab' as const,
+        params: { screen, params, initial: false, pop: true },
+      }
+      rootNavigation.navigate('MainTabs', target)
+    },
+    [rootNavigation],
+  )
 
-  const openPlan = () => openPlanScreen('PlanHome')
-  const openCommitment = (occurrenceKey: string) =>
-    navigation.navigate('MovimientoDetalle', { occurrenceKey })
+  const openPlan = useCallback(() => openPlanScreen('PlanHome'), [openPlanScreen])
+  const openHistory = useCallback(() => navigation.navigate('Historial'), [navigation])
+  const openCommitment = useCallback(
+    (occurrenceKey: string) => navigation.navigate('MovimientoDetalle', { occurrenceKey }),
+    [navigation],
+  )
   const openTimeline = (params: TimelineFilterParams) =>
     openPlanScreen('LineaTemporalHome', { ...params, linkId: `hoy-${Date.now()}` })
   const openReminder = (reminder: Reminder) => {
@@ -1041,16 +1097,20 @@ function HoyScreenContent() {
     openPlan()
   }
   const shortfall = safe.source === 'estimated' ? safe.totalBalance < 0 : safe.status === 'short'
-  const backdropColor = shortfall ? colors.warningContainer : colors.primaryContainer
-  const canAllocate =
-    state.goals?.some((goal) => goal.status === 'active') ||
-    state.debts.some((debt) => debt.active && debt.balance > 0)
-  const goals = (
+  const backdropColor = scenic
+    ? colors.canvas
+    : shortfall
+      ? colors.warningContainer
+      : colors.primaryContainer
+  const activeGoals = state.goals?.some((goal) => goal.status === 'active')
+  const canAllocate = activeGoals || state.debts.some((debt) => debt.active && debt.balance > 0)
+  const showClosing = cycle.source !== 'estimated' && closing.pending && closing.summary !== null
+  const goals = activeGoals ? (
     <GoalsSection
       onOpenGoals={() => openPlanScreen('MetasHome')}
       onOpenGoal={(goalId) => rootNavigation.navigate('MetaFormSheet', { goalId })}
     />
-  )
+  ) : null
   const paddingTop = getFloatingHeaderContentOffset(
     insets.top,
     false,
@@ -1103,12 +1163,17 @@ function HoyScreenContent() {
                   ...(split ? { cornerRadius: spacing.lg } : {}),
                 }}
                 layout={{
-                  paddingTop: split ? 0 : paddingTop,
-                  paddingHorizontal: spacing.lg + spacing.xs,
+                  paddingTop: split || scenic ? 0 : paddingTop,
+                  paddingHorizontal: scenic ? 0 : spacing.lg + spacing.xs,
                 }}
               >
                 <View ref={heroPullRef}>
                   <SpendingHero
+                    scenic={scenic}
+                    top={paddingTop}
+                    onExpense={() =>
+                      rootNavigation.navigate('MovimientoFormSheet', { recordedKind: 'expense' })
+                    }
                     safe={safe}
                     chart={
                       payments.histogram
@@ -1165,7 +1230,7 @@ function HoyScreenContent() {
                 onOpenCommitment={openCommitment}
                 onOpenTimeline={openTimeline}
               />
-              {businessMonth ? (
+              {businessMonth && payrollSummary ? (
                 <BusinessMonthResultSection
                   summary={businessMonth}
                   todayISO={todayISO}
@@ -1174,7 +1239,7 @@ function HoyScreenContent() {
                   onOpenHistory={() => navigation.navigate('Historial')}
                 />
               ) : null}
-              {isBusiness && payrollSummary.run.pendingCount > 0 ? (
+              {payrollSummary && payrollSummary.run.pendingCount > 0 ? (
                 <View layout={{ paddingBottom: spacing.md }}>
                   <ActionRow
                     title="Nómina pendiente"
@@ -1193,32 +1258,37 @@ function HoyScreenContent() {
                 onOpenReceipts={() => rootNavigation.navigate('Comprobantes')}
               />
               <Agenda
+                anchor={agendaRef}
                 payments={payments}
-                hideBusinessPayroll={isBusiness && payrollSummary.run.pendingCount > 0}
-                onOpenHistory={() => navigation.navigate('Historial')}
+                hideBusinessPayroll={(payrollSummary?.run.pendingCount ?? 0) > 0}
+                onOpenHistory={openHistory}
                 onOpenPlan={openPlan}
                 onOpenCommitment={openCommitment}
               />
-              {cycle.source !== 'estimated' && closing.pending && closing.summary !== null ? (
-                <ActionRow
-                  icon="calendarCheck"
-                  title={`Revisa ${previousCycleLabel(cycle)}`}
-                  detail={formatSpanishDate(closing.summary.endISO, 'short')}
-                  onPress={() =>
-                    navigation.navigate('CierreQuincenaSheet', {
-                      periodKey: closing.summary!.periodKey,
-                    })
-                  }
-                />
-              ) : null}
-              <ReminderCard onOpen={openReminder} />
-              {!split ? goals : null}
-              {canAllocate ? (
-                <ActionRow
-                  title="Repartir ingreso o saldo"
-                  icon="receivable"
-                  onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
-                />
+              {showClosing || remindersEnabled || canAllocate ? (
+                <AgendaTail anchor={agendaRef}>
+                  {showClosing && closing.summary ? (
+                    <ActionRow
+                      icon="calendarCheck"
+                      title={`Revisa ${previousCycleLabel(cycle)}`}
+                      detail={formatSpanishDate(closing.summary.endISO, 'short')}
+                      onPress={() =>
+                        navigation.navigate('CierreQuincenaSheet', {
+                          periodKey: closing.summary!.periodKey,
+                        })
+                      }
+                    />
+                  ) : null}
+                  {remindersEnabled ? <ReminderCard onOpen={openReminder} /> : null}
+                  {!split ? goals : null}
+                  {canAllocate ? (
+                    <ActionRow
+                      title="Repartir ingreso o saldo"
+                      icon="receivable"
+                      onPress={() => rootNavigation.navigate('PlanPrimaSheet')}
+                    />
+                  ) : null}
+                </AgendaTail>
               ) : null}
             </ConnectedSurface>
           ) : null

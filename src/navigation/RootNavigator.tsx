@@ -18,11 +18,11 @@ import {
 import { getTabIcon } from '../assets/icons'
 import { AppSidebarProvider, useAppSidebar } from '../components/ui'
 import { AdaptiveLayoutProvider, AdaptiveScaffold } from '../components/ui/Adaptive'
+import { MagdalenaCamera, usePrepareMagdalena } from '../components/ui/Magdalena'
+import { MovementLight } from '../components/ui/MovementLight'
 import { hapticSelection } from '../native/haptics'
 import { HoyScreen } from '../screens/hoy/HoyScreen'
-import { MovimientosYBolsillosScreen } from '../screens/movements/MovimientosYBolsillosScreen'
-import { OnboardingScreen } from '../screens/onboarding/OnboardingScreen'
-import { PlanScreen } from '../screens/plan/PlanScreen'
+import { afterFirstPaint } from '../state/afterFirstPaint'
 import { useFinancialPreferences, useFinancialState } from '../state/financialSelectors'
 import { InboxPromptLinkSync } from '../state/InboxPromptLinkSync'
 import { consumePendingPostSwitchRoute } from '../state/ProfileStore'
@@ -83,6 +83,10 @@ function deferredScreen(load: () => DeferredScreenComponent): DeferredScreenComp
   }
 }
 
+const OnboardingScreen = deferredScreen(
+  () =>
+    require('../screens/onboarding/OnboardingScreen').OnboardingScreen as DeferredScreenComponent,
+)
 const CierreQuincenaSheet = deferredScreen(
   () =>
     require('../screens/hoy/CierreQuincenaSheet').CierreQuincenaSheet as DeferredScreenComponent,
@@ -302,9 +306,17 @@ const MensajesSheet = deferredScreen(
 const DiasPagoSheet = deferredScreen(
   () => require('../screens/profile/DiasPagoSheet').DiasPagoSheet as DeferredScreenComponent,
 )
-const AssistantScreen = deferredScreen(
-  () => require('../screens/assistant/AssistantScreen').AssistantScreen as DeferredScreenComponent,
+const PlanScreen = deferredScreen(
+  () => require('../screens/plan/PlanScreen').PlanScreen as DeferredScreenComponent,
 )
+const MovimientosYBolsillosScreen = deferredScreen(
+  () =>
+    require('../screens/movements/MovimientosYBolsillosScreen')
+      .MovimientosYBolsillosScreen as DeferredScreenComponent,
+)
+const loadAssistant = () =>
+  require('../screens/assistant/AssistantScreen').AssistantScreen as DeferredScreenComponent
+const AssistantScreen = deferredScreen(loadAssistant)
 const AnalizarMensajeSheet = deferredScreen(
   () =>
     require('../screens/inbox/AnalizarMensajeSheet')
@@ -586,66 +598,90 @@ function MainTabBackSync({ activeTab }: { activeTab: keyof RootTabParamList | un
   return null
 }
 
+const tabOptions = {
+  HoyTab: { title: 'Hoy', tabBarIcon: getTabIcon('hoyTab') },
+  PlanTab: { title: 'Plan', tabBarIcon: getTabIcon('planTab') },
+  PlataTab: { title: 'Plata', tabBarIcon: getTabIcon('plataTab') },
+  AsistenteTab: { title: 'Asistente', tabBarIcon: getTabIcon('sparkle') },
+}
+
+// Preparing the other stacks must not rebuild the glass dock or its recognizers.
+const TabDock = memo(function TabDock({
+  active,
+  routes,
+  navigation,
+  backdropRef,
+}: {
+  active: keyof RootTabParamList
+  routes: readonly { name: keyof RootTabParamList }[]
+  navigation: StackNavigationProp<RootStackParamList>
+  backdropRef: React.RefObject<ViewRef | null>
+}) {
+  return (
+    <MainTabBar
+      blurSourceRef={backdropRef}
+      tabs={routes.map(({ name }) => ({
+        name,
+        label: tabOptions[name].title,
+        selected: name === active,
+        onPress: () => {
+          if (name !== active) hapticSelection()
+          navigation.navigate('MainTabs', tabHomeTarget(name))
+        },
+      }))}
+    />
+  )
+})
+
 function MainTabs() {
+  const [prepared, setPrepared] = useState(0)
+  useEffect(() => {
+    if (prepared === 2) return afterFirstPaint(loadAssistant)
+    return afterFirstPaint(() => setPrepared(prepared + 1))
+  }, [prepared])
   const navigation = useNavigation<StackNavigationProp<RootStackParamList>>()
   const backdropRef = useRef<ViewRef | null>(null)
   return (
     <Tab.Navigator
       nativeTabBar={false}
-      layout={({ state, descriptors, children }) => (
+      layout={({ state, children }) => (
         <>
           <MainTabBackSync activeTab={state.routes[state.index]?.name} />
-          <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
-          <MainTabBar
-            blurSourceRef={backdropRef}
-            tabs={state.routes.map((route, index) => {
-              const descriptor = descriptors[route.key]
-              const selected = state.index === index
-              return {
-                name: route.name,
-                label: descriptor?.options.title ?? route.name,
-                selected,
-                onPress: () => {
-                  if (!selected) hapticSelection()
-                  navigation.navigate('MainTabs', tabHomeTarget(route.name))
-                },
-              }
-            })}
+          <MagdalenaCamera
+            index={state.index}
+            onSelect={(index) => {
+              const route = state.routes[index]
+              if (!route || state.index === index) return
+              hapticSelection()
+              navigation.navigate('MainTabs', tabHomeTarget(route.name))
+            }}
+          >
+            <AdaptiveScaffold backdropRef={backdropRef}>{children}</AdaptiveScaffold>
+          </MagdalenaCamera>
+          <TabDock
+            active={state.routes[state.index]!.name}
+            routes={state.routes}
+            navigation={navigation}
+            backdropRef={backdropRef}
           />
         </>
       )}
     >
-      <Tab.Screen
-        name="HoyTab"
-        component={HoyStack}
-        options={{
-          title: 'Hoy',
-          tabBarIcon: getTabIcon('hoyTab'),
-        }}
-      />
+      <Tab.Screen name="HoyTab" component={HoyStack} options={tabOptions.HoyTab} />
       <Tab.Screen
         name="PlanTab"
         component={PlanStack}
-        options={{
-          title: 'Plan',
-          tabBarIcon: getTabIcon('planTab'),
-        }}
+        options={{ ...tabOptions.PlanTab, lazy: prepared < 1 }}
       />
       <Tab.Screen
         name="PlataTab"
         component={PlataStack}
-        options={{
-          title: 'Plata',
-          tabBarIcon: getTabIcon('plataTab'),
-        }}
+        options={{ ...tabOptions.PlataTab, lazy: prepared < 2 }}
       />
       <Tab.Screen
         name="AsistenteTab"
         component={AssistantStack}
-        options={{
-          title: 'Asistente',
-          tabBarIcon: getTabIcon('sparkle'),
-        }}
+        options={tabOptions.AsistenteTab}
       />
     </Tab.Navigator>
   )
@@ -893,6 +929,7 @@ const RootNavigatorContent = memo(function RootNavigatorContent({
 // to the financial state/preferences just to pick the first route.
 function InitialRouteReader({ onRoute }: { onRoute: (route: 'Onboarding' | 'MainTabs') => void }) {
   const state = useFinancialState()
+  usePrepareMagdalena(state.initialized)
   const preferences = useFinancialPreferences()
   const initialRouteName: 'Onboarding' | 'MainTabs' =
     !state.initialized && !preferences.onboardingDismissed ? 'Onboarding' : 'MainTabs'
@@ -903,9 +940,14 @@ function InitialRouteReader({ onRoute }: { onRoute: (route: 'Onboarding' | 'Main
 }
 
 export function RootNavigator() {
+  const light = useRef<(() => void) | null>(null)
   const [initialRouteName, setInitialRouteName] = useState<'Onboarding' | 'MainTabs' | null>(null)
   if (initialRouteName === null) {
     return <InitialRouteReader onRoute={setInitialRouteName} />
   }
-  return <RootNavigatorContent initialRouteName={initialRouteName} />
+  return (
+    <MovementLight.Provider value={light}>
+      <RootNavigatorContent initialRouteName={initialRouteName} />
+    </MovementLight.Provider>
+  )
 }

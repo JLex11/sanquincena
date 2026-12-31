@@ -556,26 +556,42 @@ export function interpretChatMessage(input: string, options: InterpretOptions): 
  * glued-word segmentation, query period/kind detection) so the first real
  * message does not pay the cold-start cost. Safe to call repeatedly.
  */
-export function warmChatEngine(todayISO?: string): void {
-  try {
-    const today = todayISO ?? new Date().toISOString().slice(0, 10)
-    const samples = [
-      'cuanto gaste en comida este mes',
-      'gaste 50000 en supermercado hoy',
-      'cuanto tengo en ahorros',
-      'en que gaste la semana pasada',
-      'cuantogasteeste mes',
-      'cuanto me queda libre hoy',
-      'que pagos vienen la proxima semana',
-    ]
-    for (const sample of samples) {
-      parseChatMessage(sample, { todayISO: today })
+const warmupSamples = [
+  'cuanto gaste en comida este mes',
+  'gaste 50000 en supermercado hoy',
+  'cuanto tengo en ahorros',
+  'en que gaste la semana pasada',
+  'cuantogasteeste mes',
+  'cuanto me queda libre hoy',
+  'que pagos vienen la proxima semana',
+]
+let warmedDate: string | undefined
+
+/** Each call runs one sample and returns whether there is more work. */
+export function createChatWarmup(todayISO: string) {
+  let index = 0
+  return () => {
+    if (warmedDate === todayISO) return false
+    try {
+      if (index < warmupSamples.length) {
+        parseChatMessage(warmupSamples[index++]!, { todayISO })
+        return true
+      }
+      normalizeText('Cuánto gasté en el supermercado')
+      parseQueryPeriod('esta quincena', todayISO)
+      parseQueryPeriod('el mes pasado', todayISO)
+      parseQueryPeriod('desde el lunes', todayISO)
+      warmedDate = todayISO
+    } catch {
+      // Leave interrupted or failed warmups eligible for a later retry.
     }
-    normalizeText('Cuánto gasté en el supermercado')
-    parseQueryPeriod('esta quincena', today)
-    parseQueryPeriod('el mes pasado', today)
-    parseQueryPeriod('desde el lunes', today)
-  } catch {
-    // Warming is best-effort; a failure here must never break the chat.
+    return false
+  }
+}
+
+export function warmChatEngine(todayISO = new Date().toISOString().slice(0, 10)): void {
+  const step = createChatWarmup(todayISO)
+  while (step()) {
+    // Synchronous callers explicitly request the entire warmup.
   }
 }

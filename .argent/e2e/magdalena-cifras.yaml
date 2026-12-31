@@ -1,0 +1,24 @@
+version: 3
+requires: { platform: android }
+# Usa el ejemplo personal con proyección y saldo positivo en dos bolsillos.
+# Entrar y salir del detalle debe conservar las cifras y dejar cerrado el editor.
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Ver desglose' } }
+  - run: fragments/magdalena-desglose.yaml
+  - tap: { id: 'com.sanquincena:id/PlanTab' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-minimum' } }
+  - tap: { id: 'com.sanquincena:id/plan-minimum' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-previous-day' } }
+  - tap: { id: 'com.sanquincena:id/plan-previous-day' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-return-to-close' } }
+  - tap: { id: 'com.sanquincena:id/plan-return-to-close' }
+  - await: { visible: { id: 'com.sanquincena:id/plan-minimum' } }
+  - tap: { id: 'com.sanquincena:id/PlataTab' }
+  - await: { visible: { id: 'com.sanquincena:id/pocket-share-operating' } }
+  - tap: { id: 'com.sanquincena:id/pocket-share-operating' }
+  - await: { visible: { id: 'com.sanquincena:id/pocket-return-to-total' } }
+  - tap: { id: 'com.sanquincena:id/pocket-return-to-total' }
+  - await: { visible: { id: 'com.sanquincena:id/pocket-adjust-balance' } }
+  - tap: { id: 'com.sanquincena:id/HoyTab' }
+  - await: { visible: { text: 'Ver desglose' } }

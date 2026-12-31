@@ -1,0 +1,18 @@
+version: 3
+requires: { platform: android }
+steps:
+  - launch: com.sanquincena
+  - await: { visible: { text: 'Hoy, seleccionada' } }
+  - run: fragments/magdalena-scroll.yaml
+  - await: { visible: { text: 'Hoy, seleccionada' } }
+  - tap: { id: 'com.sanquincena:id/PlanTab' }
+  - await: { visible: { text: 'Plan, seleccionada' } }
+  - run: fragments/magdalena-scroll.yaml
+  - await: { visible: { text: 'Plan, seleccionada' } }
+  - tap: { id: 'com.sanquincena:id/PlataTab' }
+  - await: { visible: { text: 'Plata, seleccionada' } }
+  - run: fragments/magdalena-scroll.yaml
+  - await: { visible: { text: 'Plata, seleccionada' } }
+  - tool: button
+    args: { button: back }
+  - await: { visible: { text: 'Hoy, seleccionada' } }

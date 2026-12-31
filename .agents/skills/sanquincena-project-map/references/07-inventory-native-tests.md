@@ -2,6 +2,8 @@
 
 ### 2.6 Nativos y pruebas
 
+`Modules/RiverLight/` dibuja destellos y aves sobre un host vacío de `Magdalena.tsx`, entre el río y las palmeras. `useRiverLight` conecta foco, arrastre y desplazamiento vertical con `attach` y `detach`. Android usa un Drawable y iOS usa Core Animation. No se editan los PNG ni se envían fotogramas desde JS.
+
 `Modules/FinancialWriteLock/` coordina las escrituras de `storage/financialSession.ts` con un archivo privado compartido entre los tres procesos Android. En iOS se mantiene la comprobación del documento en JS, sin bloqueo multiproceso.
 
 | Ruta                                      | Rol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

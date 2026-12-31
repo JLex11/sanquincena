@@ -2,6 +2,7 @@ import { Text, View } from 'nitro-ui-renderer'
 import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '../../../assets/icons'
 import { EnteringView, FloatingPill, SegmentedControl } from '../../../components/ui'
+import { MagdalenaHero, useMagdalenaEnabled } from '../../../components/ui/Magdalena'
 import { PlanLine } from '../../../components/ui/PlanSummary'
 import { ConnectedSurface } from '../../../components/ui/TabSurface'
 import type { ChatHistoryEntry } from '../../../domain/chat/session'
@@ -43,6 +44,7 @@ export function IntroCard({
   columns,
 }: IntroCardProps) {
   const { colors, spacing, typography } = useTheme()
+  const scenic = useMagdalenaEnabled() && headerInset > 0
   const [mode, setMode] = useState<'ask' | 'record'>('ask')
   const options =
     mode === 'record'
@@ -102,30 +104,45 @@ export function IntroCard({
       </View>
     )
   }
+  const backdropColor = scenic ? colors.canvas : colors.primaryContainer
   return (
-    <View style={{ background: colors.primaryContainer }}>
-      <View
-        layout={{
-          alignItems: 'center',
-          paddingTop: headerInset + spacing.lg,
-          paddingHorizontal: spacing.pageMargin,
-          paddingBottom: spacing.xl,
-          gap: spacing.sm,
-        }}
-      >
-        <Icon
-          name="sparkle"
-          layout={{ width: 36, height: 36 }}
-          style={{ tintColor: colors.primary }}
-        />
-        <Text {...typography.headlineLg} textAlign="center" color={colors.onSurface}>
-          ¿Qué hacemos hoy?
-        </Text>
-        <Text {...typography.bodyMd} textAlign="center" color={colors.onSurfaceVariant}>
-          Pregúntame por tu dinero o cuéntame qué pagaste.
-        </Text>
-      </View>
-      <ConnectedSurface backdropColor={colors.primaryContainer}>
+    <View style={{ background: backdropColor }}>
+      <MagdalenaHero tab="asistente" enabled={scenic}>
+        <View
+          layout={{
+            alignItems: 'center',
+            paddingTop: headerInset + spacing.lg,
+            paddingHorizontal: spacing.pageMargin,
+            paddingBottom: scenic ? spacing.xs : spacing.xl,
+            gap: spacing.sm,
+          }}
+        >
+          {!scenic ? (
+            <Icon
+              name="sparkle"
+              layout={{ width: 36, height: 36 }}
+              style={{ tintColor: colors.primary }}
+            />
+          ) : null}
+          <Text
+            {...(scenic ? typography.displayLgMobile : typography.headlineLg)}
+            textAlign="center"
+            color={colors.onSurface}
+          >
+            ¿Qué hacemos hoy?
+          </Text>
+          <Text
+            {...typography.bodyMd}
+            textAlign="center"
+            color={scenic ? colors.onSurface : colors.onSurfaceVariant}
+          >
+            {scenic
+              ? 'Pregunta por tu plata o registra un gasto.'
+              : 'Pregúntame por tu dinero o cuéntame qué pagaste.'}
+          </Text>
+        </View>
+      </MagdalenaHero>
+      <ConnectedSurface backdropColor={backdropColor}>
         {selector}
         <EnteringView key={mode} layout={{ marginTop: spacing.sm }}>
           {options.map((item, index) => (

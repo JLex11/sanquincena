@@ -11,6 +11,7 @@ import {
 import {
   Button,
   FloatingHeader,
+  FloatingPill,
   getFloatingBottomContentOffset,
   getFloatingHeaderContentOffset,
   SegmentedControl,
@@ -20,8 +21,14 @@ import {
   useScrollingHeader,
 } from '../../components/ui'
 import { AdaptiveScrollColumns, useAdaptiveLayout } from '../../components/ui/Adaptive'
+import {
+  MagdalenaHero,
+  useMagdalenaEnabled,
+  useMagdalenaScroll,
+} from '../../components/ui/Magdalena'
 import { ConnectedSurface, IconTile, movementIcon } from '../../components/ui/TabSurface'
 import { useAccessibility } from '../../components/ui/useAccessibility'
+import { useAmountTransition } from '../../components/ui/useAmountTransition'
 import { usePressFeedback } from '../../components/ui/usePressFeedback'
 import { formatCOP, formatSpanishDate } from '../../domain/format'
 import { totalPocketBalance } from '../../domain/pockets'
@@ -36,7 +43,7 @@ import type {
   StackNavigationProp,
 } from '../../navigation/types'
 import { useScreenFocused } from '../../navigation/useScreenFocused'
-import { useBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
+import { useOptionalBusinessPayrollSummary } from '../../state/businessPayrollSelectors'
 import {
   ActiveScenarioNameContext,
   AnchorDateISOContext,
@@ -341,7 +348,15 @@ function ForecastDetail({
   )
 }
 
-function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
+function ProjectionHeader({
+  hasCashFlow,
+  scenic,
+  top,
+}: {
+  hasCashFlow: boolean
+  scenic: boolean
+  top: number
+}) {
   const navigation = useNavigation<StackNavigationProp<PlanStackParamList, 'PlanHome'>>()
   const projection = useProjection()
   const simulated = useSimulatedProjection()
@@ -380,6 +395,10 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
       ? scrub
       : null
   const total = selected?.total ?? displayed.projectedEndTotal
+  const amountRef = useRef<ViewRef | null>(null)
+  // Scrubbing must track the finger immediately. Only reveal the closing
+  // balance when the user returns to it or changes the projection.
+  useAmountTransition(amountRef, total, !selected && !projection.error)
   const value = formatCOP(total)
   const scaledLength = value.length * fontScale
   const minimumIndex = useMemo(
@@ -403,6 +422,7 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
       <Button
         variant="ghost"
         accessibilityLabel={offset < 0 ? 'Día anterior' : 'Día siguiente'}
+        accessibilityIdentifier={offset < 0 ? 'plan-previous-day' : 'plan-next-day'}
         disabled={target < 0 || target >= displayed.points.length}
         layout={{ width: 44, paddingHorizontal: 0 }}
         onPress={() => chart.current?.select(target)}
@@ -424,168 +444,228 @@ function ProjectionHeader({ hasCashFlow }: { hasCashFlow: boolean }) {
     hasCashFlow,
     selected ? currentBalance : undefined,
   )
+  const inset = spacing.lg + spacing.xs
+  const labelColor = scenic ? colors.onSurface : colors.onSurfaceVariant
+  const returnToClose = () => chart.current?.select(null)
   return (
-    <View>
-      {projection.error ? (
-        <Text {...typography.bodyMd} color={colors.error} layout={{ paddingBottom: spacing.md }}>
-          {projection.error}
-        </Text>
-      ) : (
-        <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
-          <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
-            {caption.label}
-          </Text>
-          <Text
-            {...(scaledLength > 13
-              ? typography.headlineLg
-              : scaledLength > 11
-                ? typography.displayLgMobile
-                : scaledLength > 10
-                  ? typography.displayLg
-                  : typography.displayXl)}
-            font={fonts.tabularBold}
-            color={total < 0 ? colors.error : colors.onSurface}
-            textAlign="center"
-            layout={{ minHeight: typography.displayXl.lineHeight }}
-          >
-            {value}
-          </Text>
-          {forecast ? (
-            <>
-              <ForecastDetail
-                forecast={forecast}
-                included={includeHabits}
-                onChange={setIncludeHabits}
-                through={forecast.points[forecast.points.length - 1]!.dateISO}
-              />
-              {showChart && !selected ? (
-                <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-                  Desliza sobre la línea para consultar cada día
+    <>
+      <MagdalenaHero tab="plan" enabled={scenic}>
+        <View layout={{ paddingTop: top, paddingHorizontal: inset }}>
+          {projection.error ? (
+            <Text
+              {...typography.bodyMd}
+              color={colors.error}
+              layout={{ paddingBottom: spacing.md }}
+            >
+              {projection.error}
+            </Text>
+          ) : (
+            <View layout={{ alignItems: 'center', gap: spacing.xs, paddingBottom: spacing.md }}>
+              <FloatingPill
+                surface={false}
+                layout={{
+                  alignSelf: 'stretch',
+                  height: undefined,
+                  minHeight: 44,
+                  flexDirection: 'column',
+                  gap: spacing.xs,
+                }}
+                onPress={selected ? returnToClose : undefined}
+                accessibilityIdentifier={selected ? 'plan-return-to-close' : undefined}
+                accessibilityLabel={
+                  selected ? `${caption.label}, ${value}. Volver al cierre del periodo` : undefined
+                }
+              >
+                <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                  <Text
+                    {...typography.labelLg}
+                    color={labelColor}
+                    textAlign="center"
+                    layout={{ flexShrink: 1 }}
+                  >
+                    {caption.label}
+                  </Text>
+                  {selected ? (
+                    <Icon
+                      name="close"
+                      layout={{ width: 14, height: 14 }}
+                      style={{ tintColor: scenic ? colors.onSurface : colors.primary }}
+                    />
+                  ) : null}
+                </View>
+                <View ref={amountRef} layout={{ alignSelf: 'stretch' }}>
+                  <Text
+                    {...(scaledLength > 13
+                      ? typography.headlineLg
+                      : scaledLength > 11
+                        ? typography.displayLgMobile
+                        : scaledLength > 10
+                          ? typography.displayLg
+                          : typography.displayXl)}
+                    font={fonts.tabularBold}
+                    color={total < 0 ? colors.error : colors.onSurface}
+                    textAlign="center"
+                    layout={{ minHeight: typography.displayXl.lineHeight }}
+                  >
+                    {value}
+                  </Text>
+                </View>
+              </FloatingPill>
+              {!forecast ? (
+                <Text {...typography.bodySm} color={labelColor} textAlign="center">
+                  {!scenic && showChart && !selected
+                    ? 'Desliza para explorar o toca para fijar un día'
+                    : caption.detail}
                 </Text>
               ) : null}
-            </>
-          ) : (
-            <Text {...typography.bodySm} color={colors.onSurfaceVariant} textAlign="center">
-              {showChart && !selected
-                ? 'Desliza sobre la línea para consultar cada día'
-                : caption.detail}
-            </Text>
+              {simulation.enabled ? (
+                <Text {...typography.labelLg} color={labelColor} textAlign="center">
+                  {simulated?.error ??
+                    (scenarioTotal !== undefined
+                      ? `Con escenario · ${formatCOP(scenarioTotal)}`
+                      : 'Escenario activo')}
+                </Text>
+              ) : null}
+            </View>
           )}
-          {simulation.enabled ? (
-            <Text {...typography.labelLg} color={colors.onSurfaceVariant} textAlign="center">
-              {simulated?.error ??
-                (scenarioTotal !== undefined
-                  ? `Con escenario · ${formatCOP(scenarioTotal)}`
-                  : 'Escenario activo')}
-            </Text>
-          ) : null}
         </View>
-      )}
-      <SegmentedControl<HorizonOption>
-        options={HORIZON_OPTIONS}
-        value={String(horizon) as HorizonOption}
-        onChange={(value) => setHorizonDays(value === '90' ? 90 : 365)}
-        fullWidth
-        variant="tonal"
-        layout={{ alignSelf: 'center', width: 232, maxWidth: '100%' }}
-        style={{ background: colors.secondaryContainer }}
-      />
-      {showChart && !projection.error ? (
-        <ProjectionChart
-          ref={chart}
-          minimumIndex={minimumIndex >= 0 ? minimumIndex : undefined}
-          points={displayed.points}
-          simulatedPoints={
-            simulation.enabled && !simulated?.error ? (simulated?.points ?? null) : null
-          }
-          liquidityFloor={liquidityFloor}
-          horizonDays={horizon}
-          height={140}
-          backdropColor={colors.primaryContainer}
-          onScrubChange={setScrub}
-          hapticCues
+      </MagdalenaHero>
+      <View layout={{ paddingHorizontal: inset, paddingBottom: inset }}>
+        {forecast ? (
+          <ForecastDetail
+            forecast={forecast}
+            included={includeHabits}
+            onChange={setIncludeHabits}
+            through={forecast.points[forecast.points.length - 1]!.dateISO}
+          />
+        ) : null}
+        {(forecast || scenic) && showChart && !projection.error ? (
+          <Text
+            {...typography.bodySm}
+            color={colors.onSurfaceVariant}
+            textAlign="center"
+            layout={{ paddingBottom: spacing.sm }}
+          >
+            {selected
+              ? 'Desliza para consultar otro día'
+              : 'Desliza para explorar o toca para fijar un día'}
+          </Text>
+        ) : null}
+        <SegmentedControl<HorizonOption>
+          options={HORIZON_OPTIONS}
+          value={String(horizon) as HorizonOption}
+          onChange={(value) => setHorizonDays(value === '90' ? 90 : 365)}
+          fullWidth
+          variant="tonal"
+          layout={{ alignSelf: 'center', width: 232, maxWidth: '100%' }}
+          style={{ background: colors.secondaryContainer }}
         />
-      ) : null}
-      {selected && day ? (
-        <View layout={{ flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm }}>
-          {step(-1)}
+        {showChart && !projection.error ? (
+          <ProjectionChart
+            ref={chart}
+            minimumIndex={minimumIndex >= 0 ? minimumIndex : undefined}
+            points={displayed.points}
+            simulatedPoints={
+              simulation.enabled && !simulated?.error ? (simulated?.points ?? null) : null
+            }
+            liquidityFloor={liquidityFloor}
+            horizonDays={horizon}
+            height={140}
+            backdropColor={scenic ? colors.canvas : colors.primaryContainer}
+            onScrubChange={setScrub}
+            previewOnDrag
+            hapticCues
+          />
+        ) : null}
+        {selected && day ? (
+          <View layout={{ flexDirection: 'row', alignItems: 'center', paddingTop: spacing.sm }}>
+            {step(-1)}
+            <Button
+              variant="ghost"
+              layout={{
+                flex: 1,
+                paddingHorizontal: spacing.xs,
+                paddingVertical: 0,
+                gap: spacing.sm,
+              }}
+              accessibilityLabel={`${day.label}. Cambio del día ${formatCOP(day.change, { signed: true })}. Volver al cierre del periodo`}
+              onPress={returnToClose}
+              leftIcon={
+                <View layout={{ flexShrink: 1, alignItems: 'center' }}>
+                  <Text {...typography.bodySm} numberOfLines={1} color={colors.onSurfaceVariant}>
+                    {day.label}
+                  </Text>
+                  <Text
+                    {...typography.titleMd}
+                    font={fonts.tabularBold}
+                    color={day.change > 0 ? colors.positive : colors.onSurface}
+                  >
+                    {formatCOP(day.change, { signed: true })}
+                  </Text>
+                </View>
+              }
+              rightIcon={
+                <Icon
+                  name="close"
+                  layout={{ width: 14, height: 14 }}
+                  style={{ tintColor: colors.primary }}
+                />
+              }
+            />
+            {step(1)}
+          </View>
+        ) : minimum && !projection.error && showChart && minimumIndex >= 0 ? (
           <Button
             variant="ghost"
-            layout={{ flex: 1, paddingHorizontal: spacing.xs, paddingVertical: 0, gap: spacing.sm }}
-            accessibilityLabel={`${day.label}. Cambio del día ${formatCOP(day.change, { signed: true })}. Volver al cierre del periodo`}
-            onPress={() => chart.current?.select(null)}
+            layout={{ marginTop: spacing.sm, paddingHorizontal: 0, gap: spacing.sm }}
+            accessibilityLabel={`Mínimo proyectado del ${formatSpanishDate(minimum.dateISO)}, ${formatCOP(minimum.total)}. Consultar día`}
+            accessibilityIdentifier="plan-minimum"
+            onPress={() => chart.current?.select(minimumIndex)}
             leftIcon={
-              <View layout={{ flexShrink: 1, alignItems: 'center' }}>
-                <Text {...typography.bodySm} numberOfLines={1} color={colors.onSurfaceVariant}>
-                  {day.label}
+              <View
+                layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}
+              >
+                <Icon
+                  name={atRisk ? 'alert' : 'trendDown'}
+                  layout={{ width: 18, height: 18 }}
+                  style={{ tintColor: atRisk ? colors.error : colors.primary }}
+                />
+                <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
+                  {`Mínimo proyectado · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
                 </Text>
                 <Text
                   {...typography.titleMd}
                   font={fonts.tabularBold}
-                  color={day.change > 0 ? colors.positive : colors.onSurface}
+                  textAlign="end"
+                  layout={{ maxWidth: '50%' }}
+                  color={atRisk ? colors.error : colors.onSurface}
                 >
-                  {formatCOP(day.change, { signed: true })}
+                  {formatCOP(minimum.total)}
                 </Text>
               </View>
             }
             rightIcon={
               <Icon
-                name="close"
+                name="arrow"
                 layout={{ width: 14, height: 14 }}
                 style={{ tintColor: colors.primary }}
               />
             }
           />
-          {step(1)}
-        </View>
-      ) : minimum && !projection.error && showChart && minimumIndex >= 0 ? (
+        ) : null}
         <Button
-          variant="ghost"
-          layout={{ marginTop: spacing.sm, paddingHorizontal: 0, gap: spacing.sm }}
-          accessibilityLabel={`Mínimo proyectado del ${formatSpanishDate(minimum.dateISO)}, ${formatCOP(minimum.total)}. Consultar día`}
-          onPress={() => chart.current?.select(minimumIndex)}
-          leftIcon={
-            <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-              <Icon
-                name={atRisk ? 'alert' : 'trendDown'}
-                layout={{ width: 18, height: 18 }}
-                style={{ tintColor: atRisk ? colors.error : colors.primary }}
-              />
-              <Text {...typography.bodyMd} color={colors.onSurfaceVariant} layout={{ flex: 1 }}>
-                {`Mínimo proyectado · ${formatSpanishDate(minimum.dateISO, 'short').toLowerCase()}`}
-              </Text>
-              <Text
-                {...typography.titleMd}
-                font={fonts.tabularBold}
-                textAlign="end"
-                layout={{ maxWidth: '50%' }}
-                color={atRisk ? colors.error : colors.onSurface}
-              >
-                {formatCOP(minimum.total)}
-              </Text>
-            </View>
+          title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
+          accessibilityLabel={
+            simulation.enabled
+              ? 'Editar escenario de la proyección'
+              : 'Simular un cambio en la proyección'
           }
-          rightIcon={
-            <Icon
-              name="arrow"
-              layout={{ width: 14, height: 14 }}
-              style={{ tintColor: colors.primary }}
-            />
-          }
+          variant={scenic ? 'primary' : 'ghost'}
+          layout={{ minHeight: 44, marginTop: scenic ? spacing.sm : 0 }}
+          onPress={() => navigation.navigate('WhatIfSheet')}
         />
-      ) : null}
-      <Button
-        title={simulation.enabled ? 'Editar escenario' : 'Simular un cambio'}
-        accessibilityLabel={
-          simulation.enabled
-            ? 'Editar escenario de la proyección'
-            : 'Simular un cambio en la proyección'
-        }
-        variant="ghost"
-        layout={{ minHeight: 44 }}
-        onPress={() => navigation.navigate('WhatIfSheet')}
-      />
-    </View>
+      </View>
+    </>
   )
 }
 
@@ -725,12 +805,13 @@ function PlanScreenContent() {
   const experience = useExperience()
   const activeProfile = useActiveProfileId()
   const isBusiness = activeProfile === 'business'
-  const payrollSummary = useBusinessPayrollSummary()
+  const payrollSummary = useOptionalBusinessPayrollSummary(isBusiness)
   const insets = useSafeAreaInsets()
   const layout = useAdaptiveLayout()
   const split = layout.supportsColumns
+  const scenic = useMagdalenaEnabled() && !split
   const top = getFloatingHeaderContentOffset(insets.top, false, layout.headerMode === 'compact')
-  const header = useScrollingHeader()
+  const header = useScrollingHeader(useMagdalenaScroll('plan', scenic))
   const contentRef = useRef<ViewRef | null>(null)
   const { colors, spacing, typography, fontScale } = useTheme()
   const advanced = experience === 'advanced'
@@ -744,7 +825,7 @@ function PlanScreenContent() {
     () => planDebtSummary(state.debts, state.anchorDateISO),
     [state.debts, state.anchorDateISO],
   )
-  const backdropColor = colors.primaryContainer
+  const backdropColor = scenic ? colors.canvas : colors.primaryContainer
   const allTools = [
     {
       active: state.liquidityFloor > 0,
@@ -836,14 +917,13 @@ function PlanScreenContent() {
         onScroll={header.onScroll}
         first={
           <View
-            layout={{
-              paddingHorizontal: spacing.lg + spacing.xs,
-              paddingTop: split ? spacing.lg : top + spacing.sm,
-              paddingBottom: spacing.lg + spacing.xs,
-            }}
             style={{ background: backdropColor, ...(split ? { cornerRadius: spacing.lg } : {}) }}
           >
-            <ProjectionHeader hasCashFlow={hasCashFlow} />
+            <ProjectionHeader
+              hasCashFlow={hasCashFlow}
+              scenic={scenic}
+              top={split ? spacing.lg : top + spacing.sm}
+            />
           </View>
         }
         second={
@@ -902,7 +982,7 @@ function PlanScreenContent() {
               }
               onPress={() => navigation.navigate('MetasHome')}
             />
-            {isBusiness ? (
+            {payrollSummary ? (
               <PlanLink
                 icon="briefcase"
                 title="Nómina y equipo"

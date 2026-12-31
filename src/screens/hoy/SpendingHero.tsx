@@ -1,5 +1,5 @@
 import { Text, View, type ViewRef } from 'nitro-ui-renderer'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Children, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../assets/icons'
 import { AssistantLink } from '../../components/AssistantLink'
 import { ShareBar } from '../../components/ShareBar'
@@ -8,11 +8,13 @@ import {
   Button,
   EnteringView,
   FloatingPill,
+  ProgressBar,
   useDisclosureChevron,
-  useValuePulse,
 } from '../../components/ui'
 import { useAdaptiveLayout } from '../../components/ui/Adaptive'
+import { MagdalenaHero } from '../../components/ui/Magdalena'
 import { SHARE_BAR_HEIGHT } from '../../components/ui/sidebarGesture'
+import { useAmountTransition } from '../../components/ui/useAmountTransition'
 import { formatCOP } from '../../domain/format'
 import { hapticSelection } from '../../native/haptics'
 import type { useSafeToSpend } from '../../state/financialSelectors'
@@ -23,6 +25,7 @@ import { type PaymentChart, PaymentHistogram } from './PaymentHistogram'
 import { spendingSummary } from './spendingSummary'
 
 function Breakdown({
+  daily,
   rows,
   children,
   width,
@@ -30,6 +33,7 @@ function Breakdown({
   onOpenChange,
   onEditBalance,
 }: {
+  daily?: ReactNode
   rows: ReturnType<typeof spendingSummary>['rows']
   children?: ReactNode
   width: number
@@ -45,11 +49,40 @@ function Breakdown({
   useEffect(() => {
     if (open) setMounted(true)
   }, [open])
-  // Selecting a segment highlights its row; closing the breakdown brings the total back.
-  useEffect(() => {
-    if (!open) setSelectedSegment(undefined)
-  }, [open])
-  const showContent = mounted || open
+  const header = (
+    <View
+      layout={
+        daily
+          ? {
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+            }
+          : {}
+      }
+    >
+      {daily}
+      <Button
+        title={open ? 'Ocultar desglose' : 'Ver desglose'}
+        variant="ghost"
+        size="sm"
+        layout={{ minHeight: 44 }}
+        rightIcon={
+          <View ref={chevron} layout={{ width: 18, height: 18 }}>
+            <Icon
+              name="arrow"
+              resizeMode="contain"
+              layout={{ width: 18, height: 18 }}
+              style={{ tintColor: colors.primary }}
+            />
+          </View>
+        }
+        onPress={() => onOpenChange(!open)}
+      />
+    </View>
+  )
+  if (!mounted && !open) return <>{header}</>
   // AnimatedHeight needs the expanded height before layout. Stack the whole
   // column if either the font scale or a long COP value leaves little room.
   const body = typography.bodyMd
@@ -71,143 +104,133 @@ function Breakdown({
     hapticSelection()
     setSelectedSegment(next)
   }
+  // Pocket warnings have a two-line title and subtitle at most. Animate the
+  // entire disclosure under one cap so the rows and link never jump in or out.
+  const pocketHeight =
+    2 * spacing.md +
+    Math.max(44, 2 * typography.titleMd.lineHeight + spacing.xxs + 2 * typography.bodySm.lineHeight)
+  const linkHeight = Math.max(44, typography.labelMd.lineHeight + 2 * spacing.sm)
   const height =
     1 +
     balanceHeight +
     (rows.length - 1) * (rowHeight + spacing.sm) +
     (segments ? SHARE_BAR_HEIGHT + spacing.sm : 0) +
-    spacing.md
+    spacing.md +
+    Children.count(children) * pocketHeight +
+    linkHeight
   return (
     <>
-      <Button
-        title={open ? 'Ocultar desglose' : 'Ver desglose'}
-        variant="ghost"
-        size="sm"
-        layout={{ minHeight: 44 }}
-        rightIcon={
-          <View ref={chevron} layout={{ width: 18, height: 18 }}>
-            <Icon
-              name="arrow"
-              resizeMode="contain"
-              layout={{ width: 18, height: 18 }}
-              style={{ tintColor: colors.primary }}
-            />
-          </View>
-        }
-        onPress={() => {
-          if (!open) setMounted(true)
-          onOpenChange(!open)
+      {header}
+      <AnimatedHeight
+        targetHeight={open ? height : 0}
+        fitContent
+        closing={!open}
+        onSettled={() => {
+          if (!open) {
+            setSelectedSegment(undefined)
+            setMounted(false)
+          }
         }}
-      />
-      {showContent ? (
-        <AnimatedHeight
-          targetHeight={open ? height : 0}
-          closing={!open}
-          onSettled={() => {
-            if (!open) setMounted(false)
-          }}
-        >
-          <EnteringView>
-            <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
-            <View layout={{ gap: spacing.sm, paddingBottom: spacing.md }}>
-              {rows.map((row, index) => {
-                const total = index === rows.length - 1
-                const segment = segmentByRow.get(index)
-                const highlighted = segment !== undefined && segment.id === selected
-                const dimmed =
-                  selected !== undefined && segment !== undefined && segment.id !== selected
-                const cells = (
-                  <View
-                    key={row.id}
-                    style={dimmed ? { opacity: 0.48 } : undefined}
-                    layout={{
-                      flexDirection: stacked ? 'column' : 'row',
-                      alignItems: stacked ? 'stretch' : 'center',
-                      justifyContent: 'space-between',
-                      gap: stacked ? spacing.xxs : spacing.sm,
-                      height: rowHeight,
-                    }}
-                  >
-                    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-                      {segment ? (
-                        <View
-                          layout={{ width: spacing.sm, height: spacing.sm }}
-                          style={{
-                            background: colchonDisponibleColor(colors, segment.id),
-                            cornerRadius: radii.full,
-                          }}
-                        />
-                      ) : null}
-                      <Text
-                        {...body}
-                        color={total || highlighted ? colors.onSurface : colors.onSurfaceVariant}
-                      >
-                        {row.label}
-                      </Text>
-                      {index === 0 ? (
-                        <Icon
-                          name="edit"
-                          layout={{ width: 14, height: 14 }}
-                          style={{ tintColor: colors.primary }}
-                        />
-                      ) : null}
-                    </View>
+      >
+        <EnteringView>
+          <View layout={{ height: 1 }} style={{ background: colors.outlineVariant }} />
+          <View layout={{ gap: spacing.sm, paddingBottom: spacing.md }}>
+            {rows.map((row, index) => {
+              const total = index === rows.length - 1
+              const segment = segmentByRow.get(index)
+              const highlighted = segment !== undefined && segment.id === selected
+              const dimmed =
+                selected !== undefined && segment !== undefined && segment.id !== selected
+              const cells = (
+                <View
+                  key={row.id}
+                  style={dimmed ? { opacity: 0.48 } : undefined}
+                  layout={{
+                    flexDirection: stacked ? 'column' : 'row',
+                    alignItems: stacked ? 'stretch' : 'center',
+                    justifyContent: 'space-between',
+                    gap: stacked ? spacing.xxs : spacing.sm,
+                    height: rowHeight,
+                  }}
+                >
+                  <View layout={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+                    {segment ? (
+                      <View
+                        layout={{ width: spacing.sm, height: spacing.sm }}
+                        style={{
+                          background: colchonDisponibleColor(colors, segment.id),
+                          cornerRadius: radii.full,
+                        }}
+                      />
+                    ) : null}
                     <Text
                       {...body}
-                      textAlign="end"
-                      font={total ? fonts.tabularBold : fonts.tabularRegular}
-                      color={colors.onSurface}
+                      color={total || highlighted ? colors.onSurface : colors.onSurfaceVariant}
                     >
-                      {values[index]}
+                      {row.label}
                     </Text>
+                    {index === 0 ? (
+                      <Icon
+                        name="edit"
+                        layout={{ width: 14, height: 14 }}
+                        style={{ tintColor: colors.primary }}
+                      />
+                    ) : null}
                   </View>
-                )
-                return index === 0 ? (
-                  <FloatingPill
-                    key={row.id}
-                    surface={false}
-                    layout={{
-                      height: balanceHeight,
-                      flexDirection: 'column',
-                      alignItems: 'stretch',
-                    }}
-                    onPress={onEditBalance}
-                    accessibilityLabel={`Saldo actual ${values[index]}. Ajustar saldo`}
+                  <Text
+                    {...body}
+                    textAlign="end"
+                    font={total ? fonts.tabularBold : fonts.tabularRegular}
+                    color={colors.onSurface}
                   >
-                    {cells}
-                  </FloatingPill>
-                ) : (
-                  cells
-                )
-              })}
-              {segments ? (
-                <ShareBar
-                  idPrefix="hoy-colchon"
-                  segments={segments.map((item) => ({
-                    id: item.id,
-                    balance: item.balance,
-                    color: colchonDisponibleColor(colors, item.id),
-                    label: `${item.label}, ${formatCOP(item.balance)}`,
-                  }))}
-                  selectedId={selected}
-                  onSelect={selectSegment}
-                />
-              ) : null}
-            </View>
-          </EnteringView>
-        </AnimatedHeight>
-      ) : null}
-      {open ? (
-        <EnteringView>
+                    {values[index]}
+                  </Text>
+                </View>
+              )
+              return index === 0 ? (
+                <FloatingPill
+                  key={row.id}
+                  surface={false}
+                  layout={{
+                    height: balanceHeight,
+                    flexDirection: 'column',
+                    alignItems: 'stretch',
+                  }}
+                  onPress={onEditBalance}
+                  accessibilityLabel={`Saldo actual ${values[index]}. Ajustar saldo`}
+                >
+                  {cells}
+                </FloatingPill>
+              ) : (
+                cells
+              )
+            })}
+            {segments ? (
+              <ShareBar
+                idPrefix="hoy-colchon"
+                segments={segments.map((item) => ({
+                  id: item.id,
+                  balance: item.balance,
+                  color: colchonDisponibleColor(colors, item.id),
+                  label: `${item.label}, ${formatCOP(item.balance)}`,
+                }))}
+                selectedId={selected}
+                onSelect={selectSegment}
+              />
+            ) : null}
+          </View>
           {children}
           <AssistantLink query="spend" />
         </EnteringView>
-      ) : null}
+      </AnimatedHeight>
     </>
   )
 }
 
 export function SpendingHero({
+  scenic,
+  top,
+  onExpense,
   safe,
   chart,
   pocketReview,
@@ -216,6 +239,9 @@ export function SpendingHero({
   onEditBalance,
   onEditPayday,
 }: {
+  scenic: boolean
+  top: number
+  onExpense: () => void
   safe: ReturnType<typeof useSafeToSpend>
   chart?: PaymentChart
   pocketReview?: ReactNode
@@ -235,12 +261,12 @@ export function SpendingHero({
   const width =
     (supportsColumns ? (contentWidth - spacing.pageMargin * 2 - spacing.lg) / 2 : contentWidth) -
     2 * (spacing.lg + spacing.xs)
-  const summary = spendingSummary(safe, { isBusiness })
-  useValuePulse(amountRef, { value: summary.amount })
+  const summary = useMemo(() => spendingSummary(safe, { isBusiness }), [safe, isBusiness])
+  useAmountTransition(amountRef, summary.amount)
   const balanceOnly = summary.payday === null
   const warning = balanceOnly ? safe.totalBalance < 0 : safe.status === 'short'
   const warnHeadline = warning || summary.overDailyBudget
-  const tone = warning ? colors.onWarningContainer : colors.primary
+  const tone = warning ? colors.onWarningContainer : scenic ? colors.onSurface : colors.primary
   const headlineTone = warnHeadline ? colors.onWarningContainer : colors.primary
   const amount = formatCOP(summary.amount)
   const scale =
@@ -264,7 +290,7 @@ export function SpendingHero({
         <Text
           {...typography.labelLg}
           textAlign="center"
-          color={warnHeadline ? headlineTone : colors.onSurfaceVariant}
+          color={warnHeadline ? headlineTone : scenic ? colors.onSurface : colors.onSurfaceVariant}
         >
           {pocketReview && !warning && !balanceOnly
             ? summary.overDailyBudget
@@ -290,7 +316,8 @@ export function SpendingHero({
           {amount}
         </Text>
       </View>
-      {summary.dailyNote ? (
+      {summary.dailyNote &&
+      !(scenic && !isBusiness && !warnHeadline && safe.daysUntilNextPayday > 1) ? (
         <Text
           {...typography.bodySm}
           color={summary.overDailyBudget ? colors.onWarningContainer : colors.onSurfaceVariant}
@@ -302,7 +329,15 @@ export function SpendingHero({
       ) : null}
     </>
   )
-  const inlinePayday = chart?.model.days.at(-1)?.payday
+  const inlinePayday = !scenic && chart?.model.days.at(-1)?.payday
+  const daily =
+    scenic &&
+    !balanceOnly &&
+    !isBusiness &&
+    !warnHeadline &&
+    safe.dailyBase > 0 &&
+    safe.daysUntilNextPayday > 1
+  const inset = scenic ? spacing.lg + spacing.xs : 0
   const payday = (
     <FloatingPill
       surface={false}
@@ -320,43 +355,74 @@ export function SpendingHero({
     </FloatingPill>
   )
   return (
-    <View
-      layout={{
-        paddingTop: compact ? spacing.xs : spacing.lg,
-        paddingBottom: compact || inlinePayday ? spacing.xs : spacing.lg,
-      }}
-    >
-      {balanceOnly ? (
-        <FloatingPill
-          surface={false}
+    <>
+      <MagdalenaHero tab="hoy" enabled={scenic}>
+        <View
           layout={{
-            height: undefined,
-            minHeight: 44,
-            flexDirection: 'column',
-            alignItems: 'stretch',
-            gap: spacing.xs,
+            paddingHorizontal: inset,
+            paddingTop: scenic ? top : compact ? spacing.xs : spacing.lg,
+            paddingBottom: scenic ? 0 : compact ? spacing.xs : spacing.lg,
           }}
-          onPress={onEditBalance}
-          accessibilityLabel={`Saldo actual ${amount}. Ajustar saldo`}
         >
-          {headline}
-        </FloatingPill>
-      ) : (
-        <View layout={{ gap: spacing.xs }}>{headline}</View>
-      )}
-      {!inlinePayday ? payday : null}
-      {!balanceOnly ? (
-        <Breakdown
-          rows={summary.rows}
-          width={width}
-          open={open}
-          onOpenChange={setOpen}
-          onEditBalance={onEditBalance}
-        >
-          {pocketReview}
-        </Breakdown>
-      ) : null}
-      {chart ? <PaymentHistogram {...chart} payday={inlinePayday ? payday : undefined} /> : null}
-    </View>
+          {balanceOnly ? (
+            <FloatingPill
+              surface={false}
+              layout={{
+                height: undefined,
+                minHeight: 44,
+                flexDirection: 'column',
+                alignItems: 'stretch',
+                gap: spacing.xs,
+              }}
+              onPress={onEditBalance}
+              accessibilityLabel={`Saldo actual ${amount}. Ajustar saldo`}
+            >
+              {headline}
+            </FloatingPill>
+          ) : (
+            <View layout={{ gap: spacing.xs }}>{headline}</View>
+          )}
+          {!inlinePayday ? payday : null}
+        </View>
+      </MagdalenaHero>
+      <View layout={{ paddingHorizontal: inset }}>
+        {!balanceOnly ? (
+          <Breakdown
+            daily={
+              daily ? (
+                <Text {...typography.bodySm} color={colors.onSurface} layout={{ flexShrink: 1 }}>
+                  Gastaste {formatCOP(safe.spentToday)} de {formatCOP(safe.dailyBase)}
+                </Text>
+              ) : undefined
+            }
+            rows={summary.rows}
+            width={width}
+            open={open}
+            onOpenChange={setOpen}
+            onEditBalance={onEditBalance}
+          >
+            {pocketReview}
+          </Breakdown>
+        ) : null}
+        {daily ? <ProgressBar value={safe.spentToday / safe.dailyBase} tone="primary" /> : null}
+        {scenic && !isBusiness && !warnHeadline ? (
+          <View layout={{ paddingTop: spacing.md, paddingBottom: spacing.sm }}>
+            <Button
+              title="Registrar gasto"
+              fullWidth
+              onPress={onExpense}
+              leftIcon={
+                <Icon
+                  name="shoppingBag"
+                  layout={{ width: 20, height: 20 }}
+                  style={{ tintColor: colors.onPrimary }}
+                />
+              }
+            />
+          </View>
+        ) : null}
+        {chart ? <PaymentHistogram {...chart} payday={inlinePayday ? payday : undefined} /> : null}
+      </View>
+    </>
   )
 }

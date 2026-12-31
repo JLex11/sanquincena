@@ -7,11 +7,11 @@ import {
   View,
   type ViewRef,
 } from 'nitro-ui-renderer'
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { Icon, type IconName } from '../assets/icons'
 import {
   FloatingPill,
-  QuickAddFab,
+  QuickAddFab as QuickAdd,
   TAB_BAR_BOTTOM_PADDING,
   TAB_BAR_DOCK_HEIGHT,
   TAB_BAR_FAB_GAP,
@@ -36,6 +36,7 @@ import type { RootTabParamList } from './types'
 
 const DOCK_BORDER_WIDTH = 1
 const DOCK_INNER_PADDING = 4
+const QuickAddFab = memo(QuickAdd)
 
 function RecordingNotice({ keyboardInset }: { keyboardInset: number }) {
   const { recordingNotice } = useFinancialFlags()
@@ -163,11 +164,11 @@ export function MainTabBar({
     const width = rowWidthRef.current
     if (width <= 0) return
     indicator.setTranslation((width * (previous.index - activeIndex)) / tabCount, 0, 0)
-    indicator
-      .animateSpring(motion.selectionSlide, 0.85, () => {
-        indicator.setTranslation(0, 0, 0)
-      })
-      .startAnimation()
+    const slide = indicator.animateSpring(motion.selectionSlide, 0.85, () => {
+      indicator.setTranslation(0, 0, 0)
+    })
+    slide.startAnimation()
+    return () => slide.stopAnimation(false)
   }, [activeIndex, layout.adaptive, motion.selectionSlide, reducedMotion, tabCount])
 
   if (layout.adaptive) {
@@ -451,31 +452,17 @@ export function MainTabBar({
                   alignItems: 'center',
                 }}
               >
-                {tabs.map(({ name }, index) => (
-                  <View
-                    key={name}
-                    isUserInteractionEnabled={false}
-                    layout={{
-                      flex: 1,
-                      height: indicatorHeight,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    {index === activeIndex ? (
-                      <View
-                        ref={indicatorRef}
-                        isUserInteractionEnabled={false}
-                        layout={{ width: '100%', height: indicatorHeight }}
-                        style={{
-                          background: colors.surfaceContainer,
-                          cornerRadius: radii.full,
-                        }}
-                      />
-                    ) : null}
-                  </View>
-                ))}
+                <View
+                  ref={indicatorRef}
+                  isUserInteractionEnabled={false}
+                  layout={{
+                    position: 'absolute',
+                    left: `${(activeIndex * 100) / tabCount}%`,
+                    width: `${100 / tabCount}%`,
+                    height: indicatorHeight,
+                  }}
+                  style={{ background: colors.surfaceContainer, cornerRadius: radii.full }}
+                />
               </View>
             ) : null}
             {tabs.map(({ name, label, selected, onPress }) => {

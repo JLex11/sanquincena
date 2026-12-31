@@ -1,3 +1,28 @@
+import type { DailyProjectionPoint } from '../domain/types'
+
+// A fast sweep can skip the minimum or an entire low-balance interval.
+export function crossesLandmark(
+  points: readonly Pick<DailyProjectionPoint, 'dateISO' | 'belowFloor'>[],
+  previous: number,
+  next: number,
+  minimumIndex?: number,
+) {
+  if (previous === next || !points[previous] || !points[next]) return false
+  if (
+    minimumIndex !== undefined &&
+    previous !== minimumIndex &&
+    (previous - minimumIndex) * (next - minimumIndex) <= 0
+  )
+    return true
+  const first = Math.min(previous, next)
+  const last = Math.max(previous, next)
+  if (points[first]!.dateISO.slice(0, 7) !== points[last]!.dateISO.slice(0, 7)) return true
+  for (let i = first + 1; i <= last; i++) {
+    if (points[i]!.belowFloor !== points[i - 1]!.belowFloor) return true
+  }
+  return false
+}
+
 /** Equal-width columns, including the two outer half-columns. */
 export function columnIndexAt(x: number, width: number, count: number) {
   if (!Number.isFinite(x) || !Number.isFinite(width) || width <= 0 || count < 1) return null

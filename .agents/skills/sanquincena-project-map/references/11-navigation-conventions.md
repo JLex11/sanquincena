@@ -11,6 +11,8 @@
 - Los detalles usan `sharedElementId` (`event-<key>`, `debt-<id>`) para la transición.
 - Para editar, los formularios reciben el id; sin id crean. No agregues un parámetro `mode`.
 - `MovimientoFormSheet` abierto sin `ruleId`/`draft` empieza en el selector de plantillas. Desde ahí, Atrás o la flecha del header vuelven al selector; el selector sí cierra el sheet. Con `ruleId`, `draft` o `templateId` de ruta no hay selector y Atrás cierra.
+- En Android, `InitialRouteReader` adelanta la carga de las cuatro capas originales de Magdalena para perfiles inicializados en móvil vertical. Tras el primer pintado de Hoy, `MainTabs` prepara Plan y Plata en turnos separados mediante `afterFirstPaint`. Precarga el módulo de Asistente sin montar la sesión de chat. En Android el parche de navegación omite el fundido inicial de cada pila para que se vea el recorrido de Magdalena desde el primer cambio de pestaña.
+- `OnboardingScreen` se carga con `deferredScreen` al entrar en la ruta. En Hoy, la agenda y los avisos se montan desde el primer pintado. En Android móvil vertical, `AgendaTail` mide dónde termina la agenda en la ventana y solo aplaza el contenido posterior si queda fuera de la pantalla. Sin medidas válidas muestra el contenido en el mismo ciclo de dibujo.
 - `AsistenteTab` monta `AssistantStack` con `Asistente` como inicio. El historial y los formularios se abren en la pila raíz.
 - «Editar» abre `MovimientoFormSheet` con `draft` para
   reutilizar la validación del formulario. La sesión de chat se mantiene al cambiar de pestaña.

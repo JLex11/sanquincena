@@ -418,7 +418,12 @@ function DropdownMenuRow({
   )
 }
 
-export function useScrollingHeader() {
+interface HeaderLight {
+  light: string
+  glow: RefObject<ViewRef | null>
+}
+
+export function useScrollingHeader(scene?: HeaderLight & { onOffset: (y: number) => void }) {
   const veil = useRef<ViewRef | null>(null)
   const title = useRef<ViewRef | null>(null)
   const opacity = useRef(0)
@@ -426,23 +431,30 @@ export function useScrollingHeader() {
     if (veil.current) veil.current.opacity = opacity.current
     if (title.current) title.current.opacity = 1 - opacity.current
   }, [])
-  const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
-    const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
-    if (next === opacity.current) return
-    opacity.current = next
-    if (veil.current) veil.current.opacity = next
-    if (title.current) title.current.opacity = 1 - next
-  }, [])
-  return { veil, title, onScroll }
+  const onOffset = scene?.onOffset
+  const onScroll = useCallback(
+    ({ contentOffset }: ScrollEvent) => {
+      // The landscape keeps moving after the header fade has finished.
+      onOffset?.(contentOffset.y)
+      const next = Math.min(1, Math.max(0, contentOffset.y / (FLOATING_HEADER_BAR_HEIGHT / 2)))
+      if (next === opacity.current) return
+      opacity.current = next
+      if (veil.current) veil.current.opacity = next
+      if (title.current) title.current.opacity = 1 - next
+    },
+    [onOffset],
+  )
+  return { veil, title, onScroll, scene }
 }
 
 interface FloatingHeaderFadeProps {
   veil?: RefObject<ViewRef | null>
+  scene?: HeaderLight
   headerHeight: number
 }
 
 /** Keep the title legible across safe-area sizes, then fade below the controls. */
-function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
+function FloatingHeaderFade({ headerHeight, veil, scene }: FloatingHeaderFadeProps) {
   const { colors, spacing } = useTheme()
   const height = headerHeight + spacing.sm
   const base = veil ? colors.surfaceFade : colors.backgroundFade
@@ -466,7 +478,23 @@ function FloatingHeaderFade({ headerHeight, veil }: FloatingHeaderFadeProps) {
           end: { x: 0.5, y: 1 },
         },
       }}
-    />
+    >
+      {scene ? (
+        <View
+          ref={scene.glow}
+          isUserInteractionEnabled={false}
+          layout={{ flex: 1 }}
+          style={{
+            background: {
+              type: 'linear-gradient',
+              colors: [`${scene.light}42`, `${scene.light}00`],
+              start: { x: 0.5, y: 0 },
+              end: { x: 0.5, y: 1 },
+            },
+          }}
+        />
+      ) : null}
+    </View>
   )
 }
 
@@ -891,7 +919,7 @@ export function FloatingHeader({
 
   return (
     <HeaderBlurContext.Provider value={blurSourceRef}>
-      <FloatingHeaderFade headerHeight={headerHeight} veil={scroll?.veil} />
+      <FloatingHeaderFade headerHeight={headerHeight} veil={scroll?.veil} scene={scroll?.scene} />
       <View layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: headerHeight }}>
         {/* Sidebar button and any left actions (top-left) */}
         {!searchOpen && (hasSidebarButton || leftContent) ? (

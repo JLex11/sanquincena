@@ -194,6 +194,38 @@ test('confirmar un pago programado usa la fecha efectiva, conserva un solo gasto
   expect(reversed.pockets[0]!.balance).toBe(1_000_000)
 })
 
+test('Hoy mantiene el orden de registro y excluye pagos revertidos en otro mes', () => {
+  let state = createEmptyFinancialState(today)
+  state.pockets[0]!.balance = 6_000_000
+  const rules = Array.from({ length: 5 }, (_, i) => ({ ...bill, id: `bill-${i}` }))
+  state.rules.push(...rules)
+  const date = '2026-12-15'
+  for (const rule of rules) {
+    const event = buildRuleOccurrenceEvent(rule, date)!
+    state = setOccurrencePaid(state, event.key, true, event, true, today)
+  }
+  const agenda = buildCommitments(
+    projectCashFlow(state, { startDateISO: today, horizonDays: 7 }).timelineEvents,
+    today,
+  )
+  const event = buildRuleOccurrenceEvent(rules[3]!, date)!
+  const reversed = setOccurrencePaid(state, event.key, false, event, true, '2027-01-02')
+  expect(reversed.ledger?.at(-1)?.recordedDateISO).toBe('2027-01-02')
+  const expected = ['bill-4', 'bill-2', 'bill-1']
+  expect(todayActivity(reversed, agenda, today).map((row) => row.commitment.ruleId)).toEqual(
+    expected,
+  )
+  const differentMonth = {
+    ...reversed,
+    ledger: reversed.ledger?.map((entry) =>
+      entry.reversesId ? { ...entry, effectiveDateISO: entry.recordedDateISO } : entry,
+    ),
+  }
+  expect(todayActivity(differentMonth, agenda, today).map((row) => row.commitment.ruleId)).toEqual(
+    expected,
+  )
+})
+
 test('un cambio de bolsillo solo sugiere el gasto exacto de hoy, sin elegir entre dos candidatos', () => {
   const state = createEmptyFinancialState(today)
   state.rules.push(bill)

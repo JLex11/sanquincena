@@ -1,16 +1,14 @@
 import { View } from 'nitro-ui-renderer'
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { useTheme } from '../../theme/tokens'
 
 const HEIGHT_EPSILON = 0.5
 
-function easeOutCubic(progress: number): number {
-  return 1 - (1 - progress) ** 3
-}
-
 export interface AnimatedHeightProps {
   /** Deterministic content height, computed from the theme tokens. */
   targetHeight: number
+  /** Use the target as an upper bound while opening, then let wrapped rows size naturally. */
+  fitContent?: boolean
   /** Collapses to 0 and notifies when the exit animation settles. */
   closing: boolean
   onSettled?: () => void
@@ -26,80 +24,72 @@ export interface AnimatedHeightProps {
  */
 export function AnimatedHeight({
   targetHeight,
+  fitContent = false,
   closing,
   onSettled,
   children,
 }: AnimatedHeightProps) {
-  const { motion } = useTheme()
+  const { motion, reducedMotion } = useTheme()
   const heightRef = useRef(0)
   const targetHeightRef = useRef(0)
-  const hasOpenedRef = useRef(false)
-  const frameRef = useRef<number | null>(null)
   const onSettledRef = useRef(onSettled)
   onSettledRef.current = onSettled
-  const [height, setHeight] = useState(0)
-
-  const animateTo = useCallback(
-    (target: number, initial: boolean, exit: boolean) => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
-      const from = heightRef.current
-      if (Math.abs(target - from) < HEIGHT_EPSILON) {
-        if (from !== target) {
-          heightRef.current = target
-          setHeight(target)
-        }
-        if (target === 0) onSettledRef.current?.()
-        return
-      }
-
-      const durationMs = Math.max(
-        1,
-        (exit ? motion.surfaceExit : initial ? motion.surfaceEnter : motion.stateChange) * 1000,
-      )
-      const start = Date.now()
-      const step = () => {
-        const progress = Math.min(1, (Date.now() - start) / durationMs)
-        const next = from + (target - from) * easeOutCubic(progress)
-        heightRef.current = next
-        setHeight(next)
-        if (progress < 1) {
-          frameRef.current = requestAnimationFrame(step)
-        } else {
-          frameRef.current = null
-          heightRef.current = target
-          setHeight(target)
-          onSettledRef.current?.()
-        }
-      }
-      frameRef.current = requestAnimationFrame(step)
-    },
-    [motion.stateChange, motion.surfaceEnter, motion.surfaceExit],
-  )
+  const [height, setHeight] = useState(reducedMotion ? targetHeight : 0)
 
   useLayoutEffect(() => {
-    if (Math.abs(targetHeight - targetHeightRef.current) < HEIGHT_EPSILON) {
-      // Closing before the panel ever grew: settle immediately so it unmounts.
-      if (closing && targetHeight === 0) onSettledRef.current?.()
+    const from = heightRef.current
+    const opening = targetHeightRef.current === 0
+    targetHeightRef.current = targetHeight
+    const settle = () => {
+      heightRef.current = targetHeight
+      setHeight(targetHeight)
+      onSettledRef.current?.()
+    }
+    const distance = targetHeight - from
+    const seconds = closing
+      ? motion.surfaceExit
+      : opening
+        ? motion.surfaceEnter
+        : motion.stateChange
+    if (reducedMotion || seconds === 0 || Math.abs(distance) < HEIGHT_EPSILON) {
+      settle()
       return
     }
-    if (closing) hasOpenedRef.current = false
-    const initial = !hasOpenedRef.current
-    hasOpenedRef.current = true
-    targetHeightRef.current = targetHeight
-    animateTo(targetHeight, initial, closing)
-  }, [animateTo, closing, targetHeight])
-
-  useEffect(() => {
-    return () => {
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+    // Retarget from the last visible height, including when a tap reverses a close.
+    const start = performance.now()
+    const step = () => {
+      const t = (performance.now() - start) / (seconds * 1000)
+      if (t >= 1) {
+        settle()
+        return
+      }
+      const next = from + distance * (1 - (1 - t) ** 3)
+      if (Math.abs(next - heightRef.current) >= HEIGHT_EPSILON) {
+        heightRef.current = next
+        setHeight(next)
+      }
+      frame = requestAnimationFrame(step)
     }
-  }, [])
+    let frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [
+    closing,
+    motion.stateChange,
+    motion.surfaceEnter,
+    motion.surfaceExit,
+    reducedMotion,
+    targetHeight,
+  ])
 
   return (
-    <View layout={{ height, overflow: 'hidden' }}>
+    <View
+      layout={{
+        ...(fitContent
+          ? { maxHeight: !closing && height === targetHeight ? undefined : height }
+          : { height }),
+        overflow: 'hidden',
+      }}
+    >
       <View layout={{ flexShrink: 0 }}>{children}</View>
     </View>
   )
